@@ -43,7 +43,7 @@ describe('watching for changes', () => {
   });
   it('asks every 3 seconds and reports only real changes', async () => {
     const seen: unknown[] = [];
-    const stop = backend.onQueueChange((c) => seen.push(c));
+    const stop = backend.onQueueChange((c) => void seen.push(c));
     await vi.advanceTimersByTimeAsync(0);
     expect(seen).toEqual([{ queue: true, catalog: true }]); // ครั้งแรกถือว่าเปลี่ยน กันข้อมูลที่ตกหล่นก่อนเริ่มฟัง
     await vi.advanceTimersByTimeAsync(6000);
@@ -67,6 +67,13 @@ describe('watching for changes', () => {
     hidden = false; document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch).toHaveBeenCalledTimes(2);
+    stop();
+  });
+  it('tries again when loading the change failed', async () => {
+    let calls = 0;
+    const stop = backend.onQueueChange(async () => { if (++calls === 1) throw new OfflineError('x'); });
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(calls).toBe(2);
     stop();
   });
   it('reports the connection state', async () => {

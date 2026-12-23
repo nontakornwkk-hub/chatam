@@ -15,7 +15,7 @@ export type Connection = 'online' | 'offline' | 'login';
 export interface Backend {
   call<T>(fn: string, args?: Record<string, unknown>): Promise<T>;
   uploadImage(id: string, file: Blob): Promise<void>;
-  onQueueChange(cb: (change: Change) => void, onConnection?: (c: Connection) => void): () => void;
+  onQueueChange(cb: (change: Change) => void | Promise<void>, onConnection?: (c: Connection) => void): () => void;
   signIn(): void;
   signOut(): void;
 }

@@ -51,8 +51,8 @@ export function createBackend(): Backend {
           if (stopped) return;
           report('online');
           const change = { queue: last?.version !== now.version, catalog: last?.catalogVersion !== now.catalogVersion };
-          last = now;
-          if (change.queue || change.catalog) cb(change);
+          if (change.queue || change.catalog) await cb(change);
+          last = now; // จำหลังโหลดสำเร็จเท่านั้น ถ้าพลาดจะลองใหม่รอบหน้า
         } catch (e) {
           if (!stopped) report(e instanceof AuthError ? 'login' : 'offline');
         } finally {

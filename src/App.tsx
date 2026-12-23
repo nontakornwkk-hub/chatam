@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { getBackend } from './backend';
 import { AuthGate } from './features/auth/AuthGate';
 import { MenuScreen } from './features/menu/MenuScreen';
+import { QueuePanel } from './features/queue/QueuePanel';
+import { QueueScreen } from './features/queue/QueueScreen';
 import { SellScreen } from './features/sell/SellScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { startSync } from './local/sync';
@@ -30,7 +32,11 @@ function Shell() {
       </header>
       <main className="min-h-0 flex-1">
         {/* หน้าขายคงอยู่ตลอด บิลที่คีย์ค้างจึงไม่หายเมื่อสลับแท็บ */}
-        <div className="h-full" hidden={tab !== 'sell'}><SellScreen /></div>
+        <div className="flex h-full" hidden={tab !== 'sell'}>
+          <div className="min-w-0 flex-1"><SellScreen /></div>
+          {tab === 'sell' && <aside className="hidden w-72 shrink-0 border-l border-stone-300 lg:block xl:w-80"><QueuePanel /></aside>}
+        </div>
+        {tab === 'queue' && <QueueScreen />}
         {tab === 'menu' && <MenuScreen />}
         {tab === 'settings' && <SettingsScreen />}
       </main>

@@ -68,7 +68,7 @@ function Sell({ catalog }: { catalog: Catalog }) {
           <span>ดูบิล {cups} แก้ว</span><span>{formatBaht(total)} บาท</span>
         </button>
       </div>
-      <div className={`w-80 shrink-0 border-l border-stone-200 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
+      <div className={`w-72 shrink-0 xl:w-80 border-l border-stone-200 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
         <CartPanel cart={cart} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={setMethod} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProduct(null)} onAdd={(line) => { cart.add(line); setProduct(null); }} />}

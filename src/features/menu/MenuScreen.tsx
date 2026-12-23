@@ -32,11 +32,11 @@ function Menu({ catalog }: { catalog: Catalog }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-4 p-4">
+      <div className="space-y-4">
         <div className="flex gap-2">
           {VIEWS.map(([id, label]) => (
             <button key={id} aria-pressed={view === id} onClick={() => setView(id)}
-              className="btn-soft aria-pressed:border-leaf-700 aria-pressed:bg-leaf-700 aria-pressed:text-white">{label}</button>
+              className="chip">{label}</button>
           ))}
         </div>
         {error && <p role="alert" className="rounded-xl bg-red-100 p-3 font-semibold text-red-900">{error}</p>}
@@ -48,7 +48,7 @@ function Menu({ catalog }: { catalog: Catalog }) {
             {catalog.categories.map((c) => (
               <section key={c.id}>
                 <h2 className="mb-1 text-lg font-bold">{c.name}</h2>
-                <ul className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+                <ul className="card divide-y divide-stone-100 px-2">
                   {catalog.products.filter((p) => p.categoryId === c.id).map((p) => (
                     <Item key={p.id} name={p.name} detail={`${formatBaht(p.price)} บาท`} onEdit={() => setEditing({ kind: 'product', row: p })}>
                       <Switch label={`มีขาย ${p.name}`} checked={!p.soldOut} disabled={saving === p.id} onChange={(v) => void flip(p.id, { entity: 'product', row: { ...p, soldOut: !v } })} />
@@ -71,7 +71,7 @@ function Menu({ catalog }: { catalog: Catalog }) {
                     <button className="btn-soft" aria-label={`เพิ่มใน ${g.name}`} onClick={() => setEditing({ kind: 'option', row: null, groupId: g.id })}>เพิ่ม</button>
                   </span>
                 </div>
-                <ul className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+                <ul className="card divide-y divide-stone-100 px-2">
                   {catalog.options.filter((o) => o.groupId === g.id).map((o) => (
                     <Item key={o.id} name={o.name} detail={o.priceDelta > 0 ? `+${formatBaht(o.priceDelta)} บาท` : 'ไม่คิดเงิน'} onEdit={() => setEditing({ kind: 'option', row: o, groupId: g.id })}>
                       <Switch label={`มีขาย ${o.name}`} checked={!o.soldOut} disabled={saving === o.id} onChange={(v) => void flip(o.id, { entity: 'option', row: { ...o, soldOut: !v } })} />
@@ -85,7 +85,7 @@ function Menu({ catalog }: { catalog: Catalog }) {
         {view === 'categories' && (
           <>
             <button className="btn-main w-full" onClick={() => setEditing({ kind: 'category', row: null })}>เพิ่มหมวด</button>
-            <ul className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+            <ul className="card divide-y divide-stone-100 px-2">
               {catalog.categories.map((c) => (
                 <Item key={c.id} name={c.name} detail={`${catalog.products.filter((p) => p.categoryId === c.id).length} รายการ`} onEdit={() => setEditing({ kind: 'category', row: c })} />
               ))}

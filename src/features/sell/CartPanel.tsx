@@ -5,6 +5,7 @@ import { formatBaht, parseBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
+import { Icon } from '../../ui/Icon';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
@@ -14,25 +15,31 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
   const [dialog, setDialog] = useState<'discount' | 'held' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
   const { subtotal, discount, total } = priceCart(cart.lines, cart.discount);
+  const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const empty = cart.lines.length === 0;
   const unsettled = cart.issues.length > 0;
   const reasons = empty ? [] : unsettled ? ['ตรวจรายการที่เปลี่ยนก่อนรับเงิน'] : [...new Set([blocks.cash, blocks.promptpay].filter((r) => r !== null))];
 
   return (
-    <section aria-label="บิลนี้" className="flex h-full flex-col bg-white">
-      <div className="flex items-center gap-2 border-b border-stone-200 p-2">
-        <button className="btn-soft md:hidden" onClick={onBack}>กลับ</button>
-        <div role="group" aria-label="รับแบบไหน" className="flex flex-1 rounded-xl bg-stone-100 p-1">
+    <section aria-label="บิลนี้" className="flex h-full flex-col overflow-hidden bg-white md:rounded-[2rem]">
+      <div className="space-y-2 bg-brand p-3">
+        <div className="flex items-center gap-1">
+          <button className="btn-soft px-4 md:hidden" onClick={onBack}>กลับ</button>
+          <h2 className="mr-auto pl-1 text-xl font-bold">บิลใหม่</h2>
+          <button className="btn px-2 active:bg-brand-press" disabled={empty} onClick={() => void cart.hold()}><Icon name="pause" className="size-5" />พักบิล</button>
+          <button className="btn px-2 active:bg-brand-press" aria-label={`บิลที่พักไว้ ${heldCount}`} disabled={heldCount === 0} onClick={() => setDialog('held')}><Icon name="recall" className="size-5" />พักไว้ {heldCount}</button>
+        </div>
+        <div role="group" aria-label="รับแบบไหน" className="flex rounded-full bg-brand-soft p-1">
           {([['takeaway', 'กลับบ้าน'], ['dine_in', 'ทานที่ร้าน']] as const).map(([id, label]) => (
             <button key={id} aria-pressed={cart.service === id} onClick={() => cart.setService(id)}
-              className="min-h-12 flex-1 rounded-lg font-semibold aria-pressed:bg-white aria-pressed:shadow">{label}</button>
+              className="min-h-12 flex-1 rounded-full font-semibold aria-pressed:bg-rail aria-pressed:text-white">{label}</button>
           ))}
         </div>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {empty && <li className="p-8 text-center text-stone-600">ยังไม่มีรายการ</li>}
         {cart.lines.map((l) => (
-          <li key={l.id} className="border-b border-stone-100 p-3">
+          <li key={l.id} className="border-b border-stone-100 px-4 py-3">
             <div className="flex justify-between gap-2 text-lg font-semibold"><span>{l.name}</span><span>{formatBaht(lineTotal(l))}</span></div>
             <p className="text-stone-600">{l.options.map((o) => o.name).join(', ')}{l.note && ` · ${l.note}`}</p>
             <div className="mt-1 flex items-center gap-2">
@@ -44,21 +51,23 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
           </li>
         ))}
       </ul>
-      <div className="space-y-2 border-t border-stone-200 p-3">
+      <div className="m-3 space-y-2 rounded-3xl bg-brand-soft p-3">
         {!empty && (
           <input className="field" aria-label="หมายเหตุของบิล" placeholder="หมายเหตุของบิล" value={cart.note} maxLength={200} onChange={(e) => cart.setNote(e.target.value)} />
         )}
-        <div className="grid grid-cols-3 gap-2">
-          <button className="btn-soft px-1" disabled={empty} onClick={() => setDialog('discount')}>ส่วนลด</button>
-          <button className="btn-soft px-1" disabled={empty} onClick={() => void cart.hold()}>พักบิล</button>
-          <button className="btn-soft px-1" aria-label={`บิลที่พักไว้ ${heldCount}`} disabled={heldCount === 0} onClick={() => setDialog('held')}>พักไว้ {heldCount}</button>
+        <div className="flex items-center justify-between gap-2">
+          <span>ยอดสินค้า <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-bold">{cups} แก้ว</span></span>
+          <span>฿{formatBaht(subtotal)}</span>
         </div>
-        {discount > 0 && <p className="flex justify-between"><span>ราคา {formatBaht(subtotal)}</span><span>ลด {formatBaht(discount)}</span></p>}
-        <p className="flex items-baseline justify-between"><span className="text-lg">รวม</span><span data-testid="cart-total" className="text-4xl font-bold">{formatBaht(total)}</span></p>
-        {reasons.map((r) => <p key={r} className="text-sm font-semibold text-amber-800">{r}</p>)}
+        <div className="flex items-center justify-between gap-2 border-b border-dashed border-brand pb-2">
+          <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('discount')}>ส่วนลด</button>
+          {discount > 0 && <span>ลด ฿{formatBaht(discount)}</span>}
+        </div>
+        <p className="flex items-baseline justify-between"><span>ยอดสุทธิ</span><span className="text-4xl font-bold">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
+        {reasons.map((r) => <p key={r} className="text-sm font-semibold text-amber-900">{r}</p>)}
         <div className="grid grid-cols-2 gap-2">
-          <button className="btn-main min-h-16 text-xl" disabled={empty || unsettled || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>
-          <button className="btn-main min-h-16 text-xl" disabled={empty || unsettled || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
+          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>
+          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
         </div>
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
@@ -69,7 +78,7 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
 
 function Issue({ issue, cart }: { issue: CartIssue; cart: Cart }) {
   return (
-    <div role="alert" className="mt-2 rounded-xl bg-amber-100 p-3">
+    <div role="alert" className="mt-2 rounded-2xl bg-amber-100 p-3">
       {issue.kind === 'price_changed' ? (
         <>
           <p className="font-semibold">ราคาเปลี่ยนจาก {formatBaht(issue.oldPrice)} เป็น {formatBaht(issue.newPrice)} บาท</p>
@@ -105,7 +114,7 @@ function DiscountDialog({ current, onSave, onClose }: { current: Discount; onSav
       <form onSubmit={save} className="space-y-4">
         <div className="flex gap-2">
           {([['baht', 'บาท'], ['percent', 'เปอร์เซ็นต์']] as const).map(([id, label]) => (
-            <label key={id} className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white has-checked:border-leaf-700 has-checked:bg-leaf-100">
+            <label key={id} className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white has-checked:border-brand has-checked:bg-brand-soft">
               <input type="radio" name="kind" checked={kind === id} onChange={() => setKind(id)} />{label}
             </label>
           ))}

@@ -108,3 +108,15 @@ describe('when payment is not possible', () => {
     expect([cash().disabled, promptpay().disabled]).toEqual([false, true]);
   });
 });
+
+it('finds a drink by part of its name, whatever category is open', async () => {
+  await db.setMeta('catalog', testCatalog());
+  render(<SellScreen />);
+  const box = await screen.findByRole('searchbox', { name: 'ค้นหาเมนู' });
+  await userEvent.type(box, 'ชาไ');
+  expect(screen.getByRole('button', { name: /^ชาไทย/ })).toBeTruthy();
+  await userEvent.clear(box);
+  await userEvent.type(box, 'ไม่มีแน่');
+  expect(screen.queryByRole('button', { name: /^ชาไทย/ })).toBeNull();
+  expect(screen.getByText('ไม่พบเมนูที่ค้นหา')).toBeTruthy();
+});

@@ -53,7 +53,8 @@ test('keeps selling when the login expires, then sends after signing in', async 
   await page.getByRole('button', { name: 'เข้าสู่ระบบอีกครั้ง' }).click();
   await expect(page.getByRole('tab', { name: 'ขาย', exact: true })).toBeVisible();
   await expect(page.getByText(/รอส่ง/)).toHaveCount(0);
-  expect(await rpc<Order[]>(page, url, 'get_queue')).toHaveLength(1);
+  await expect.poll(() => rpc<Order[]>(page, url, 'get_queue')).toHaveLength(1);
+  await expect(page.getByText(/รอส่ง/)).toHaveCount(0);
 });
 
 test('shows a refused bill and can send it again', async ({ page, url, context }) => {

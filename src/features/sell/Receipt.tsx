@@ -4,7 +4,7 @@ import type { Order } from '../../domain/order';
 
 export function Receipt({ order, shopName }: { order: Order; shopName: string }) {
   return (
-    <article className="rounded-xl border border-stone-300 bg-white p-4">
+    <article className="rounded-3xl border border-stone-300 bg-white p-4">
       <header className="mb-3 text-center">
         <p className="font-bold">{shopName}</p>
         <p>ใบเสร็จรับเงิน</p>

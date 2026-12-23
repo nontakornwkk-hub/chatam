@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 
-/** ลงทะเบียนตัวทำงานออฟไลน์ และให้เจ้าของเลือกเวลาอัปเดตเอง */
-export function UpdatePrompt() {
+/** ลงทะเบียนตัวทำงานออฟไลน์ คืนเวอร์ชันใหม่ที่รอให้เจ้าของกดอัปเดต */
+export function useAppUpdate(): ServiceWorker | null {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
-  const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
     let registration: ServiceWorkerRegistration | undefined;
@@ -19,6 +18,11 @@ export function UpdatePrompt() {
     const timer = setInterval(() => void registration?.update().catch(() => {}), 60 * 60000);
     return () => clearInterval(timer);
   }, []);
+  return waiting;
+}
+
+export function UpdatePrompt({ waiting }: { waiting: ServiceWorker | null }) {
+  const [asking, setAsking] = useState(false);
   if (!waiting) return null;
   const update = () => {
     navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
@@ -26,7 +30,7 @@ export function UpdatePrompt() {
   };
   return (
     <>
-      <button className="min-h-12 shrink-0 rounded-lg bg-white px-3 text-sm font-semibold text-leaf-900" onClick={() => setAsking(true)}>มีเวอร์ชันใหม่</button>
+      <button className="btn-dark text-sm" onClick={() => setAsking(true)}>มีเวอร์ชันใหม่</button>
       {asking && (
         <Dialog title="อัปเดต ChaTam" onClose={() => setAsking(false)}>
           <p className="mb-4">แอปจะเปิดใหม่ รายการที่คีย์ค้างไว้โดยยังไม่จ่ายหรือพักบิลจะหาย บิลที่ขายแล้วไม่หาย</p>

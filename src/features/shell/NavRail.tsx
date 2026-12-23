@@ -1,0 +1,26 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../local/db';
+import { Icon } from '../../ui/Icon';
+
+export const TABS = [['sell', 'ขาย'], ['queue', 'คิว'], ['menu', 'เมนู'], ['reports', 'ยอดขาย'], ['settings', 'ตั้งค่า']] as const;
+export type TabId = (typeof TABS)[number][0];
+
+/** แถบซ้ายบนแท็บเล็ต และแถบล่างบนมือถือ */
+export function NavRail({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
+  const waiting = useLiveQuery(() => db.orders.where('status').equals('waiting').count()) ?? 0;
+  return (
+    <nav className="shrink-0 bg-rail pb-[env(safe-area-inset-bottom)] text-white md:my-3 md:ml-3 md:w-20 md:overflow-y-auto md:rounded-[2rem] md:p-1.5">
+      <div aria-hidden className="mx-auto my-3 hidden size-12 place-items-center rounded-full bg-white text-xl font-bold text-ink md:grid">C</div>
+      <div role="tablist" className="flex gap-1 p-1 md:flex-col md:p-0">
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
+            className="relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium text-stone-200 focus-visible:outline-white aria-selected:bg-brand aria-selected:text-ink md:min-h-16">
+            <Icon name={id} />
+            {label}
+            {id === 'queue' && waiting > 0 && <span aria-hidden className="absolute top-1 left-1/2 ml-2 min-w-5 rounded-full bg-red-700 px-1 text-xs leading-5 font-bold text-white">{waiting}</span>}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}

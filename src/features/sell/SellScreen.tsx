@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Catalog, Product } from '../../domain/api';
 import { priceCart } from '../../domain/cart';
 import { formatBaht } from '../../domain/money';
@@ -9,11 +9,12 @@ import { useConnection } from '../../local/connection';
 import { CartPanel, type PayBlocks } from './CartPanel';
 import { OptionSheet } from './OptionSheet';
 import { PaymentSheet } from './PaymentSheet';
+import { Icon } from '../../ui/Icon';
 import { useCart } from './use-cart';
 
-export function SellScreen() {
+export function SellScreen({ header }: { header?: ReactNode }) {
   const catalog = useCatalog();
-  return catalog ? <Sell catalog={catalog} /> : null;
+  return catalog ? <Sell catalog={catalog} header={header} /> : null;
 }
 
 function payBlocks(input: { online: boolean; isMain: boolean; total: number; promptpayId: string }): PayBlocks {
@@ -26,10 +27,11 @@ function payBlocks(input: { online: boolean; isMain: boolean; total: number; pro
 
 const BEST = 'best';
 
-function Sell({ catalog }: { catalog: Catalog }) {
+function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const cart = useCart(catalog);
   const online = useConnection() === 'online';
   const isMain = useIsMainDevice();
+  const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [method, setMethod] = useState<PayMethod | null>(null);
@@ -39,36 +41,46 @@ function Sell({ catalog }: { catalog: Catalog }) {
   const byCategory = catalog.categories.flatMap((c) => catalog.products.filter((p) => p.categoryId === c.id));
   // ขายดีนำหน้า แต่ยังเห็นเมนูที่เหลือต่อท้ายในหน้าเดียว
   const active = category ?? BEST;
-  const products = active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
+  const wanted = search.trim().toLocaleLowerCase();
+  const products = wanted ? byCategory.filter((p) => p.name.toLocaleLowerCase().includes(wanted))
+    : active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
   const { total } = priceCart(cart.lines, cart.discount);
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const chips = [{ id: BEST, name: best.length > 0 ? 'ขายดี' : 'ทั้งหมด' }, ...catalog.categories];
 
   return (
-    <div className="flex h-full min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 gap-2 overflow-x-auto p-3">
+    <div className="flex h-full min-w-0 gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {header}
+        <label className="flex min-h-12 shrink-0 items-center gap-3 rounded-full bg-white px-5 focus-within:outline-2">
+          <Icon name="search" />
+          <input type="search" aria-label="ค้นหาเมนู" placeholder="ค้นหาเมนู" className="min-h-12 min-w-0 flex-1 bg-transparent outline-none" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <div className="flex shrink-0 gap-2 overflow-x-auto">
           {chips.map((c) => (
-            <button key={c.id} aria-pressed={active === c.id} onClick={() => setCategory(c.id)}
-              className="btn-soft shrink-0 aria-pressed:border-leaf-700 aria-pressed:bg-leaf-700 aria-pressed:text-white">{c.name}</button>
+            <button key={c.id} aria-pressed={!wanted && active === c.id} onClick={() => { setCategory(c.id); setSearch(''); }}
+              className="chip">{c.name}</button>
           ))}
         </div>
-        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 overflow-y-auto px-3 pb-3">
+        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 overflow-y-auto">
           {catalog.products.length === 0 && <p className="col-span-full p-8 text-center text-stone-600">ยังไม่มีเมนู เพิ่มได้ที่แท็บเมนู</p>}
+          {wanted && products.length === 0 && catalog.products.length > 0 && <p className="col-span-full p-8 text-center text-stone-600">ไม่พบเมนูที่ค้นหา</p>}
           {products.map((p) => (
             <button key={p.id} disabled={p.soldOut} onClick={() => setProduct(p)}
-              className="flex min-h-28 flex-col justify-between overflow-hidden rounded-2xl border border-stone-300 bg-white p-3 text-left active:bg-leaf-50 disabled:bg-stone-100 disabled:text-stone-500">
-              {p.imageId && <img src={`/api/images/${p.imageId}`} alt="" loading="lazy" className="mb-2 h-20 w-full rounded-lg object-cover" />}
-              <span className="text-lg leading-snug font-semibold">{p.name}</span>{' '}
-              <span className={p.soldOut ? 'font-bold text-red-700' : 'text-lg text-leaf-700'}>{p.soldOut ? 'หมด' : formatBaht(p.price)}</span>
+              className="card relative flex flex-col overflow-hidden text-center active:bg-brand-soft disabled:text-stone-600">
+              {p.imageId
+                ? <img src={`/api/images/${p.imageId}`} alt="" loading="lazy" className={`aspect-6/5 w-full object-cover ${p.soldOut ? 'opacity-40 grayscale' : ''}`} />
+                : <span className="grid aspect-6/5 w-full place-items-center bg-stone-50 text-stone-400"><Icon name="menu" className="size-12" /></span>}
+              <span className="flex min-h-14 w-full items-center justify-center px-2 py-1.5 leading-snug font-semibold">{p.name}</span>{' '}
+              <span className={`absolute top-2 right-2 rounded-full px-3 py-0.5 font-bold ${p.soldOut ? 'bg-red-700 text-white' : 'bg-brand-tint'}`}>{p.soldOut ? 'หมด' : formatBaht(p.price)}</span>
             </button>
           ))}
         </div>
-        <button className="btn-main m-3 min-h-14 justify-between text-lg md:hidden" onClick={() => setCartOpen(true)}>
+        <button className="btn-main min-h-14 justify-between text-lg md:hidden" onClick={() => setCartOpen(true)}>
           <span>ดูบิล {cups} แก้ว</span><span>{formatBaht(total)} บาท</span>
         </button>
       </div>
-      <div className={`w-72 shrink-0 xl:w-80 border-l border-stone-200 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
+      <div className={`w-80 shrink-0 min-[1600px]:w-md max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
         <CartPanel cart={cart} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={setMethod} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProduct(null)} onAdd={(line) => { cart.add(line); setProduct(null); }} />}

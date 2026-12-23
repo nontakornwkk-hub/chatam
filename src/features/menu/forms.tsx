@@ -44,7 +44,7 @@ function Field({ label, value, onChange, numeric }: { label: string; value: stri
 }
 function Check({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-6 accent-leaf-700" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />{label}</label>
+    <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-6 accent-brand-press" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />{label}</label>
   );
 }
 

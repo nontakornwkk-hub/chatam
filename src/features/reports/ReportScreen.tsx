@@ -38,13 +38,13 @@ function Report({ settings }: { settings: Settings }) {
   }, [range, connection, waiting]);
 
   const is = (from: string, to: string) => range.from === from && range.to === to;
-  const chip = 'btn-soft aria-pressed:border-leaf-700 aria-pressed:bg-leaf-700 aria-pressed:text-white';
+  const chip = 'chip';
   const badRange = !range.from || !range.to || range.from > range.to;
   const current = !problem && !badRange && result?.range === range ? result.report : null;
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-5 p-4">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
           <button className={chip} aria-pressed={is(today, today)} onClick={() => setRange({ from: today, to: today })}>วันนี้</button>
           <button className={chip} aria-pressed={is(yesterday, yesterday)} onClick={() => setRange({ from: yesterday, to: yesterday })}>เมื่อวาน</button>
@@ -72,11 +72,11 @@ function Figures({ report: r, range }: { report: SalesReport; range: Range }) {
   const empty = r.bills === 0 && r.refunds === 0;
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-brand p-5">
         <Figure name="ยอดสุทธิ" value={`${formatBaht(r.net)} บาท`} big />
         <button className="btn-soft" onClick={download}>ดาวน์โหลด CSV</button>
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-stone-300 py-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Figure name="เงินสด" value={formatBaht(r.cash)} />
         <Figure name="พร้อมเพย์" value={formatBaht(r.promptpay)} />
         <Figure name="บิลที่ขาย" value={String(r.bills)} />
@@ -85,7 +85,7 @@ function Figures({ report: r, range }: { report: SalesReport; range: Range }) {
       </div>
       {empty && <p className="p-6 text-center text-stone-600">ไม่มียอดขายในช่วงนี้</p>}
       {r.products.length > 0 && (
-        <table className="w-full text-lg">
+        <div className="card p-5"><table className="w-full text-lg">
           <caption className="mb-2 text-left text-xl font-bold">เมนูขายดี</caption>
           <thead className="text-base text-stone-600"><tr><th className="text-left font-normal">เมนู</th><th className="text-right font-normal">แก้ว</th><th className="text-right font-normal">ยอดก่อนส่วนลด</th></tr></thead>
           <tbody>
@@ -93,16 +93,16 @@ function Figures({ report: r, range }: { report: SalesReport; range: Range }) {
               <tr key={p.name} className="border-t border-stone-200"><td className="py-2">{p.name}</td><td className="text-right tabular-nums">{p.qty}</td><td className="text-right tabular-nums">{formatBaht(p.amount)}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {r.hours.length > 0 && (
-        <section>
+        <section className="card p-5">
           <h2 className="mb-2 text-xl font-bold">ยอดตามชั่วโมง</h2>
           <ul className="space-y-2">
             {r.hours.map((h) => (
               <li key={h.hour} className="grid grid-cols-[3.5rem_1fr_5rem] items-center gap-3">
                 <span className="tabular-nums">{String(h.hour).padStart(2, '0')}:00</span>
-                <span aria-hidden className="h-5 rounded-r bg-leaf-600" style={{ width: `${Math.max(0, (h.amount / top) * 100)}%` }} />
+                <span aria-hidden className="h-5 rounded-r bg-brand" style={{ width: `${Math.max(0, (h.amount / top) * 100)}%` }} />
                 <span className="text-right tabular-nums">{formatBaht(h.amount)}</span>
               </li>
             ))}
@@ -114,5 +114,5 @@ function Figures({ report: r, range }: { report: SalesReport; range: Range }) {
 }
 
 function Figure({ name, value, big }: { name: string; value: string; big?: boolean }) {
-  return <div role="group" aria-label={name}><p className="text-stone-600">{name}</p><p className={`font-bold tabular-nums ${big ? 'text-5xl' : 'text-2xl'}`}>{value}</p></div>;
+  return <div role="group" aria-label={name} className={big ? '' : 'card p-4'}><p className={big ? '' : 'text-stone-600'}>{name}</p><p className={`font-bold tabular-nums ${big ? 'text-5xl' : 'text-2xl'}`}>{value}</p></div>;
 }

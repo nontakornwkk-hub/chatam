@@ -39,10 +39,10 @@ export function OrderHistory({ settings }: { settings: Settings }) {
 
   if (!data) return <p role="status" className="p-8 text-center">กำลังโหลดบิล…</p>;
   return (
-    <div className="h-full overflow-y-auto p-3">
+    <div className="h-full overflow-y-auto">
       {!data.complete && <p role="status" className="mb-3 rounded-xl bg-amber-200 p-3 font-semibold">ไม่มีการเชื่อมต่อ แสดงเฉพาะบิลที่อยู่ในเครื่องนี้</p>}
       {data.orders.length === 0 && <p className="p-8 text-center text-stone-600">วันนี้ยังไม่มีบิล</p>}
-      <ul className="mx-auto max-w-3xl divide-y divide-stone-200 rounded-2xl bg-white">
+      <ul className="card divide-y divide-stone-200 px-2">
         {data.orders.map((o) => (
           <li key={o.id} className="flex flex-wrap items-center gap-2 p-3">
             <div className="min-w-40 flex-1">

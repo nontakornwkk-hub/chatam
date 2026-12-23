@@ -38,7 +38,7 @@ export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props)
     return (
       <Dialog title={sold.queueNo ? `คิว ${sold.queueNo}` : 'รับออเดอร์แล้ว'} onClose={onClose}>
         <div className="space-y-4">
-          {change > 0 && <p className="rounded-xl bg-leaf-100 p-4 text-center text-3xl font-bold text-leaf-900">เงินทอน {formatBaht(change)} บาท</p>}
+          {change > 0 && <p className="rounded-3xl bg-brand-soft p-4 text-center text-3xl font-bold">เงินทอน {formatBaht(change)} บาท</p>}
           <button className="btn-main min-h-14 w-full text-xl" autoFocus onClick={onClose}>บิลใหม่</button>
           <Receipt order={sold} shopName={settings.shopName} />
         </div>
@@ -64,9 +64,9 @@ function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onPay: (re
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn-main min-h-20 text-2xl" disabled={busy} onClick={() => onPay(total)}>พอดี</button>
+        <button type="button" className="btn-main min-h-20 rounded-3xl text-2xl" disabled={busy} onClick={() => onPay(total)}>พอดี</button>
         {[10000, 50000, 100000].map((v) => (
-          <button key={v} type="button" className="btn-soft min-h-20 text-2xl" disabled={busy || v < total} onClick={() => onPay(v)}>{formatBaht(v)}</button>
+          <button key={v} type="button" className="btn-soft min-h-20 rounded-3xl text-2xl" disabled={busy || v < total} onClick={() => onPay(v)}>{formatBaht(v)}</button>
         ))}
       </div>
       <label className="block"><span className="mb-1 block font-semibold">รับเงินมา (บาท)</span>

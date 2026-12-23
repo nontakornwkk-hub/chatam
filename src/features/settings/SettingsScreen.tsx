@@ -14,7 +14,7 @@ export function SettingsScreen() {
   if (!catalog || !deviceId) return null;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-xl space-y-8 p-4">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
         <ShopForm catalog={catalog} />
         <DeviceForm catalog={catalog} deviceId={deviceId} />
         <SignOut />
@@ -51,7 +51,7 @@ function ShopForm({ catalog }: { catalog: Catalog }) {
     setMessage(failed ? { ok: false, text: failed } : { ok: true, text: 'บันทึกแล้ว' });
   };
   return (
-    <form onSubmit={save} className="space-y-4" noValidate>
+    <form onSubmit={save} className="card space-y-4 p-5" noValidate>
       <h2 className="text-xl font-bold">ร้าน</h2>
       {field('shopName', 'ชื่อร้าน', { maxLength: 80 })}
       {field('promptpayId', 'หมายเลขพร้อมเพย์', { inputMode: 'tel', autoComplete: 'off' })}
@@ -60,7 +60,7 @@ function ShopForm({ catalog }: { catalog: Catalog }) {
         {field('warnMin', 'คิวเป็นสีเหลืองที่ (นาที)', { inputMode: 'numeric' })}
         {field('lateMin', 'คิวเป็นสีแดงที่ (นาที)', { inputMode: 'numeric' })}
       </div>
-      {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-xl p-3 font-semibold ${message.ok ? 'bg-leaf-100 text-leaf-900' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
+      {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-xl p-3 font-semibold ${message.ok ? 'bg-brand-soft' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
       <button className="btn-main w-full" disabled={busy}>บันทึกการตั้งค่า</button>
     </form>
   );
@@ -72,14 +72,14 @@ function DeviceForm({ catalog, deviceId }: { catalog: Catalog; deviceId: string 
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: string, args: Record<string, unknown>) => setError(await saveAndRefresh(() => getBackend().call(fn, args)));
   return (
-    <section className="space-y-4">
+    <section className="card space-y-4 p-5">
       <h2 className="text-xl font-bold">เครื่องนี้</h2>
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run('register_device', { id: deviceId, name: name.trim() }); }}>
         <label className="flex-1"><span className="mb-1 block font-semibold">ชื่อเครื่อง</span><input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
         <button className="btn-soft" disabled={!name.trim() || name.trim() === me?.name}>เปลี่ยนชื่อ</button>
       </form>
       {me?.isMain ? (
-        <p className="rounded-xl bg-leaf-100 p-3 text-leaf-900"><strong>เครื่องนี้เป็นเครื่องหลัก</strong><br />ขายเงินสดได้แม้ไม่มีเน็ต</p>
+        <p className="rounded-xl bg-brand-soft p-3"><strong>เครื่องนี้เป็นเครื่องหลัก</strong><br />ขายเงินสดได้แม้ไม่มีเน็ต</p>
       ) : (
         <>
           <p>เครื่องหลักตอนนี้คือ {catalog.devices.find((d) => d.isMain)?.name ?? 'ยังไม่มี'} เฉพาะเครื่องหลักที่ขายได้ตอนไม่มีเน็ต ก่อนเปลี่ยน ให้เครื่องหลักเดิมต่อเน็ตและส่งบิลให้ครบ</p>
@@ -100,7 +100,7 @@ function SignOut() {
     getBackend().signOut();
   };
   return (
-    <section>
+    <section className="card p-5">
       <button className="btn-soft w-full text-red-700" onClick={() => (unsent > 0 ? setAsking(true) : void leave())}>ออกจากระบบ</button>
       {asking && (
         <Dialog title="ยังส่งข้อมูลไม่ครบ" onClose={() => setAsking(false)}>

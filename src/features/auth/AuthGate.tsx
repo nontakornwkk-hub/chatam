@@ -25,8 +25,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state === 'ready') return children;
   return (
     <main className="grid h-full place-items-center p-6 text-center">
-      <div className="max-w-sm space-y-4">
-        <h1 className="text-4xl font-bold text-leaf-900">ChaTam</h1>
+      <div className="card w-full max-w-sm space-y-4 p-8">
+        <img src="/icon-192.png" alt="" className="mx-auto size-20 rounded-3xl" />
+        <h1 className="text-4xl font-bold">ChaTam</h1>
         {state === 'loading' && <p role="status">กำลังเปิดร้าน…</p>}
         {state === 'login' && (
           <>

@@ -26,8 +26,8 @@ export function CancelDialog({ order, onClose, onCancelled }: { order: Order; on
         </p>
         <fieldset className="grid grid-cols-2 gap-2"><legend className="mb-2 font-semibold">ยกเลิกเพราะอะไร</legend>
           {REASONS.map((r) => (
-            <label key={r} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-3 has-checked:border-leaf-700 has-checked:bg-leaf-100">
-              <input type="radio" name="reason" checked={choice === r} onChange={() => setChoice(r)} />{r}
+            <label key={r} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-2xl border border-stone-300 bg-white px-3 has-checked:border-brand has-checked:bg-brand-soft">
+              <input type="radio" className="accent-ink" name="reason" checked={choice === r} onChange={() => setChoice(r)} />{r}
             </label>
           ))}
         </fieldset>

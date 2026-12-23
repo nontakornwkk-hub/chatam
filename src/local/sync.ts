@@ -98,6 +98,7 @@ export function useSyncState() {
     online: connection !== 'offline',
     needsLogin: connection === 'login',
     pending: rows.length - failed.length,
+    pendingBills: new Set(rows.filter((r) => r.failed === null).map((r) => r.orderId)).size,
     failed: failed.length,
     failedCodes: [...new Set(failed.map((r) => r.failed!))],
   };

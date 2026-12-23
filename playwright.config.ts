@@ -8,5 +8,5 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 6_000 },
   reporter: 'line',
-  use: { locale: 'th-TH', timezoneId: 'Asia/Bangkok', viewport: { width: 1280, height: 800 }, screenshot: 'only-on-failure' },
+  use: { actionTimeout: 6_000, locale: 'th-TH', timezoneId: 'Asia/Bangkok', viewport: { width: 1280, height: 800 }, screenshot: 'only-on-failure' },
 });

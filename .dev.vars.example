@@ -1,0 +1,3 @@
+# คัดลอกเป็น .dev.vars สำหรับใช้ในเครื่อง ค่านี้ใช้ได้เฉพาะ localhost
+OWNER_EMAIL=
+DEV_OWNER_EMAIL=

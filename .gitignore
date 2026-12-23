@@ -1,0 +1,9 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.superpowers
+.e2e
+test-results
+playwright-report
+*.tsbuildinfo

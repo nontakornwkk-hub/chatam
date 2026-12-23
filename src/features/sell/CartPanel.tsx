@@ -45,7 +45,7 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
             <div className="mt-1 flex items-center gap-2">
               <button className="btn-soft text-xl" aria-label={`ลด ${l.name}`} onClick={() => cart.setQty(l.id, l.qty - 1)}>−</button>
               <span className="min-w-8 text-center text-lg font-bold">{l.qty}</span>
-              <button className="btn-soft text-xl" aria-label={`อีกแก้ว ${l.name}`} disabled={l.qty >= 99} onClick={() => cart.setQty(l.id, l.qty + 1)}>+</button>
+              <button className="btn-soft text-xl" aria-label={`อีกชิ้น ${l.name}`} disabled={l.qty >= 99} onClick={() => cart.setQty(l.id, l.qty + 1)}>+</button>
             </div>
             {cart.issues.filter((i) => i.lineId === l.id).map((i) => <Issue key={i.kind} issue={i} cart={cart} />)}
           </li>
@@ -56,7 +56,7 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
           <input className="field" aria-label="หมายเหตุของบิล" placeholder="หมายเหตุของบิล" value={cart.note} maxLength={200} onChange={(e) => cart.setNote(e.target.value)} />
         )}
         <div className="flex items-center justify-between gap-2">
-          <span>ยอดสินค้า <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-bold">{cups} แก้ว</span></span>
+          <span>ยอดสินค้า <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-bold">{cups} ชิ้น</span></span>
           <span>฿{formatBaht(subtotal)}</span>
         </div>
         <div className="flex items-center justify-between gap-2 border-b border-dashed border-brand pb-2">

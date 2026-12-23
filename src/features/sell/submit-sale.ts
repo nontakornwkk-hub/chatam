@@ -7,7 +7,7 @@ import type { Order, PayMethod } from '../../domain/order';
 import { getConnection } from '../../local/connection';
 import { db, deviceId } from '../../local/db';
 import { enqueue } from '../../local/outbox';
-import { nextQueueNo } from '../../local/queue-number';
+import { nextQueueNo, raiseCounter } from '../../local/queue-number';
 import { flush } from '../../local/sync';
 import type { Cart } from './use-cart';
 
@@ -16,6 +16,8 @@ export type SaleInput = {
   cart: Pick<Cart, 'lines' | 'discount' | 'service' | 'note'>;
   payMethod: PayMethod;
   received: Satang | null;
+  /** บิลอยู่ในเครื่องแล้ว แม้ยังรอเลขคิวจากเซิร์ฟเวอร์ */
+  onSaved?: () => void;
 };
 const inFlight = new Map<string, Promise<Order>>();
 
@@ -29,7 +31,7 @@ export function submitSale(input: SaleInput): Promise<Order> {
   return sale;
 }
 
-async function sell({ orderId, cart, payMethod, received }: SaleInput): Promise<Order> {
+async function sell({ orderId, cart, payMethod, received, onSaved }: SaleInput): Promise<Order> {
   const [catalog, device] = [(await db.getMeta('catalog')) as Catalog, await deviceId()];
   const now = new Date();
   const day = businessDay(now, catalog.settings.dayCutoff);
@@ -41,13 +43,14 @@ async function sell({ orderId, cart, payMethod, received }: SaleInput): Promise<
     doneAt: null, cancelReason: null,
   };
   await enqueue({ opId: crypto.randomUUID(), at: order.createdAt, kind: 'create_order', order, deviceId: device });
-  if (!isMain) await flush(getBackend()); // เซิร์ฟเวอร์เป็นผู้ออกเลขคิวให้เครื่องอื่น
+  onSaved?.();
+  if (!isMain) await flush(getBackend()).catch(console.error); // เซิร์ฟเวอร์เป็นผู้ออกเลขคิวให้เครื่องอื่น
   return (await db.orders.get(orderId)) ?? order;
 }
 
-/** ถามเลขล่าสุดเฉพาะบิลแรกของวัน และไม่ให้เน็ตช้าหน่วงการขาย */
+/** ถามเลขล่าสุดเมื่อยังไม่เคยถามหลังดึงข้อมูลร้าน คำตอบที่มาช้ายังใช้กับบิลถัดไป */
 async function serverLast(day: string): Promise<number | null> {
-  if (getConnection() !== 'online' || (await db.counters.get(day))) return null;
-  const ask = getBackend().call<{ last: number }>('last_queue_no', { prefix: 'A', day }).then((r) => r.last, () => null);
+  if (getConnection() !== 'online' || (await db.counters.get(day))?.checked) return null;
+  const ask = getBackend().call<{ last: number }>('last_queue_no', { prefix: 'A', day }).then(async (r) => { await raiseCounter(day, r.last); return r.last; }).catch(() => null);
   return Promise.race([ask, new Promise<null>((done) => setTimeout(done, 1500, null))]);
 }

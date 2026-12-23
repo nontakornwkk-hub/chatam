@@ -42,7 +42,7 @@ export function OptionSheet({ catalog, product, onAdd, onClose }: Props) {
         <div className="sticky bottom-0 flex items-center gap-3 bg-white pt-2">
           <button className="btn-soft text-2xl" aria-label="ลดจำนวน" disabled={qty === 1} onClick={() => setQty(qty - 1)}>−</button>
           <span className="min-w-8 text-center text-xl font-bold" aria-live="polite">{qty}</span>
-          <button className="btn-soft text-2xl" aria-label="อีกหนึ่งแก้ว" disabled={qty >= 99} onClick={() => setQty(qty + 1)}>+</button>
+          <button className="btn-soft text-2xl" aria-label="อีกหนึ่งชิ้น" disabled={qty >= 99} onClick={() => setQty(qty + 1)}>+</button>
           <button className="btn-main min-h-14 flex-1 text-xl" disabled={missing.length > 0} onClick={() => onAdd(line)}>
             {missing.length > 0 ? `เลือก${missing[0]!.name}ก่อน` : `เพิ่ม ${formatBaht(lineTotal(line))}`}
           </button>

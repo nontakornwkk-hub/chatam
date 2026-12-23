@@ -28,7 +28,7 @@ it('shows the oldest first with everything needed to make it', async () => {
   render(<QueuePanel />);
   await waitFor(() => expect(cards()).toEqual(['คิว A001', 'คิว A002']));
   const card = within(screen.getByRole('article', { name: 'คิว A001' }));
-  for (const text of ['A001', '2 แก้ว', '3 นาที', 'หวาน 50%', 'ไข่มุก', 'แยกน้ำแข็ง', 'รีบ', 'ทานที่ร้าน']) expect(card.getByText(text, { exact: false })).toBeTruthy();
+  for (const text of ['A001', '2 ชิ้น', '3 นาที', 'หวาน 50%', 'ไข่มุก', 'แยกน้ำแข็ง', 'รีบ', 'ทานที่ร้าน']) expect(card.getByText(text, { exact: false })).toBeTruthy();
 });
 it('changes colour at 5 and 10 minutes while open', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });

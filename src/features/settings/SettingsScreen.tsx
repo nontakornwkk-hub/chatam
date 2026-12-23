@@ -92,7 +92,7 @@ function DeviceForm({ catalog, deviceId }: { catalog: Catalog; deviceId: string 
 }
 
 function SignOut() {
-  const { pending, failed } = useSyncState();
+  const { online, pending, failed } = useSyncState();
   const [asking, setAsking] = useState(false);
   const unsent = pending + failed;
   const leave = async () => {
@@ -101,13 +101,15 @@ function SignOut() {
   };
   return (
     <section className="card p-5">
-      <button className="btn-soft w-full text-red-700" onClick={() => (unsent > 0 ? setAsking(true) : void leave())}>ออกจากระบบ</button>
+      <button className="btn-soft w-full text-red-700" disabled={!online} onClick={() => setAsking(true)}>ออกจากระบบ</button>
+      {!online && <p className="mt-2 text-center text-stone-600">ต้องต่ออินเทอร์เน็ตก่อนออกจากระบบ</p>}
       {asking && (
-        <Dialog title="ยังส่งข้อมูลไม่ครบ" onClose={() => setAsking(false)}>
-          <p className="mb-4">มี {unsent} รายการที่ยังไม่ส่ง รายการจะอยู่ในเครื่องนี้ และส่งต่อเมื่อเข้าสู่ระบบที่เครื่องนี้อีกครั้ง ระหว่างนั้นยอดขายจะไม่ครบ</p>
+        <Dialog title="ออกจากระบบเครื่องนี้" onClose={() => setAsking(false)}>
+          <p className="mb-4">เครื่องนี้จะขายไม่ได้จนกว่าจะเข้าสู่ระบบอีกครั้ง</p>
+          {unsent > 0 && <p role="alert" className="mb-4 rounded-2xl bg-amber-100 p-3 font-semibold">มี {unsent} รายการที่ยังไม่ส่ง รายการจะอยู่ในเครื่องนี้ และส่งต่อเมื่อเข้าสู่ระบบที่เครื่องนี้อีกครั้ง ระหว่างนั้นยอดขายจะไม่ครบ</p>}
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-soft" onClick={() => setAsking(false)}>ยกเลิก</button>
-            <button className="btn-danger" onClick={() => void leave()}>ออกทั้งที่ยังไม่ส่ง</button>
+            <button className="btn-danger" disabled={!online} onClick={() => void leave()}>ยืนยันออก</button>
           </div>
         </Dialog>
       )}

@@ -72,17 +72,29 @@ test('settings are saved and the main device can move', async ({ page, url, brow
   await expect(page.getByRole('button', { name: 'ตั้งเครื่องนี้เป็นเครื่องหลัก' })).toBeVisible();
 });
 
-test('signing out with unsent bills asks twice', async ({ page, url, context }) => {
+test('signing out always asks, and says when bills are unsent', async ({ page, url, context }) => {
   await openApp(page, url);
-  await context.setOffline(true);
+  await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
+  await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
+  await expect(page.getByRole('dialog')).toContainText('ขายไม่ได้จนกว่าจะเข้าสู่ระบบ');
+  await page.getByRole('button', { name: 'ยกเลิก' }).click();
+  await context.route('**/api/rpc/apply_op', (r) => r.fulfill({ status: 409, json: { code: 'TOTAL_MISMATCH' } }));
+  await page.getByRole('tab', { name: 'ขาย', exact: true }).click();
   await page.getByRole('button', { name: /^ชาไทย/ }).click();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
+  await expect(page.getByText('ส่งไม่ผ่าน 1 รายการ')).toBeVisible();
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
   await expect(page.getByText(/มี 1 รายการที่ยังไม่ส่ง/)).toBeVisible();
-  await page.getByRole('button', { name: 'ยกเลิก' }).click();
-  await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+});
+
+test('signing out offline is not possible, so the shop can keep selling', async ({ page, url, context }) => {
+  await openApp(page, url);
+  await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
+  await context.setOffline(true);
+  await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeDisabled();
+  await expect(page.getByText('ต้องต่ออินเทอร์เน็ตก่อนออกจากระบบ')).toBeVisible();
 });

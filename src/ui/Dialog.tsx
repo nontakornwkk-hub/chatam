@@ -12,6 +12,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   }, []);
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      // กด Esc ซ้ำ Chrome จะปิดเองโดยไม่ถาม จึงรับปุ่มนี้เอง
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}
       className={`m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl bg-white p-5 text-ink backdrop:bg-black/60 ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={id} className="text-xl font-bold">{title}</h2>

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { Backend } from '../backend';
 import type { Bootstrap, Catalog } from '../domain/api';
 import { db, deviceId } from './db';
+import { recheckCounters } from './queue-number';
 
 function defaultDeviceName(): string {
   if (window.innerWidth < 768) return 'มือถือ';
@@ -16,6 +17,7 @@ export async function refreshCatalog(backend: Backend): Promise<void> {
     await backend.call('register_device', { id, name: defaultDeviceName() });
     boot = await backend.call<Bootstrap>('get_bootstrap');
   }
+  await recheckCounters();
   await db.transaction('rw', db.meta, async () => {
     await db.setMeta('catalog', boot);
     await db.setMeta('signedIn', true);

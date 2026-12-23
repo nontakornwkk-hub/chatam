@@ -87,7 +87,7 @@ function Figures({ report: r, range }: { report: SalesReport; range: Range }) {
       {r.products.length > 0 && (
         <div className="card p-5"><table className="w-full text-lg">
           <caption className="mb-2 text-left text-xl font-bold">เมนูขายดี</caption>
-          <thead className="text-base text-stone-600"><tr><th className="text-left font-normal">เมนู</th><th className="text-right font-normal">แก้ว</th><th className="text-right font-normal">ยอดก่อนส่วนลด</th></tr></thead>
+          <thead className="text-base text-stone-600"><tr><th className="text-left font-normal">เมนู</th><th className="text-right font-normal">จำนวน</th><th className="text-right font-normal">ยอดก่อนส่วนลด</th></tr></thead>
           <tbody>
             {r.products.map((p) => (
               <tr key={p.name} className="border-t border-stone-200"><td className="py-2">{p.name}</td><td className="text-right tabular-nums">{p.qty}</td><td className="text-right tabular-nums">{formatBaht(p.amount)}</td></tr>

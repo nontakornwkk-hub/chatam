@@ -2,6 +2,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../../domain/api';
+import type { Backend } from '../../backend';
+import { businessDay } from '../../domain/business-day';
+import { refreshCatalog } from '../../local/catalog';
 import { setConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { SellScreen } from './SellScreen';
@@ -119,4 +122,74 @@ it('finds a drink by part of its name, whatever category is open', async () => {
   await userEvent.type(box, 'ไม่มีแน่');
   expect(screen.queryByRole('button', { name: /^ชาไทย/ })).toBeNull();
   expect(screen.getByText('ไม่พบเมนูที่ค้นหา')).toBeTruthy();
+});
+
+describe('paying on a slow connection', () => {
+  const slow = () => {
+    let fail = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, no) => { const before = fail; fail = () => { before(); no(new TypeError('offline')); }; })));
+    return () => fail();
+  };
+  it('cannot be closed and paid twice before the bill is saved', async () => {
+    const fail = slow();
+    await open();
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await user.click(button('ปิด'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fail();
+    await screen.findByText('ใบเสร็จรับเงิน');
+    expect(await db.orders.count()).toBe(1);
+  });
+  it('empties the cart once saved, while the other device still waits for a number', async () => {
+    const fail = slow();
+    await open({ device: 'phone' });
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    expect(await screen.findByText(/บันทึกบิลแล้ว/)).toBeTruthy();
+    expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
+    await user.click(button('ปิด'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await db.orders.count()).toBe(1);
+    await act(async () => fail());
+  });
+});
+
+it('never reuses a number after the main device moved away and back', async () => {
+  let last = 15;
+  const asked = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!String(url).endsWith('last_queue_no')) throw new TypeError('offline');
+    asked();
+    return Response.json({ last });
+  }));
+  await db.counters.put({ day: businessDay(new Date(), '04:00'), last: 10 });
+  await open();
+  const sellOne = async () => {
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    const title = (await screen.findByRole('heading', { name: /^คิว A/ })).textContent;
+    await user.click(button('บิลใหม่'));
+    return title;
+  };
+  expect(await sellOne()).toBe('คิว A016');
+  expect(await sellOne()).toBe('คิว A017');
+  expect(asked).toHaveBeenCalledTimes(1);
+  last = 30; // อีกเครื่องเป็นเครื่องหลักชั่วคราวแล้วขายต่อ
+  await act(() => refreshCatalog({ call: async () => testCatalog() } as unknown as Backend));
+  expect(await sellOne()).toBe('คิว A031');
+});
+
+it('survives a drink leaving the menu while its options are open', async () => {
+  await open();
+  await user.click(button(/^ชาไทย/));
+  await screen.findByRole('button', { name: /^เพิ่ม/ });
+  const gone = testCatalog(); gone.products = gone.products.slice(1);
+  await act(() => db.setMeta('catalog', gone));
+  expect(await screen.findByText('เมนูนี้เลิกขายแล้ว')).toBeTruthy();
+  await user.click(button('ปิด'));
+  expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
 });

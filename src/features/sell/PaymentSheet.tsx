@@ -15,6 +15,7 @@ export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props)
   const [orderId] = useState(() => crypto.randomUUID()); // รหัสเดิมตลอดหน้านี้ กดซ้ำจึงไม่เกิดบิลใหม่
   const [snapshot] = useState(cart);
   const [sold, setSold] = useState<Order | null>(null);
+  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const { total } = priceCart(snapshot.lines, snapshot.discount);
@@ -23,8 +24,7 @@ export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props)
     setBusy(true);
     setError(false);
     try {
-      setSold(await submitSale({ orderId, cart: snapshot, payMethod: method, received }));
-      onSold();
+      setSold(await submitSale({ orderId, cart: snapshot, payMethod: method, received, onSaved: () => { setSaved(true); onSold(); } }));
     } catch (e) {
       console.error(e);
       setError(true);
@@ -46,7 +46,8 @@ export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props)
     );
   }
   return (
-    <Dialog title={`${method === 'cash' ? 'เงินสด' : 'พร้อมเพย์'} ${formatBaht(total)} บาท`} onClose={onClose}>
+    <Dialog title={`${method === 'cash' ? 'เงินสด' : 'พร้อมเพย์'} ${formatBaht(total)} บาท`} onClose={busy && !saved ? () => {} : onClose}>
+      {busy && <p role="status" className="mb-3 rounded-2xl bg-brand-soft p-3 font-semibold">{saved ? 'บันทึกบิลแล้ว กำลังรอเลขคิว ปิดหน้านี้ได้' : 'กำลังบันทึกบิล…'}</p>}
       {error && <p role="alert" className="mb-3 rounded-xl bg-red-100 p-3 font-semibold text-red-900">บันทึกบิลไม่สำเร็จ รายการยังอยู่ กดรับเงินอีกครั้งได้ บิลจะไม่ซ้ำ</p>}
       {method === 'cash' ? <Cash total={total} busy={busy} onPay={pay} /> : <PromptPay id={settings.promptpayId} total={total} busy={busy} onPay={() => pay(null)} />}
     </Dialog>

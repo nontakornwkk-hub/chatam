@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import type { Catalog, Product } from '../../domain/api';
+import type { Catalog } from '../../domain/api';
 import { priceCart } from '../../domain/cart';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
@@ -9,6 +9,7 @@ import { useConnection } from '../../local/connection';
 import { CartPanel, type PayBlocks } from './CartPanel';
 import { OptionSheet } from './OptionSheet';
 import { PaymentSheet } from './PaymentSheet';
+import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { useCart } from './use-cart';
 
@@ -33,7 +34,8 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const isMain = useIsMainDevice();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | null>(null);
-  const [product, setProduct] = useState<Product | null>(null);
+  const [productId, setProductId] = useState<string | null>(null);
+  const product = catalog.products.find((p) => p.id === productId);
   const [method, setMethod] = useState<PayMethod | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -66,7 +68,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
           {catalog.products.length === 0 && <p className="col-span-full p-8 text-center text-stone-600">ยังไม่มีเมนู เพิ่มได้ที่แท็บเมนู</p>}
           {wanted && products.length === 0 && catalog.products.length > 0 && <p className="col-span-full p-8 text-center text-stone-600">ไม่พบเมนูที่ค้นหา</p>}
           {products.map((p) => (
-            <button key={p.id} disabled={p.soldOut} onClick={() => setProduct(p)}
+            <button key={p.id} disabled={p.soldOut} onClick={() => setProductId(p.id)}
               className="card relative flex flex-col overflow-hidden text-center active:bg-brand-soft disabled:text-stone-600">
               {p.imageId
                 ? <img src={`/api/images/${p.imageId}`} alt="" loading="lazy" className={`aspect-6/5 w-full object-cover ${p.soldOut ? 'opacity-40 grayscale' : ''}`} />
@@ -77,13 +79,14 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
           ))}
         </div>
         <button className="btn-main min-h-14 justify-between text-lg md:hidden" onClick={() => setCartOpen(true)}>
-          <span>ดูบิล {cups} แก้ว</span><span>{formatBaht(total)} บาท</span>
+          <span>ดูบิล {cups} ชิ้น</span><span>{formatBaht(total)} บาท</span>
         </button>
       </div>
       <div className={`w-80 shrink-0 min-[1600px]:w-md max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
         <CartPanel cart={cart} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={setMethod} onBack={() => setCartOpen(false)} />
       </div>
-      {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProduct(null)} onAdd={(line) => { cart.add(line); setProduct(null); }} />}
+      {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProductId(null)} onAdd={(line) => { cart.add(line); setProductId(null); }} />}
+      {productId && !product && <Dialog title="เพิ่มไม่ได้" onClose={() => setProductId(null)}><p>เมนูนี้เลิกขายแล้ว</p></Dialog>}
       {method && (
         <PaymentSheet cart={{ lines: cart.lines, discount: cart.discount, service: cart.service, note: cart.note }} method={method} settings={catalog.settings}
           onSold={cart.clear} onClose={() => { setMethod(null); setCartOpen(false); }} />

@@ -12,7 +12,7 @@ export class LocalDb extends Dexie {
   orders!: EntityTable<Order, 'id'>;
   outbox!: EntityTable<OutboxRow, 'seq'>;
   heldBills!: EntityTable<HeldBill, 'id'>;
-  counters!: EntityTable<{ day: string; last: number }, 'day'>;
+  counters!: EntityTable<{ day: string; last: number; checked?: boolean }, 'day'>;
 
   constructor(name = 'chatam') {
     super(name);

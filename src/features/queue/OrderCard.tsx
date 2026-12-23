@@ -16,7 +16,7 @@ export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel }: Pr
     <article aria-label={`คิว ${order.queueNo || 'รอเลข'}`} data-level={level} className={`rounded-3xl border-2 p-4 ${COLOURS[level]}`}>
       <header className="mb-2 flex items-baseline justify-between gap-2">
         <span className="text-2xl font-bold">{order.queueNo || 'รอเลขคิว'}</span>
-        <span className="text-right">{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'} · {cups} แก้ว · <strong>{minutes} นาที{level === 'late' && ' ช้าแล้ว'}</strong></span>
+        <span className="text-right">{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'} · {cups} ชิ้น · <strong>{minutes} นาที{level === 'late' && ' ช้าแล้ว'}</strong></span>
       </header>
       <ul className="space-y-2 text-xl leading-snug">
         {order.lines.map((l) => (

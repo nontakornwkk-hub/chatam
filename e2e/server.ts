@@ -12,6 +12,7 @@ const node = (file: string, ...args: string[]) => execFileSync(process.execPath,
 export default function globalSetup() {
   rmSync('.e2e', { recursive: true, force: true });
   node('node_modules/vite/bin/vite.js', 'build');
+  rmSync('dist/chatam/.dev.vars', { force: true }); // ค่าทดลองของเครื่องนี้ต้องไม่มีผลกับเทสต์
   const d1 = (...args: string[]) => node('node_modules/wrangler/bin/wrangler.js', 'd1', ...args, '--local', '--persist-to', TEMPLATE);
   d1('migrations', 'apply', 'chatam');
   d1('execute', 'chatam', '--file', 'migrations-dev/seed.sql');

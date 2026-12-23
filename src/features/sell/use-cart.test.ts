@@ -79,6 +79,29 @@ describe('cart', () => {
     act(() => result.current.resolve(id, 'keep'));
     expect(result.current.issues).toEqual([]);
   });
+  it('tells about a new price as well when the drink also sold out', () => {
+    const { result, rerender } = setup();
+    act(() => { result.current.add(thai()); });
+    const id = result.current.lines[0]!.id;
+    const both = testCatalog(); both.products[0]!.soldOut = true; both.products[0]!.price = 5000;
+    rerender({ catalog: both });
+    expect(result.current.issues).toEqual([{ lineId: id, kind: 'sold_out' }]);
+    act(() => result.current.resolve(id, 'keep'));
+    expect(result.current.issues).toEqual([{ lineId: id, kind: 'price_changed', oldPrice: 4500, newPrice: 5000 }]);
+    act(() => result.current.resolve(id, 'new_price'));
+    expect(result.current.issues).toEqual([]);
+    expect(result.current.lines[0]).toMatchObject({ unitPrice: 5000 });
+  });
+  it('asks again when something else in the same drink sells out', () => {
+    const { result, rerender } = setup();
+    act(() => { result.current.add(thai(['s100', 'pearl'])); });
+    const one = testCatalog(); one.options[2]!.soldOut = true;
+    rerender({ catalog: one });
+    act(() => result.current.resolve(result.current.lines[0]!.id, 'keep'));
+    const two = testCatalog(); two.options[2]!.soldOut = true; two.products[0]!.soldOut = true;
+    rerender({ catalog: two });
+    expect(result.current.issues).toHaveLength(1);
+  });
   it('asks when the drink itself left the menu', () => {
     const { result, rerender } = setup();
     act(() => { result.current.add(thai()); });

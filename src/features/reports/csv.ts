@@ -18,7 +18,7 @@ export function reportCsv(r: SalesReport, fromDay: string, toDay: string): strin
     ['ส่วนลด', amount(r.discounts)],
     ['คืนเงิน', amount(r.refunds)],
     [],
-    ['เมนู', 'แก้ว', 'ยอดก่อนส่วนลด'],
+    ['เมนู', 'จำนวน', 'ยอดก่อนส่วนลด'],
     ...r.products.map((p) => [text(p.name), String(p.qty), amount(p.amount)]),
     [],
     ['ชั่วโมง', 'ยอด'],

@@ -1,1 +1,25 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans Thai", "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  --color-leaf-50: #f1f7f2;
+  --color-leaf-100: #dcebdf;
+  --color-leaf-600: #2f7a4b;
+  --color-leaf-700: #25633c;
+  --color-leaf-900: #143a24;
+  --color-paper: #faf8f3;
+  --color-ink: #24211c;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-paper text-ink font-sans text-base antialiased; -webkit-tap-highlight-color: transparent; }
+  button { @apply cursor-pointer select-none disabled:cursor-not-allowed; touch-action: manipulation; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-leaf-600; }
+}
+
+@utility btn { @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-xl px-4 font-semibold transition-colors disabled:opacity-45; }
+@utility btn-main { @apply btn bg-leaf-700 text-white active:bg-leaf-900; }
+@utility btn-soft { @apply btn border border-stone-300 bg-white active:bg-stone-100; }
+@utility btn-danger { @apply btn bg-red-700 text-white active:bg-red-900; }
+@utility field { @apply min-h-12 w-full rounded-xl border border-stone-300 bg-white px-3; }

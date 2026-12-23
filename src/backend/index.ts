@@ -1,0 +1,85 @@
+import type { QueueVersion } from '../domain/api';
+import { AuthError, type Backend, type Connection, OfflineError, RejectedError } from './types';
+
+export * from './types';
+
+const POLL_MS = 3000;
+const TIMEOUT_MS = 15000;
+
+async function request(path: string, init: RequestInit): Promise<unknown> {
+  let res: Response;
+  let body: unknown;
+  try {
+    // ไม่ตามการเปลี่ยนเส้นทาง เพื่อแยกล็อกอินหมดอายุออกจากเน็ตหลุด
+    res = await fetch(path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (res.type !== 'opaqueredirect' && res.headers.get('content-type')?.includes('application/json')) body = await res.json();
+  } catch (e) {
+    throw new OfflineError(String(e));
+  }
+  if (res.type === 'opaqueredirect' || res.status === 401) throw new AuthError('AUTH');
+  if (body === undefined) throw new OfflineError(`HTTP ${res.status}`);
+  if (res.ok) return body;
+  const code = (body as { code?: unknown }).code;
+  if ((res.status === 400 || res.status === 409) && typeof code === 'string') throw new RejectedError(code);
+  throw new OfflineError(`HTTP ${res.status}`);
+}
+
+export function createBackend(): Backend {
+  const call = <T>(fn: string, args: Record<string, unknown> = {}) =>
+    request(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }) as Promise<T>;
+
+  return {
+    call,
+    async uploadImage(id, file) {
+      await request(`/api/images/${id}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: file });
+    },
+    onQueueChange(cb, onConnection) {
+      let last: QueueVersion | null = null;
+      let connection: Connection | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let stopped = false;
+      let busy = false;
+      const report = (next: Connection) => {
+        if (next !== connection) onConnection?.((connection = next));
+      };
+      const tick = async () => {
+        if (stopped || busy || document.hidden) return;
+        busy = true;
+        clearTimeout(timer);
+        try {
+          const now = await call<QueueVersion>('get_queue_version');
+          if (stopped) return;
+          report('online');
+          const change = { queue: last?.version !== now.version, catalog: last?.catalogVersion !== now.catalogVersion };
+          last = now;
+          if (change.queue || change.catalog) cb(change);
+        } catch (e) {
+          if (!stopped) report(e instanceof AuthError ? 'login' : 'offline');
+        } finally {
+          busy = false;
+          if (!stopped && !document.hidden) timer = setTimeout(tick, POLL_MS);
+        }
+      };
+      const wake = () => {
+        clearTimeout(timer);
+        void tick();
+      };
+      document.addEventListener('visibilitychange', wake);
+      window.addEventListener('online', wake);
+      window.addEventListener('offline', wake);
+      wake();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', wake);
+        window.removeEventListener('online', wake);
+        window.removeEventListener('offline', wake);
+      };
+    },
+    signIn: () => window.location.assign('/auth/start'),
+    signOut: () => window.location.assign('/cdn-cgi/access/logout'),
+  };
+}
+
+let shared: Backend | undefined;
+export const getBackend = () => (shared ??= createBackend());

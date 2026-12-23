@@ -4,6 +4,7 @@ import { AuthGate } from './features/auth/AuthGate';
 import { MenuScreen } from './features/menu/MenuScreen';
 import { QueuePanel } from './features/queue/QueuePanel';
 import { QueueScreen } from './features/queue/QueueScreen';
+import { ReportScreen } from './features/reports/ReportScreen';
 import { SellScreen } from './features/sell/SellScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { startSync } from './local/sync';
@@ -38,6 +39,7 @@ function Shell() {
         </div>
         {tab === 'queue' && <QueueScreen />}
         {tab === 'menu' && <MenuScreen />}
+        {tab === 'reports' && <ReportScreen />}
         {tab === 'settings' && <SettingsScreen />}
       </main>
     </div>

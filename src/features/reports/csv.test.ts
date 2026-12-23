@@ -1,0 +1,22 @@
+import { expect, it } from 'vitest';
+import type { SalesReport } from '../../domain/api';
+import { reportCsv } from './csv';
+
+const report: SalesReport = {
+  net: -4550, bills: 2, cash: 5500, promptpay: 0, discounts: 500, refunds: 10050,
+  products: [{ name: 'ชาไทย, "พิเศษ"', qty: 2, amount: 120000 }, { name: '=1+1', qty: -1, amount: -4500 }, { name: '@ชา', qty: 1, amount: 100 }],
+  hours: [{ hour: 9, amount: 5500 }],
+};
+const lines = () => reportCsv(report, '2026-12-23', '2026-12-24').split('\r\n');
+
+it('opens as Thai in Excel', () => expect(reportCsv(report, 'a', 'b').charCodeAt(0)).toBe(0xfeff));
+it('quotes commas and double quotes', () => expect(lines()).toContain('"ชาไทย, ""พิเศษ""",2,1200.00'));
+it('keeps a product name from running as a formula', () => {
+  expect(lines()).toContain("'=1+1,-1,-45.00");
+  expect(lines()).toContain("'@ชา,1,1.00");
+});
+it('leaves negative amounts as numbers', () => expect(lines()).toContain('ยอดสุทธิ,-45.50'));
+it('names the days and hours', () => {
+  expect(lines()[0]!.slice(1)).toBe('ยอดขาย,2026-12-23,2026-12-24');
+  expect(lines()).toContain('09:00,55.00');
+});

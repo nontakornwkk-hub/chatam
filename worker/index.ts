@@ -1,5 +1,61 @@
 import { Hono } from 'hono';
+import { ZodError } from 'zod';
+import { ownerEmail } from './auth';
+import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
+import { type Env, Refused } from './env';
+import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
+import { salesReport } from './reports';
+import { registerDevice, saveSettings, setMainDevice } from './settings';
 
-const app = new Hono();
+const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
+  ['get_bootstrap', getBootstrap],
+  ['apply_op', applyOp],
+  ['get_queue_version', getQueueVersion],
+  ['get_queue', getQueue],
+  ['get_order', getOrder],
+  ['list_orders', listOrders],
+  ['last_queue_no', lastQueueNo],
+  ['save_catalog', saveCatalog],
+  ['save_settings', saveSettings],
+  ['register_device', registerDevice],
+  ['set_main_device', setMainDevice],
+  ['sales_report', salesReport],
+]);
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.use('/api/*', async (c, next) => {
+  if (!(await ownerEmail(c))) return c.json({ code: 'NOT_OWNER' }, 401);
+  const origin = c.req.header('origin');
+  if (c.req.method !== 'GET' && origin && origin !== new URL(c.req.url).origin) return c.json({ code: 'BAD_ORIGIN' }, 403);
+  await next();
+  if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
+});
+
+app.post('/api/rpc/:fn', async (c) => {
+  const fn = functions.get(c.req.param('fn'));
+  if (!fn) return c.json({ code: 'UNKNOWN_FUNCTION' }, 404);
+  if (!c.req.header('content-type')?.startsWith('application/json')) return c.json({ code: 'BAD_CONTENT_TYPE' }, 415);
+  const args: unknown = await c.req.json().catch(() => {
+    throw new Refused('BAD_JSON', 400);
+  });
+  return c.json((await fn(c.env.DB, args)) as object);
+});
+
+app.put('/api/images/:id', async (c) => {
+  await saveImage(c.env.DB, c.req.param('id'), await c.req.arrayBuffer());
+  return c.json({ ok: true });
+});
+app.get('/api/images/:id', async (c) => (await getImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
+
+// Cloudflare Access ให้ล็อกอินก่อนถึงบรรทัดนี้
+app.get('/auth/start', (c) => c.redirect('/'));
+
+app.onError((e, c) => {
+  if (e instanceof Refused) return c.json({ code: e.code }, e.status);
+  if (e instanceof ZodError) return c.json({ code: 'INVALID' }, 400);
+  console.error(e);
+  return c.json({ code: 'UNAVAILABLE' }, 503);
+});
 
 export default app;

@@ -5,6 +5,7 @@
 - [x] สร้างฐานข้อมูล D1 `chatam` ในโซนเอเชียแปซิฟิก และสร้างตารางครบ เริ่มจากร้านว่าง
 - [x] เปิด Zero Trust แผน Free
 - [x] เปิด Cloudflare Access ให้ Worker `chatam` ทั้งตัว (All traffic) ด้วยนโยบาย `ChaTam owner` ที่อนุญาตเฉพาะอีเมลเจ้าของ จำการล็อกอิน 1 เดือน
+- [x] เพิ่มปุ่ม Google ในหน้าล็อกอิน (Zero Trust > Integrations > Identity providers) กุญแจอยู่ในโปรเจกต์ Google Cloud ชื่อ ChaTam โหมด Testing มีเจ้าของเป็น Test user คนเดียว ถ้าเปลี่ยนอีเมลเจ้าของต้องเพิ่มที่นั่นด้วย รหัสทางอีเมลยังเปิดไว้เป็นทางสำรอง
 - [x] เปิดทางให้ลูกค้าในแอป Access เดียวกัน เมนู Public path overrides: `/t/*`, `/api/shop/*`, `/assets/*` ไม่ต้องสร้างแอป Bypass แยก ถ้าเปลี่ยนที่อยู่เว็บต้องแก้ชื่อโฮสต์ตรงนี้ด้วย ไม่อย่างนั้นลูกค้าจะติดหน้าล็อกอิน
 - [x] ตั้งความลับ `OWNER_EMAIL`, `ACCESS_TEAM` (ชื่อทีม ส่วนหน้า `.cloudflareaccess.com`) และ `ACCESS_AUD` (AUD tag ของแอป) ด้วย `npx wrangler secret put <ชื่อ>` ห้ามเขียนลงไฟล์ เพราะ repo เป็นสาธารณะ ขาดตัวใดตัวหนึ่งเจ้าของจะเข้าไม่ได้
 - [x] เปิดที่อยู่เว็บ (`workers_dev` เป็น `true`) **ห้ามปิด Access ขณะที่ที่อยู่เว็บยังเปิด**

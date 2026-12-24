@@ -31,7 +31,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {state === 'loading' && <p role="status">กำลังเปิดร้าน…</p>}
         {state === 'login' && (
           <>
-            <p>ใส่อีเมลเจ้าของร้าน แล้วรับรหัสเข้าใช้ทางอีเมล</p>
+            <p>เข้าด้วยบัญชี Google ของเจ้าของร้าน หรือรับรหัสทางอีเมล</p>
             <button className="btn-main w-full" onClick={() => getBackend().signIn()}>เข้าสู่ระบบ</button>
           </>
         )}

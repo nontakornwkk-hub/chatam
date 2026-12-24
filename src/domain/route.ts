@@ -3,7 +3,7 @@ import type { Spot } from './delivery';
 /** ลำดับ [ลองจิจูด, ละติจูด] แบบเดียวกับ GeoJSON */
 export type Path = [number, number][];
 /** ส่วนที่เหลือจากคนส่งถึงบ้าน */
-export type RouteLeft = { path: Path; meters: number; seconds: number };
+export type RouteLeft = { path: Path; meters: number; seconds: number; /** คิดจากเส้นตรง ไม่มีเส้นทางให้วาด */ rough?: boolean };
 
 const M = 111_320;
 /** ระยะใกล้ ๆ ถือว่าพื้นราบ คลาดน้อยมากในเมืองเดียวกัน */
@@ -32,5 +32,20 @@ export function routeLeft(path: Path, seconds: number, at: Spot): RouteLeft & { 
   return { path: [from, ...path.slice(best.i + 1)], meters: Math.round(meters), seconds: Math.round(total ? (seconds * meters) / total : 0), off: best.off };
 }
 
-export const etaText = (r: RouteLeft) => (r.meters < 100 ? 'ใกล้ถึงแล้ว' : `ถึงในราว ${Math.max(1, Math.ceil(r.seconds / 60))} นาที`);
+/** ถนนอ้อมกว่าเส้นตรงราว 1.4 เท่า และมอเตอร์ไซค์ในเมืองวิ่งเฉลี่ยราว 25 กม./ชม. */
+const DETOUR = 1.4;
+const METERS_PER_SECOND = 25 / 3.6;
+/** ตัวสำรองเมื่อไม่มีเส้นทางจริง */
+export function roughLeft(from: Spot, to: Spot): RouteLeft {
+  const [a, b] = [flat([from.lng, from.lat], from.lat), flat([to.lng, to.lat], from.lat)];
+  const meters = Math.hypot(a[0] - b[0], a[1] - b[1]) * DETOUR;
+  return { path: [], meters: Math.round(meters), seconds: Math.round(meters / METERS_PER_SECOND), rough: true };
+}
+
+/** แบบคร่าวปัดขึ้นทีละ 5 นาที ไม่ให้ดูแม่นเกินจริง */
+export function etaText(r: RouteLeft): string {
+  if (r.meters < 100) return 'ใกล้ถึงแล้ว';
+  const step = r.rough ? 5 : 1;
+  return `ถึงในราว ${Math.max(1, Math.ceil(r.seconds / 60 / step)) * step} นาที`;
+}
 export const distanceText = (meters: number) => (meters < 950 ? `อีก ${Math.max(50, Math.round(meters / 50) * 50)} เมตร` : `อีก ${(meters / 1000).toFixed(1)} กม.`);

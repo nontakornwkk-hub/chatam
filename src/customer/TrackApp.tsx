@@ -90,9 +90,9 @@ function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: Ro
   const old = age > OLD_MS;
   return (
     <section aria-label="ตำแหน่งคนส่ง" className="space-y-2">
-      <Suspense><RiderMap rider={rider} home={v.pin} path={old ? null : route?.path ?? null} old={old} /></Suspense>
-      <p className={old ? 'rounded-2xl bg-butter px-4 py-3 text-center font-semibold' : 'text-center text-sm text-stone-600'}>{old ? `สัญญาณคนส่งขาดช่วง ตำแหน่งนี้เมื่อ ${Math.max(2, Math.round(age / 60_000))} นาทีก่อน` : route ? 'เวลาถึงเป็นการประมาณ อาจช้ากว่านี้ถ้ารถติด' : 'ตำแหน่งคนส่งตอนนี้'}</p>
-      {route && <p className="text-center text-xs text-stone-600"><a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a></p>}
+      <Suspense><RiderMap rider={rider} home={v.pin} path={old || !route?.path.length ? null : route.path} old={old} /></Suspense>
+      <p className={old ? 'rounded-2xl bg-butter px-4 py-3 text-center font-semibold' : 'text-center text-sm text-stone-600'}>{old ? `สัญญาณคนส่งขาดช่วง ตำแหน่งนี้เมื่อ ${Math.max(2, Math.round(age / 60_000))} นาทีก่อน` : route ? (route.rough ? 'เวลาถึงคิดคร่าว ๆ จากระยะทาง อาจช้าหรือเร็วกว่านี้' : 'เวลาถึงเป็นการประมาณ อาจช้ากว่านี้ถ้ารถติด') : 'ตำแหน่งคนส่งตอนนี้'}</p>
+      {route && !route.rough && <p className="text-center text-xs text-stone-600"><a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a></p>}
     </section>
   );
 }

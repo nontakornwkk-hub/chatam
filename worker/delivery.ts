@@ -4,7 +4,7 @@ import { departAt, type DeliveryStatus, type DeliveryView, type Spot, type Track
 import { type Env, Refused } from './env';
 import { day, depart, phone, selectOrders } from './orders';
 import { forgetRider } from './rider';
-import { forgetRoutes, routeTo } from './route';
+import { forgetRoutes, wayTo } from './route';
 import { settingsQuery, spotSchema, toSettings, type SettingsRow } from './settings';
 
 const rulesSchema = z.object({ times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee: z.number().int().min(0).max(1_000_000), phone: phone.or(z.literal('')).optional() });
@@ -79,7 +79,7 @@ export async function trackDelivery(db: D1Database, args: unknown, env: Env): Pr
     out ? db.prepare('SELECT lat, lng, at FROM rider WHERE at >= ?').bind(departedAt).first<Spot & { at: string }>() : null,
   ]);
   // เฉพาะจุดถัดไป เพื่อไม่บอกทางไปบ้านคนอื่น
-  const route = rider && d.pin && ahead === 0 ? await routeTo(env, order.id, rider, d.pin) : null;
+  const route = rider && d.pin && ahead === 0 ? await wayTo(env, order.id, rider, d.pin) : null;
   return {
     shopName: settings.shopName, phone: settings.delivery?.phone ?? '', queueNo: order.queueNo, total: order.total, depart: d.depart,
     departAt: departAt(d.day, d.depart, settings.dayCutoff).toISOString(), state, ahead,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type Spot } from '../src/domain/delivery';
-import { type Path, type RouteLeft, routeLeft } from '../src/domain/route';
+import { type Path, roughLeft, type RouteLeft, routeLeft } from '../src/domain/route';
 import type { Env } from './env';
 
 const API = 'https://api.geoapify.com/v1/routing';
@@ -36,10 +36,16 @@ async function askRoute(env: Env, from: Spot, to: Spot): Promise<{ seconds: numb
 
 type Row = { made_at: string | null; pin_lat: number | null; pin_lng: number | null; seconds: number | null; path: string | null };
 
-/** เส้นทางที่เหลือถึงบ้านของบิลนี้ ขอใหม่เมื่อเก่า ออกนอกเส้นทาง หรือหมุดเปลี่ยน ไม่มีคีย์หรือขอไม่ได้ ลูกค้ายังเห็นจุดคนส่งตามปกติ */
-export async function routeTo(env: Env, orderId: string, rider: Spot & { at: string }, pin: Spot): Promise<RouteLeft | null> {
+/** ทางและเวลาที่เหลือถึงบ้านของบิลนี้ ไม่มีคีย์ ครบโควตา หรือขอไม่ได้ ใช้เวลาคร่าว ๆ จากเส้นตรงแทน */
+export async function wayTo(env: Env, orderId: string, rider: Spot & { at: string }, pin: Spot): Promise<RouteLeft | null> {
+  if (Date.now() - Date.parse(rider.at) > OLD_MS) return null;
+  return (await routeTo(env, orderId, rider, pin)) ?? roughLeft(rider, pin);
+}
+
+/** ขอใหม่เมื่อเก่า ออกนอกเส้นทาง หรือหมุดเปลี่ยน */
+async function routeTo(env: Env, orderId: string, rider: Spot, pin: Spot): Promise<RouteLeft | null> {
   const now = Date.now();
-  if (!env.GEOAPIFY_KEY || now - Date.parse(rider.at) > OLD_MS) return null;
+  if (!env.GEOAPIFY_KEY) return null;
   const db = env.DB;
   const iso = (ms: number) => new Date(ms).toISOString();
   const row = await db.prepare('SELECT made_at, pin_lat, pin_lng, seconds, path FROM delivery_routes WHERE order_id = ?').bind(orderId).first<Row>();

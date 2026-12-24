@@ -146,29 +146,29 @@ it('asks again after a wrong turn or three minutes, never within 30 seconds', as
   const asked = routes();
   await seeRoute(code);
   await drive({ lat: 13.73, lng: 100.49 });
-  expect((await seeRoute(code)).route).toBeNull();
+  expect((await seeRoute(code)).route).toMatchObject({ rough: true, path: [] });
   expect(asked).toHaveBeenCalledTimes(1);
   await wait(31_000);
-  expect((await seeRoute(code)).route).not.toBeNull();
+  expect((await seeRoute(code)).route!.rough).toBeUndefined();
   expect(asked).toHaveBeenCalledTimes(2);
   await wait(181_000);
   await drive({ lat: 13.73, lng: 100.49 });
   await seeRoute(code);
   expect(asked).toHaveBeenCalledTimes(3);
 });
-it('still shows the rider when the way cannot be worked out', async () => {
+it('falls back to a rough time when the way cannot be worked out', async () => {
   const { id, code } = await add();
   await rpc('set_pin', { orderId: id, spot: HOME });
   await round('out');
   await drive(START);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const asked = routes(500);
-  expect(await seeRoute(code)).toMatchObject({ rider: START, route: null });
-  expect((await see(code)).route).toBeNull(); // ไม่มีคีย์
+  expect(await seeRoute(code)).toMatchObject({ rider: START, route: { rough: true, path: [] } });
+  expect((await see(code)).route).toMatchObject({ rough: true }); // ไม่มีคีย์
   expect(asked).toHaveBeenCalledTimes(1);
   await wait(31_000);
   await env.DB.prepare('UPDATE route_usage SET n = 2000').run();
-  expect((await seeRoute(code)).route).toBeNull(); // ครบเพดานของวัน
+  expect((await seeRoute(code)).route).toMatchObject({ rough: true }); // ครบเพดานของวัน
   expect(asked).toHaveBeenCalledTimes(1);
   await env.DB.batch([env.DB.prepare('UPDATE route_usage SET n = 0'), env.DB.prepare('UPDATE rider SET at = ?').bind(new Date(Date.now() - 100_000).toISOString())]);
   expect((await seeRoute(code)).route).toBeNull(); // สัญญาณเก่า

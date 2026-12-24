@@ -4,18 +4,26 @@ import { departAt, type DeliveryStatus, type DeliveryView, type Spot, type Track
 import { type Env, Refused } from './env';
 import { day, depart, phone, selectOrders } from './orders';
 import { forgetRider } from './rider';
-import { forgetRoutes, wayTo } from './route';
+import { forgetRoutes, roadMeters, wayTo } from './route';
 import { settingsQuery, spotSchema, toSettings, type SettingsRow } from './settings';
 
-const rulesSchema = z.object({ times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee: z.number().int().min(0).max(1_000_000), phone: phone.or(z.literal('')).optional() });
+const fee = z.number().int().min(0).max(1_000_000);
+/** ช่องที่ไม่ส่งมาคงค่าเดิม เพราะหน้าจอรุ่นเก่ายังไม่รู้จัก */
+const rulesSchema = z.object({
+  times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee, phone: phone.or(z.literal('')).optional(),
+  days: z.array(z.number().int().min(0).max(6)).min(1).optional(), closeMin: z.number().int().min(0).max(720).optional(), freeOver: z.number().int().min(0).max(100_000_000).optional(),
+  km: z.object({ within: z.number().min(0).max(100), perKm: fee, max: z.number().positive().max(200) }).nullable().optional(),
+});
 const roundKey = z.object({ day, depart });
 /** รอบส่งไปกับข้อมูลร้าน เครื่องอื่นจึงเห็นเมื่อเลขรุ่นเปลี่ยน */
 const bump = (db: D1Database) => db.prepare('UPDATE settings SET catalog_version = catalog_version + 1 WHERE id = 1');
 
 export async function saveDeliveryRules(db: D1Database, args: unknown) {
   const r = rulesSchema.parse(args);
-  await db.prepare('UPDATE settings SET delivery_times = ?, delivery_capacity = ?, delivery_fee = ?, delivery_phone = COALESCE(?, delivery_phone), catalog_version = catalog_version + 1 WHERE id = 1')
-    .bind(JSON.stringify([...new Set(r.times)].sort()), r.capacity, r.fee, r.phone ?? null).run();
+  await db.prepare(`UPDATE settings SET delivery_times = ?, delivery_capacity = ?, delivery_fee = ?, delivery_phone = COALESCE(?, delivery_phone), delivery_days = COALESCE(?, delivery_days),
+      delivery_close_min = COALESCE(?, delivery_close_min), delivery_free_over = COALESCE(?, delivery_free_over), delivery_km = COALESCE(?, delivery_km), catalog_version = catalog_version + 1 WHERE id = 1`)
+    .bind(JSON.stringify([...new Set(r.times)].sort()), r.capacity, r.fee, r.phone ?? null, r.days ? JSON.stringify([...new Set(r.days)].sort()) : null,
+      r.closeMin ?? null, r.freeOver ?? null, r.km === undefined ? null : r.km ? JSON.stringify(r.km) : '').run();
   return { ok: true };
 }
 
@@ -88,24 +96,30 @@ export async function trackDelivery(db: D1Database, args: unknown, env: Env): Pr
   };
 }
 
-const savePin = (db: D1Database, orderId: string, spot: Spot | null) => db.batch([
-  db.prepare('UPDATE deliveries SET pin_lat = ?, pin_lng = ? WHERE order_id = ?').bind(spot?.lat ?? null, spot?.lng ?? null, orderId),
-  db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1'),
-]);
+/** คิดค่าส่งตามระยะอยู่ จึงวัดหมุดใหม่ไว้เทียบกับตอนคิดเงิน */
+async function savePin(env: Env, orderId: string, spot: Spot | null) {
+  const db = env.DB;
+  const { delivery, map } = toSettings((await settingsQuery(db).first<SettingsRow>())!);
+  const meters = spot && delivery!.km && map!.shop ? await roadMeters(env, map!.shop, spot) : null;
+  return db.batch([
+    db.prepare('UPDATE deliveries SET pin_lat = ?, pin_lng = ?, pin_meters = ? WHERE order_id = ?').bind(spot?.lat ?? null, spot?.lng ?? null, meters, orderId),
+    db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1'),
+  ]);
+}
 
 /** ลูกค้าปักหมุดบ้านจากลิงก์ */
 export async function customerPin(db: D1Database, args: unknown, env: Env): Promise<DeliveryView> {
   const { code, ...spot } = codeSchema.extend(spotSchema.shape).parse(args);
   const { order, canPin } = await tracked(db, code);
   if (!canPin) throw new Refused('PIN_LOCKED');
-  await savePin(db, order.id, spot);
+  await savePin(env, order.id, spot);
   return trackDelivery(db, { code }, env);
 }
 
 /** เจ้าของปักหรือลบหมุดแทนลูกค้าได้ตลอด */
-export async function setPin(db: D1Database, args: unknown) {
+export async function setPin(_db: D1Database, args: unknown, env: Env) {
   const { orderId, spot } = z.object({ orderId: z.string().min(1).max(64), spot: spotSchema.nullable() }).parse(args);
-  const [saved] = await savePin(db, orderId, spot);
+  const [saved] = await savePin(env, orderId, spot);
   if (!saved!.meta.changes) throw new Refused('ORDER_NOT_FOUND');
   return { ok: true };
 }

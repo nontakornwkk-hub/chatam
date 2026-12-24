@@ -53,32 +53,46 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   if (!shots) await fakeMaps(page);
   await openApp(page, url);
   await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
-  await page.getByRole('button', { name: 'แผนที่', exact: true }).click();
 
   // เรียงตามทางให้เอง บ้านไม่มีหมุดอยู่ท้าย และออกไม่ได้จนกว่าจะทำเสร็จ
   const view = page.getByRole('dialog', { name: 'หน้าคนส่ง รอบ 23:30' });
-  const stops = view.getByRole('list', { name: 'ลำดับจุดส่ง' }).getByRole('listitem');
-  const order = async (...names: string[]) => { for (const [i, n] of names.entries()) await expect(stops.nth(i)).toHaveAccessibleName(`จุดที่ ${i + 1} ${n}`); };
+  const panel = page.getByRole('region', { name: 'จุดส่งของรอบ' });
+  const order = async (...names: string[]) => { for (const [i, n] of names.entries()) await expect(panel.getByRole('article').nth(i)).toHaveAccessibleName(`จุดส่ง ${n}`); };
+  const more = async (bill: string, action: string) => {
+    await panel.getByRole('button', { name: `เพิ่มเติม ${bill}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
+  };
   await order('A003', 'A001', 'A004', 'A002');
-  await expect(view.getByText('1 บ้านยังไม่มีหมุด จึงอยู่ท้ายสุด')).toBeVisible();
-  await expect(view.getByText('6.0 กม. · ขี่ราว 30 นาที ไม่รวมเวลาหยุดส่ง')).toBeVisible();
-  await expect(view.getByRole('img', { name: 'จุดที่ 1 A003' })).toBeVisible();
-  await expect(view.getByRole('button', { name: 'ออกส่ง 4 จุด' })).toBeDisabled();
+  await expect(panel.getByRole('article', { name: 'จุดส่ง A002' })).toContainText('ยังไม่มีหมุด');
+  await expect(panel.getByText('6.0 กม. · ขี่ราว 30 นาที ไม่รวมเวลาหยุดส่ง')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'จุดที่ 1 A003' })).toBeVisible();
+  const leave = panel.getByRole('button', { name: 'ออกส่ง 4 จุด' });
+  await expect(leave).toBeDisabled();
   await apply({ kind: 'set_status', orderId: id.A004, status: 'done' });
-  await expect(view.getByRole('button', { name: 'ออกส่ง 4 จุด' })).toBeEnabled({ timeout: 15_000 });
+  await expect(leave).toBeEnabled({ timeout: 15_000 });
   await snap(page, '1-before');
+  if (shots) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await snap(page, '1-before-wide');
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
 
   // สลับเองแล้วปิดเปิดใหม่ ต้องไม่ถูกเรียงทับ
-  await view.getByRole('button', { name: 'เลื่อน A004 ขึ้น' }).click();
+  await more('A004', 'เลื่อนขึ้นหนึ่งจุด');
   await order('A003', 'A004', 'A001', 'A002');
-  await view.getByRole('button', { name: 'ปิดหน้าคนส่ง' }).click();
-  await page.getByRole('button', { name: /^รอบ 23:30/ }).click();
-  await page.getByRole('button', { name: 'ดูทุกจุดบนแผนที่' }).click();
+  await page.getByRole('tab', { name: 'คิว', exact: true }).click();
+  await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
   await order('A003', 'A004', 'A001', 'A002');
-  await view.getByRole('button', { name: 'เรียงตามทาง' }).click();
+  await panel.getByRole('button', { name: 'เรียงตามทาง' }).click();
   await order('A003', 'A001', 'A004', 'A002');
 
-  await view.getByRole('button', { name: 'ออกส่ง 4 จุด' }).click();
+  // เช็กของครบแล้ว เหลือถามเรื่องลิงก์อย่างเดียว
+  for (const n of ['A001', 'A002', 'A003', 'A004']) await panel.getByRole('button', { name: `ของขึ้นรถแล้ว ${n}` }).click();
+  await expect(panel.getByText('เช็กของขึ้นรถ 4/4')).toBeVisible();
+  await leave.click();
+  await expect(page.getByText(/ยังไม่ได้เช็กของ/)).toHaveCount(0);
+  await expect(page.getByText('ยังไม่ได้ส่งลิงก์ 4 บ้าน')).toBeVisible();
+  await page.getByRole('button', { name: 'ออกส่งเลย' }).click();
   const next = (name: string) => view.getByRole('article', { name: `จุดถัดไป ${name}` });
   await expect(next('A003')).toContainText('จุดที่ 1 จาก 4');
   await expect(next('A003')).toContainText('ถึงแล้วโทรหา');
@@ -115,12 +129,34 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   await snap(page, '3-second');
   await view.getByRole('button', { name: 'ย้อนกลับ' }).click();
   await expect(next('A003')).toBeVisible();
+  // ลูกค้าขอเลื่อน เก็บไว้ท้ายรอบ แล้วเปลี่ยนใจ
+  await view.getByRole('button', { name: 'ไว้ส่งท้ายสุด A003' }).click();
+  await expect(next('A001')).toBeVisible();
+  await view.getByRole('button', { name: 'ดูทุกจุด' }).click();
+  await view.getByRole('button', { name: 'ไป A003 ก่อน' }).click();
   await slide(page, 'ส่งแล้ว A003');
   await expect(next('A001')).toBeVisible();
 
   // มือถือโหลดหน้าใหม่หลังกลับจากแอปนำทาง ต้องกลับมาที่งานเดิม แม้ไม่มีเน็ต
   await page.reload();
   await expect(next('A001')).toBeVisible();
+  await view.getByRole('button', { name: 'ปิดหน้าคนส่ง' }).click();
+  await expect(panel.getByRole('button', { name: 'ส่งแล้ว A001' })).toBeVisible();
+  await snap(page, '4-panel');
+  if (shots) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await snap(page, '4-panel-wide');
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  // อีกเครื่องกดส่งแล้วระหว่างเปิดเมนูค้างไว้ การ์ดย้ายที่ แต่เมนูต้องไม่หาย
+  await panel.getByRole('button', { name: 'เพิ่มเติม A004' }).click();
+  await apply({ kind: 'set_delivery', orderId: id.A001, status: 'delivered', reason: null });
+  await expect(panel.getByText('เหลือ 2 จุด', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'ส่งไม่ได้', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await apply({ kind: 'set_delivery', orderId: id.A001, status: 'pending', reason: null });
+  await expect(panel.getByRole('button', { name: 'ส่งแล้ว A001' })).toBeVisible({ timeout: 15_000 });
+  await panel.getByRole('button', { name: 'เปิดหน้าคนส่ง' }).click();
   await view.getByRole('button', { name: 'ดูทุกจุด' }).click();
   await snap(page, '4-list');
   await view.getByRole('button', { name: 'ไป A004 ก่อน' }).click();
@@ -144,19 +180,15 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   expect(errors).toEqual([]);
 });
 
-test('the map opens before there is anything to deliver', async ({ page, url, context }) => {
+test('the map is there before there is anything to deliver', async ({ page, url }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await context.grantPermissions(['geolocation'], { origin: url });
-  await context.setGeolocation({ latitude: SHOP.lat, longitude: SHOP.lng });
   if (!shots) await fakeMaps(page);
   await openApp(page, url);
   await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
-  await page.getByRole('button', { name: 'แผนที่', exact: true }).click();
-  const map = page.getByRole('dialog', { name: 'แผนที่ส่งของ' });
-  await expect(map.getByRole('img', { name: 'ตำแหน่งของคุณ' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'แผนที่รอบส่ง' })).toBeVisible();
+  await expect(page.getByText('ยังไม่มีรอบส่ง')).toBeVisible();
   await snap(page, '0-empty');
-  await map.getByRole('button', { name: 'ตั้งตำแหน่งร้าน' }).click();
+  await page.getByRole('button', { name: 'ตั้งตำแหน่งร้าน' }).click();
   await expect(page.getByRole('dialog', { name: 'ตำแหน่งร้าน' })).toBeVisible();
   await page.getByRole('button', { name: 'ปิด', exact: true }).click();
-  await page.screenshot(shots ? { path: `${shots}/rider-0-tab.png` } : {});
 });

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import type { DeliveryDraft } from '../../domain/delivery';
+import { feeFor } from '../../domain/delivery-fee';
 import { priceSale } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
@@ -48,7 +49,7 @@ const TOP = 3;
 const POINTS_OFF = { on: false, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 };
 
 function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
-  const cart = useCart(catalog);
+  const saved = useCart(catalog);
   const online = useConnection() === 'online';
   const isMain = useIsMainDevice();
   const [search, setSearch] = useState('');
@@ -67,8 +68,11 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
     : active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
   const rules = catalog.settings.points ?? POINTS_OFF;
   const rounds = useRounds(catalog);
+  const goods = priceSale(saved, rules);
+  // ของในบิลเปลี่ยนได้หลังใส่ที่อยู่ ค่าส่งจึงคิดใหม่ทุกครั้ง ยกเว้นราคาที่เจ้าของพิมพ์เอง
+  const home = saved.delivery;
+  const cart = { ...saved, delivery: home && !home.typed ? { ...home, fee: feeFor(rounds.rules, goods.total, home.meters ?? null).fee } : home };
   const delivering = cart.service === 'delivery';
-  const goods = priceSale(cart, rules);
   // ส่วนลดและแต้มไม่คิดจากค่าส่ง
   const price = { ...goods, total: goods.total + (delivering ? cart.delivery?.fee ?? 0 : 0) };
   const { total } = price;

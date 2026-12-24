@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Device, Settings } from '../src/domain/api';
 import { isPromptPayId } from '../src/domain/promptpay';
+import type { KmFee } from '../src/domain/delivery';
 import { Refused } from './env';
 
 const settingsSchema = z
@@ -20,6 +21,7 @@ const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().
 export type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
   points_on: number; points_earn_per: number; points_redeem: number; points_value: number;
   qr_open: number; delivery_times: string; delivery_capacity: number; delivery_fee: number; delivery_phone: string;
+  delivery_days: string; delivery_close_min: number; delivery_free_over: number; delivery_km: string;
   shop_lat: number | null; shop_lng: number | null };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
@@ -27,7 +29,10 @@ export const toSettings = (r: SettingsRow): Settings => ({
   shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
   points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
   qrOpen: r.qr_open === 1,
-  delivery: { times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee, phone: r.delivery_phone },
+  delivery: {
+    times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee, phone: r.delivery_phone,
+    days: JSON.parse(r.delivery_days) as number[], closeMin: r.delivery_close_min, freeOver: r.delivery_free_over, km: r.delivery_km ? JSON.parse(r.delivery_km) as KmFee : null,
+  },
   map: { shop: r.shop_lat === null || r.shop_lng === null ? null : { lat: r.shop_lat, lng: r.shop_lng } },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });

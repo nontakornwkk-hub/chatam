@@ -191,6 +191,39 @@ describe('the way through a whole round', () => {
     expect(res.status).toBe(401);
   });
 });
+describe('a fee by distance', () => {
+  const save = (km: object | null) => rpc('save_delivery_rules', { times: [], capacity: 9, fee: 2000, km });
+  beforeEach(async () => { await save({ within: 3, perKm: 500, max: 10 }); await rpc('save_map', { shop: START }); });
+  afterEach(async () => { await save(null); await rpc('save_map', { shop: null }); });
+  const road = (meters: number) => vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ features: [{
+    properties: { time: 600, legs: [{ time: 600, distance: meters }] }, geometry: { type: 'LineString', coordinates: [[100.49, 13.74], [100.5, 13.75]] } }] })));
+  const pin = (code: string) => send('/api/shop/pin', { method: 'POST', headers: json, body: JSON.stringify({ code, ...HOME }) }, { DB: env.DB, GEOAPIFY_KEY: 'secret-key' });
+  const of = async (id: string) => (await rpc<Order>('get_order', { id })).delivery!;
+
+  it('keeps the pin and the distance from the sale', async () => {
+    const { id } = await add(bill({ pin: HOME, meters: 2100 }));
+    expect(await of(id)).toMatchObject({ pin: HOME, meters: 2100, pinMeters: 2100 });
+  });
+  it('measures again when the customer moves the pin, and never changes the sale', async () => {
+    const { id, code } = await add(bill({ pin: START, meters: 2100 }));
+    road(6400);
+    const view = await (await pin(code)).text();
+    expect(view).not.toContain('6400');
+    expect(await of(id)).toMatchObject({ pin: HOME, meters: 2100, pinMeters: 6400, fee: 0 });
+  });
+  it('does not measure when every home costs the same', async () => {
+    await save(null);
+    const { id, code } = await add();
+    const asked = road(6400);
+    await pin(code);
+    expect(asked).not.toHaveBeenCalled();
+    expect(await of(id)).toMatchObject({ pin: HOME, pinMeters: null });
+  });
+  it('takes a paid bill even when its pin makes no sense', async () => {
+    const { id } = await add(bill({ pin: { lat: 48.8, lng: 2.3 }, meters: -5 }));
+    expect(await of(id)).toMatchObject({ pin: null, meters: null });
+  });
+});
 it('forgets old pins together with the contact details', async () => {
   const { id } = await add(bill({ day: '2020-01-01' }));
   await rpc('set_pin', { orderId: id, spot: HOME });

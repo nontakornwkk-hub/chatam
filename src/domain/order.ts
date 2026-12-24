@@ -41,6 +41,7 @@ export type Op = { opId: string; at: string } & (
   /** to ย้ายไปรอบอื่น */
   | { kind: 'set_delivery'; orderId: string; status: DeliveryStatus; reason: string | null; to?: { day: string; depart: string } }
   | { kind: 'move_stop'; orderId: string; position: number }
+  | { kind: 'mark_stop'; orderId: string; loaded?: boolean; linkSent?: boolean }
 );
 
 const moves: Record<OrderStatus, OrderStatus[]> = {

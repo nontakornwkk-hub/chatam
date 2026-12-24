@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { DeliveryStatus, Spot, Stop } from './delivery';
-import { alongTheWay, goFirst, newPositions, shortWay } from './stop-order';
+import { alongTheWay, goFirst, goLast, newPositions, shortWay } from './stop-order';
 
 const SHOP = { lat: 13.75, lng: 100.5 };
 /** ห่างจากร้านไปทางตะวันออกและเหนือ หน่วยละราว 1 กม. */
@@ -28,6 +28,10 @@ it('handles a full round quickly', () => {
   const began = performance.now();
   expect(new Set(shortWay(SHOP, homes)).size).toBe(30);
   expect(performance.now() - began).toBeLessThan(500);
+});
+it('keeps one stop for the end', () => {
+  const stops = [stop('a', 1, null), stop('b', 2, null, 'delivered'), stop('c', 3, null), stop('d', 4, null)];
+  expect(ids(goLast(stops, 'a'))).toBe('cda');
 });
 it('reuses the places of the waiting stops and leaves finished ones alone', () => {
   const stops = [stop('a', 10, null), stop('b', 20, null, 'delivered'), stop('c', 30, null), stop('d', 30, null)];

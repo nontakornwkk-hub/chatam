@@ -21,11 +21,12 @@ export async function enqueue(op: Op): Promise<void> {
       await db.orders.update(orderId, { status: op.status, doneAt: op.status === 'done' ? op.at : null });
     } else if (op.kind === 'set_table') {
       await db.orders.update(orderId, { table: op.table });
-    } else if (op.kind === 'set_delivery' || op.kind === 'move_stop') {
+    } else if (op.kind === 'set_delivery' || op.kind === 'move_stop' || op.kind === 'mark_stop') {
       await db.orders.where('id').equals(orderId).modify((o) => {
         if (!o.delivery) return;
         if (op.kind === 'move_stop') o.delivery.position = op.position;
-        else o.delivery = { ...o.delivery, status: op.status, reason: op.reason, settledAt: op.status === 'pending' ? null : op.at, ...(op.to && { ...op.to, position: Date.parse(op.at) }) };
+        else if (op.kind === 'mark_stop') o.delivery = { ...o.delivery, ...(op.loaded !== undefined && { loaded: op.loaded }), ...(op.linkSent !== undefined && { linkSent: op.linkSent }) };
+        else o.delivery = { ...o.delivery, status: op.status, reason: op.reason, settledAt: op.status === 'pending' ? null : op.at, ...(op.to && { ...op.to, position: Date.parse(op.at), loaded: false }) };
       });
     } else {
       await db.orders.update(orderId, { status: 'cancelled', cancelReason: op.reason });

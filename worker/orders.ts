@@ -7,6 +7,7 @@ import { parsePhone } from '../src/domain/member';
 import { formatQueueNo, type Order } from '../src/domain/order';
 import type { OrderTable } from '../src/domain/table';
 import { Refused } from './env';
+import { spotSchema } from './settings';
 
 const id = z.string().min(1).max(64);
 const text = z.string().max(500);
@@ -33,6 +34,8 @@ const order = z.object({
   delivery: z.object({
     day, depart, name: z.string().trim().min(1).max(60), phone, address: z.string().trim().min(1).max(300),
     mapUrl: z.string().max(500).refine((v) => v === '' || parseMapUrl(v) === v), fee: money,
+    // จ่ายเงินแล้ว หมุดที่ผิดต้องไม่ทำให้บิลเข้าไม่ได้
+    pin: spotSchema.nullish().catch(null), meters: z.number().int().min(0).max(5_000_000).nullish().catch(null),
   }).optional(),
 });
 const base = { opId: id, at: time };
@@ -47,6 +50,7 @@ const opSchema = z.object({
       reason: z.string().trim().min(1).max(200).nullable(), to: z.object({ day, depart }).optional(),
     }),
     z.object({ ...base, kind: z.literal('move_stop'), orderId: id, position: z.number() }),
+    z.object({ ...base, kind: z.literal('mark_stop'), orderId: id, loaded: z.boolean().optional(), linkSent: z.boolean().optional() }),
   ]),
 });
 type ParsedOp = z.infer<typeof opSchema>['op'];
@@ -108,11 +112,15 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
   if (op.kind === 'set_delivery') {
     return [
       db.prepare(`UPDATE deliveries SET status = ?1, reason = ?2, settled_at = ?3, day = COALESCE(?4, day), depart = COALESCE(?5, depart),
-                    position = CASE WHEN ?4 IS NULL THEN position ELSE ?6 END WHERE order_id = ?7`)
+                    position = CASE WHEN ?4 IS NULL THEN position ELSE ?6 END, loaded = CASE WHEN ?4 IS NULL THEN loaded ELSE 0 END WHERE order_id = ?7`)
         .bind(op.status, op.reason, op.status === 'pending' ? null : at, op.to?.day ?? null, op.to?.depart ?? null, Date.parse(at), op.orderId),
     ];
   }
   if (op.kind === 'move_stop') return [db.prepare('UPDATE deliveries SET position = ? WHERE order_id = ?').bind(op.position, op.orderId)];
+  if (op.kind === 'mark_stop') {
+    return [db.prepare('UPDATE deliveries SET loaded = COALESCE(?, loaded), link_sent = COALESCE(?, link_sent) WHERE order_id = ?')
+      .bind(op.loaded === undefined ? null : +op.loaded, op.linkSent === undefined ? null : +op.linkSent, op.orderId)];
+  }
   const o = op.order;
   const local = o.queueNo !== '';
   const items = JSON.stringify(o.lines.map((l) => ({ ...l, amount: lineTotal(l) })));
@@ -137,8 +145,10 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
     db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) VALUES (?, 'sale', ?, ?, ?, ?)`)
       .bind(o.id, o.payMethod, o.total, at, bizDay),
     ...(o.delivery ? [
-      db.prepare('INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, lower(hex(randomblob(16))))')
-        .bind(o.id, o.delivery.day, o.delivery.depart, o.delivery.name, o.delivery.phone, o.delivery.address, o.delivery.mapUrl, Date.parse(at)),
+      db.prepare(`INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position, pin_lat, pin_lng, sold_meters, pin_meters, code)
+                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, lower(hex(randomblob(16))))`)
+        .bind(o.id, o.delivery.day, o.delivery.depart, o.delivery.name, o.delivery.phone, o.delivery.address, o.delivery.mapUrl, Date.parse(at),
+          o.delivery.pin?.lat ?? null, o.delivery.pin?.lng ?? null, o.delivery.meters ?? null),
     ] : []),
     // ลูกค้าจ่ายเงินแล้ว บิลจึงต้องเข้าเสมอ แม้แต้มถูกใช้จากอีกเครื่องไปก่อน แต้มจะติดลบแทน
     ...(o.member ? [
@@ -182,6 +192,7 @@ export async function selectOrders(db: D1Database, tail: string, ...binds: unkno
         FROM order_items i WHERE i.order_id = o.id) AS lines, m.phone member_phone, m.name member_name, t.table_id, t.name table_name,
         CASE WHEN d.order_id IS NOT NULL THEN json_object('day', d.day, 'depart', d.depart, 'name', d.name, 'phone', d.phone, 'address', d.address,
           'mapUrl', d.map_url, 'fee', o.delivery_fee, 'status', d.status, 'reason', d.reason, 'settledAt', d.settled_at, 'position', d.position, 'code', d.code,
+          'meters', d.sold_meters, 'pinMeters', d.pin_meters, 'loaded', json(iif(d.loaded, 'true', 'false')), 'linkSent', json(iif(d.link_sent, 'true', 'false')),
           'pin', json(CASE WHEN d.pin_lat IS NOT NULL THEN json_object('lat', d.pin_lat, 'lng', d.pin_lng) END)) END AS delivery
       FROM orders o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN order_tables t ON t.order_id = o.id LEFT JOIN deliveries d ON d.order_id = o.id ${tail}`)
     .bind(...binds)

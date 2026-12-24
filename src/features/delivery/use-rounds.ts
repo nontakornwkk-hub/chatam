@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Catalog } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
-import { type DeliveryRules, NO_DELIVERY, type Round, roundBlock, roundsOf } from '../../domain/delivery';
+import { type DeliveryRules, isClosed, NO_DELIVERY, type Round, roundBlock, roundsOf } from '../../domain/delivery';
 import { db } from '../../local/db';
 import { useNow } from '../../ui/use-now';
 
@@ -17,4 +17,6 @@ export function useRounds(catalog: Catalog): Rounds {
   return { day, cutoff, now, rules, rounds: roundsOf(day, rules, catalog.rounds ?? [], orders, cutoff) };
 }
 
+/** เลยเวลาปิดรับ แต่เจ้าของยังเลือกเองได้ */
+export const closedOf = (r: Rounds, round: Round) => isClosed(round, r.day, r.rules.closeMin ?? 0, r.cutoff, r.now);
 export const blockOf = (r: Rounds, round: Round) => roundBlock(round, r.day, r.rules.capacity, r.cutoff, r.now);

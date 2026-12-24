@@ -58,10 +58,18 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await openApp(page, url);
   await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
   const panel = page.getByRole('region', { name: 'จุดส่งของรอบ' });
-  await expect(panel.getByRole('link', { name: 'นำทางไป A002' })).toHaveAttribute('href', /destination=13\.7563,100\.5018/);
+  // ร้านกับบ้านมีหมุด จึงเรียงตามทางให้เองและเห็นบนแผนที่ทันที
+  const menu = async (bill: string) => { await panel.getByRole('button', { name: `เพิ่มเติม ${bill}` }).click(); };
+  const shut = () => page.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'จุดที่ 1 A002' })).toBeVisible();
+  await expect(page.getByText('10 นาที (2.0 กม.)')).toBeVisible();
+  await menu('A002');
+  await expect(page.getByRole('link', { name: 'นำทางไป A002' })).toHaveAttribute('href', /destination=13\.7563,100\.5018/);
+  await shut();
   await snap(page, 'owner');
   if (!shots) {
-    await panel.getByRole('button', { name: 'ปักหมุด A001' }).click();
+    await menu('A001');
+    await page.getByRole('button', { name: 'ปักหมุด A001' }).click();
     await expect(page.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน' })).toBeEnabled();
     await page.mouse.move(500, 300);
     await page.mouse.down();
@@ -74,18 +82,16 @@ test('the customer pins their home and watches the rider come', async ({ page, u
       await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeEnabled({ timeout: 700 });
     }).toPass({ timeout: 10_000 });
     await page.getByRole('button', { name: 'บันทึกหมุด' }).click();
-    await expect(panel.getByRole('button', { name: 'แก้หมุด A001' })).toBeVisible();
-    await panel.getByRole('button', { name: 'แก้หมุด A001' }).click();
+    await page.getByRole('button', { name: 'แก้หมุด A001' }).click();
     await page.getByRole('button', { name: 'ลบหมุด' }).click();
-    await expect(panel.getByRole('button', { name: 'ปักหมุด A001' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'หมุดบ้าน A001' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'ปักหมุด A001' })).toBeVisible();
+    await shut();
   }
-  await page.getByRole('button', { name: 'ตำแหน่งร้าน' }).click();
-  await expect(page.getByRole('button', { name: 'บันทึกตำแหน่งร้าน' })).toBeEnabled();
-  await snap(page, 'settings');
-  await page.getByRole('button', { name: 'ปิด', exact: true }).click();
 
   // ออกส่งแล้ว จุดคนส่งขึ้นและขยับตาม
   for (const b of bills) await apply({ kind: 'set_status', orderId: b.id, status: 'done' });
+  await apply({ kind: 'move_stop', orderId: bills[0]!.id, position: 1 });
   await rpc('set_round', { day: DAY, depart: '23:30', state: 'out' });
   const push = (lat: number, lng: number) => rpc('rider_at', { lat, lng });
   await push(13.7466, 100.5247);
@@ -96,9 +102,9 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await expect(phone.getByText('ตำแหน่งคนส่งตอนนี้')).toBeVisible();
   await expect(phone.getByRole('button', { name: 'แก้หมุด' })).toHaveCount(0);
   await snap(phone, 'live');
-  await expect(panel.getByRole('button', { name: 'กลับถึงร้าน' })).toBeVisible();
   await refresh(page);
-  await expect(panel.getByText('ลูกค้าเห็นตำแหน่งคุณบนแผนที่')).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText(/^ออกจากร้าน .* เหลือ 2 จุด$/)).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText(/ลูกค้าจึงจะเห็นตำแหน่งคุณ/)).toHaveCount(0); // เตือนเฉพาะตอนไม่เห็น
   await snap(page, 'owner-out');
   const before = (await rider.boundingBox())!;
   await push(13.7520, 100.5147);

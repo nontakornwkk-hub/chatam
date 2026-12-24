@@ -1,9 +1,9 @@
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
-import { navigateUrl, positionAbove, type Round, type RoundState, type Spot, type Stop } from '../../domain/delivery';
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { navigateUrl, type Round, type RoundState, type Spot, type Stop } from '../../domain/delivery';
 import { formatPhone } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
-import { distanceText, type Leg, roughLeft } from '../../domain/route';
-import { alongTheWay, goFirst, newPositions } from '../../domain/stop-order';
+import { distanceText, type Leg, rideText } from '../../domain/route';
+import { alongTheWay, goFirst, goLast } from '../../domain/stop-order';
 import { headingOf, type Turn, turnDistance, turnsAhead, turnText } from '../../domain/turn';
 import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -11,14 +11,14 @@ import { SlideButton } from '../../ui/SlideButton';
 import { TurnIcon } from '../../ui/TurnIcon';
 import { useAwake } from '../../ui/use-awake';
 import { useNow } from '../../ui/use-now';
-import { moveStop, setDelivery, setRound } from './actions';
-import { applyOrder, keepMyOrder, orderOnce } from './auto-order';
+import { setDelivery, setRound } from './actions';
+import { applyOrder } from './auto-order';
 import { FailDialog } from './FailDialog';
 import { PinButton } from './PinButton';
-import { clock, itemsOf } from './StopCard';
+import { clock, itemsOf, nameOf } from './StopCard';
 import { useMe } from './use-me';
 import { isPhone, useShareSpot } from './use-rider';
-import { useRoundWay } from './use-round-way';
+import { useRoundRoute } from './use-round-way';
 
 const RoundMap = lazy(() => import('../../map/RoundMap').then((m) => ({ default: m.RoundMap })));
 const RIDING = 'chatam.riding';
@@ -26,19 +26,17 @@ const RIDING = 'chatam.riding';
 export const wasRiding = () => sessionStorage.getItem(RIDING) !== null;
 
 const isSpot = (s: Spot | null | undefined): s is Spot => s != null;
-const nameOf = (s: Stop) => s.queueNo || 'รอเลขคิว';
 
-type Props = { round: Round; day: string; shop: Spot | null; onClose: () => void };
+type Props = { round: Round; day: string; shop: Spot | null; onClose: () => void; /** กลับถึงร้านแล้ว */ onBack: () => void };
 
-/** หน้าคนส่ง แผนที่เต็มจอ งานอยู่แผ่นล่าง ทำทีละขั้นด้วยปุ่มหลักปุ่มเดียว */
-export function RiderView({ round, day, shop, onClose }: Props) {
-  const { stops, state, depart } = round;
-  const out = state === 'out';
+/** หน้าคนส่งระหว่างส่ง แผนที่เต็มจอ งานอยู่แผ่นล่าง ทำทีละขั้นด้วยปุ่มหลักปุ่มเดียว */
+export function RiderView({ round, day, shop, onClose, onBack }: Props) {
+  const { stops, depart } = round;
   const left = stops.filter((s) => s.delivery.status === 'pending');
-  const next = out ? left[0] ?? null : null;
-  const { me, denied } = useMe(out && left.length > 0 && isPhone());
+  const next = left[0] ?? null;
+  const { me, denied } = useMe(left.length > 0 && isPhone());
   const shared = useShareSpot(me);
-  useAwake(out && left.length > 0);
+  useAwake(left.length > 0);
   const [small, setSmall] = useState(false);
   const [listing, setListing] = useState(false);
   const [failing, setFailing] = useState<Stop | null>(null);
@@ -46,26 +44,17 @@ export function RiderView({ round, day, shop, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { if (state === 'open') orderOnce(day, round, shop); }, [state, day, round, shop]);
   useEffect(() => {
-    if (!out) return;
     sessionStorage.setItem(RIDING, '1');
     return () => sessionStorage.removeItem(RIDING);
-  }, [out]);
+  }, []);
   useEffect(() => {
     if (!settled) return;
     const timer = setTimeout(() => setSettled(null), 8000);
     return () => clearTimeout(timer);
   }, [settled]);
 
-  // ไม่รู้ตำแหน่งตัวเอง ให้นับจากบ้านที่ส่งล่าสุดหรือร้าน
-  const last = stops.filter((s) => s.delivery.settledAt && s.delivery.pin).sort((a, b) => b.delivery.settledAt!.localeCompare(a.delivery.settledAt!))[0]?.delivery.pin;
-  const from = me ?? last ?? shop;
-  const homes = left.map((s) => s.delivery.pin).filter(isSpot);
-  const legs = useRoundWay(from, homes, me !== null);
-  const paths = useMemo(() => legs?.map((l) => l.path) ?? [], [legs]);
-  const rough = legs === null;
-  const parts: Leg[] = legs ?? (from ? homes.map((h, i) => roughLeft(i ? homes[i - 1]! : from, h)) : []);
+  const { from, homes, legs, paths, rough, parts } = useRoundRoute(round, me, shop);
   const toNext = next?.delivery.pin && parts[0] ? { ...parts[0], rough } : null;
 
   // ทิศและจุดเลี้ยวมีเฉพาะตอนรู้ตำแหน่งตัวเองและมีเส้นทางจริงไปบ้านถัดไป
@@ -79,7 +68,7 @@ export function RiderView({ round, day, shop, onClose }: Props) {
     setBusy(false);
     setError(problem);
     setListing(false);
-    if (!problem && to === 'back') onClose();
+    if (!problem && to === 'back') onBack();
   };
   const settle = (s: Stop, text: string) => { setSettled({ id: s.id, text: `${nameOf(s)} ${text}` }); setError(null); };
   const undo = (id: string) => { void setDelivery(id, 'pending'); setSettled(null); };
@@ -101,9 +90,8 @@ export function RiderView({ round, day, shop, onClose }: Props) {
               {pending ? !s.delivery.pin && <p className="text-sm font-semibold text-amber-900">ยังไม่มีหมุด</p> : <p className="text-sm font-semibold">{s.delivery.status === 'delivered' ? 'ส่งแล้ว' : `ส่งไม่ได้: ${s.delivery.reason}`}</p>}
             </div>
             {pending && !s.delivery.pin && <div className="flex shrink-0"><PinButton stop={s} name={nameOf(s)} /></div>}
-            {!out && i > 0 && <button className="btn-soft shrink-0 px-3" aria-label={`เลื่อน ${nameOf(s)} ขึ้น`} onClick={() => { keepMyOrder(day, depart); void moveStop(s.id, positionAbove(stops, i)); }}><Icon name="up" className="size-5" /></button>}
-            {out && pending && s !== next && <button className="btn-soft shrink-0 px-3 text-sm" aria-label={`ไป ${nameOf(s)} ก่อน`} onClick={() => { void applyOrder(stops, goFirst(stops, s.id)); setListing(false); }}>ไปก่อน</button>}
-            {out && !pending && <button className="btn-soft shrink-0 px-3 text-sm" aria-label={`แก้ผลการส่ง ${nameOf(s)}`} onClick={() => undo(s.id)}>ย้อนกลับ</button>}
+            {pending && s !== next && <button className="btn-soft shrink-0 px-3 text-sm" aria-label={`ไป ${nameOf(s)} ก่อน`} onClick={() => { void applyOrder(stops, goFirst(stops, s.id)); setListing(false); }}>ไปก่อน</button>}
+            {!pending && <button className="btn-soft shrink-0 px-3 text-sm" aria-label={`แก้ผลการส่ง ${nameOf(s)}`} onClick={() => undo(s.id)}>ย้อนกลับ</button>}
           </li>
         );
       })}
@@ -114,34 +102,31 @@ export function RiderView({ round, day, shop, onClose }: Props) {
     <Dialog full bleed title={`หน้าคนส่ง รอบ ${depart}`} onClose={onClose}>
       <div className="flex h-full flex-col md:flex-row">
         <div className="relative min-h-0 flex-1">
-          <Suspense><RoundMap shop={shop} me={me} stops={pinned} nextId={next?.id ?? null} paths={paths} frame={frame} heading={heading} turn={turns[0] ?? null} /></Suspense>
+          <Suspense><RoundMap shop={shop} me={me} stops={pinned} nextId={next?.id ?? null} paths={paths} frame={frame} heading={heading} turn={turns[0] ?? null} label={next && toNext ? { id: next.id, text: rideText(toNext, rough) } : null} /></Suspense>
           <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start gap-2">
             <button className="btn-soft pointer-events-auto shrink-0 px-3 shadow-md" aria-label="ปิดหน้าคนส่ง" onClick={onClose}><Icon name="close" className="size-5" /></button>
             {riding && next ? <Banner turns={turns} meters={riding.meters} name={nameOf(next)} /> : <p className="rounded-[1.25rem] bg-ink px-4 py-3 font-semibold text-white shadow-md">รอบ {depart}</p>}
           </div>
         </div>
         <section aria-label="งานส่ง" className="relative z-10 -mt-6 flex max-h-[62dvh] shrink-0 flex-col rounded-t-[2rem] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(0_0_0/0.14)] md:side-width md:mt-0 md:max-h-none md:rounded-none">
-          {out && (
-            <div role="img" aria-label={`ส่งไปแล้ว ${stops.length - left.length} จาก ${stops.length} จุด`} className="flex gap-1.5 px-5 pt-4">
-              {stops.map((s) => <span key={s.id} className={`h-2 flex-1 rounded-full ${s === next ? 'bg-brand' : s.delivery.status === 'pending' ? 'bg-stone-200' : s.delivery.status === 'delivered' ? 'bg-emerald-700' : 'bg-red-700'}`} />)}
-            </div>
-          )}
+          <div role="img" aria-label={`ส่งไปแล้ว ${stops.length - left.length} จาก ${stops.length} จุด`} className="flex gap-1.5 px-5 pt-4">
+            {stops.map((s) => <span key={s.id} className={`h-2 flex-1 rounded-full ${s === next ? 'bg-brand' : s.delivery.status === 'pending' ? 'bg-stone-200' : s.delivery.status === 'delivered' ? 'bg-emerald-700' : 'bg-red-700'}`} />)}
+          </div>
           <p role="status" className="empty:hidden">{settled && <span className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl bg-mint py-1 pr-1 pl-4 font-semibold">{settled.text}<button className="btn-soft px-4" onClick={() => undo(settled.id)}>ย้อนกลับ</button></span>}</p>
-          {state === 'open' && <Before stops={stops} from={from} parts={parts} rough={rough} onSort={sort} />}
           {next && !listing && <NextStop stop={next} number={stops.indexOf(next) + 1} total={stops.length} left={toNext} denied={denied} shared={shared} small={small} onSmall={() => setSmall(!small)} />}
           {next && listing && (
             <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1"><h2 className="text-xl font-bold">เหลือ {left.length} จุด</h2>{homes.length > 1 && <button className="btn-soft px-4" onClick={sort}>เรียงใหม่จากตรงนี้</button>}</div>
           )}
-          {out && !next && <Finished stops={stops} shop={shop} />}
-          {(state === 'open' || listing || (out && !next)) && list}
+          {!next && <Finished stops={stops} shop={shop} />}
+          {(listing || !next) && list}
           <div className="space-y-2.5 p-4 pt-3">
             {error && <p role="alert" className="rounded-2xl bg-red-100 px-4 py-2.5 font-semibold text-red-900">{error}</p>}
-            {state === 'open' && <button className="btn-main min-h-16 w-full text-xl" disabled={busy || stops.some((s) => s.status === 'waiting')} onClick={() => void run('out')}>ออกส่ง {stops.length} จุด</button>}
             {next && !listing && (
               <>
                 <SlideButton key={next.id} label={`ส่งแล้ว ${nameOf(next)}`} onDone={() => { void setDelivery(next.id, 'delivered'); settle(next, 'ส่งแล้ว'); }}>เลื่อนเมื่อส่งแล้ว</SlideButton>
                 <div className="flex gap-2" hidden={small}>
                   <button className="btn-soft flex-1 px-2 text-red-700" aria-label={`ส่งไม่ได้ ${nameOf(next)}`} onClick={() => setFailing(next)}>ส่งไม่ได้</button>
+                  {left.length > 1 && <button className="btn-soft flex-1 px-2" aria-label={`ไว้ส่งท้ายสุด ${nameOf(next)}`} onClick={() => void applyOrder(stops, goLast(stops, next.id))}>ไว้ท้ายสุด</button>}
                   <button className="btn-soft flex-1 px-2" onClick={() => setListing(true)}>ดูทุกจุด</button>
                 </div>
               </>
@@ -152,37 +137,13 @@ export function RiderView({ round, day, shop, onClose }: Props) {
                 <button className="btn-main min-h-14 flex-1 px-2" onClick={() => setListing(false)}>กลับไปจุดถัดไป</button>
               </div>
             )}
-            {out && !next && <button className="btn-main min-h-16 w-full text-xl" disabled={busy} onClick={() => void run('back')}>กลับถึงร้าน</button>}
+            {!next && <button className="btn-main min-h-16 w-full text-xl" disabled={busy} onClick={() => void run('back')}>กลับถึงร้าน</button>}
             {!rough && parts.length > 0 && <p className="text-center text-xs text-stone-600"><a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a></p>}
           </div>
         </section>
       </div>
       {failing && <FailDialog stop={failing} onClose={() => setFailing(null)} onSaved={() => settle(failing, 'บันทึกว่าส่งไม่ได้')} />}
     </Dialog>
-  );
-}
-
-/** ภาพรวมก่อนออกส่ง */
-function Before({ stops, from, parts, rough, onSort }: { stops: Stop[]; from: Spot | null; parts: Leg[]; rough: boolean; onSort: () => void }) {
-  const cooking = stops.filter((s) => s.status === 'waiting').length;
-  const noPin = stops.filter((s) => !s.delivery.pin).length;
-  const sorted = useMemo(() => newPositions(stops, alongTheWay(from, stops)).length === 0, [stops, from]);
-  const meters = parts.reduce((n, l) => n + l.meters, 0);
-  const minutes = Math.max(1, Math.ceil(parts.reduce((n, l) => n + l.seconds, 0) / 60));
-  return (
-    <div className="space-y-2 px-5 pt-5 pb-1">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-2xl font-bold">{stops.length} จุดในรอบนี้</h2>
-          {parts.length > 0 && <p className="text-stone-600">{rough ? 'ราว ' : ''}{(meters / 1000).toFixed(1)} กม. · ขี่ราว {rough ? Math.ceil(minutes / 5) * 5 : minutes} นาที ไม่รวมเวลาหยุดส่ง</p>}
-        </div>
-        {!sorted && <button className="btn-dark shrink-0 px-4" onClick={onSort}>เรียงตามทาง</button>}
-      </div>
-      {sorted && stops.length - noPin > 1 && <p className="text-sm font-semibold text-emerald-800">เรียงตามทางให้แล้ว สลับเองได้</p>}
-      {!from && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">ยังไม่ได้ตั้งตำแหน่งร้าน ตั้งได้ที่ปุ่มตำแหน่งร้านในหน้าจัดส่ง</p>}
-      {noPin > 0 && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">{noPin} บ้านยังไม่มีหมุด จึงอยู่ท้ายสุด</p>}
-      {cooking > 0 && <p className="rounded-2xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">ยังทำไม่เสร็จ {cooking} บิล กดเสร็จในหน้าคิวก่อนออกส่ง</p>}
-    </div>
   );
 }
 

@@ -56,4 +56,10 @@ export function etaText(r: RouteLeft): string {
   const step = r.rough ? 5 : 1;
   return `ถึงในราว ${Math.max(1, Math.ceil(r.seconds / 60 / step)) * step} นาที`;
 }
+export const shortDistance = (meters: number) => (meters < 950 ? `${Math.max(50, Math.round(meters / 50) * 50)} ม.` : `${(meters / 1000).toFixed(1)} กม.`);
+/** เวลาและระยะแบบสั้น ใช้บนหมุดและจุดถัดไป */
+export function rideText({ meters, seconds }: { meters: number; seconds: number }, rough: boolean): string {
+  const minutes = rough ? Math.max(1, Math.ceil(seconds / 300)) * 5 : Math.max(1, Math.ceil(seconds / 60));
+  return `${rough ? 'ราว ' : ''}${minutes} นาที (${shortDistance(meters)})`;
+}
 export const distanceText = (meters: number) => (meters < 950 ? `อีก ${Math.max(50, Math.round(meters / 50) * 50)} เมตร` : `อีก ${(meters / 1000).toFixed(1)} กม.`);

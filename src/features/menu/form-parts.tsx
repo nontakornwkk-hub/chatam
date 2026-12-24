@@ -15,9 +15,10 @@ type EditProps = {
   archive?: { label: string; warning: string; run: Work };
   onClose: () => void;
   children: ReactNode;
+  /** อยู่เหนือปุ่มบันทึก เห็นตลอดแม้เลื่อนฟอร์ม */ footer?: ReactNode;
 };
 
-export function EditDialog({ title, values, valid, onSave, archive, onClose, children }: EditProps) {
+export function EditDialog({ title, values, valid, onSave, archive, onClose, children, footer }: EditProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<'archive' | 'discard' | null>(null);
@@ -39,9 +40,12 @@ export function EditDialog({ title, values, valid, onSave, archive, onClose, chi
         <form onSubmit={submit} className="space-y-4">
           {children}
           {error && <p role="alert" className="rounded-2xl bg-red-100 px-4 py-3 font-semibold text-red-900">{error}</p>}
-          <div className="sticky -bottom-5 -mx-5 -mb-5 flex gap-2 bg-white px-5 pt-3 pb-5">
-            {archive && <button type="button" className="btn-soft min-h-14 text-red-700" disabled={busy} onClick={() => setAsking('archive')}>{archive.label}</button>}
-            <button className="btn-main min-h-14 flex-1 text-lg" disabled={busy || !valid}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+          <div className="sticky -bottom-5 -mx-5 -mb-5 space-y-2 bg-white px-5 pt-3 pb-5">
+            {footer}
+            <div className="flex gap-2">
+              {archive && <button type="button" className="btn-soft min-h-14 text-red-700" disabled={busy} onClick={() => setAsking('archive')}>{archive.label}</button>}
+              <button className="btn-main min-h-14 flex-1 text-lg" disabled={busy || !valid}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+            </div>
           </div>
         </form>
       </Dialog>

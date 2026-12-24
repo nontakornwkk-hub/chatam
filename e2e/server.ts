@@ -20,13 +20,13 @@ export default function globalSetup() {
   d1('execute', 'chatam', '--file', 'migrations-dev/seed.sql');
 }
 
-/** แทนบริการเส้นทาง แต่ละช่วงหักมุมหนึ่งครั้ง ยาว 2 กม. ใช้เวลา 10 นาที */
+/** แทนบริการเส้นทาง แต่ละช่วงหักมุมหนึ่งครั้ง ยาว 2 กม. ใช้เวลา 10 นาที บ้านเหนือละติจูด 14 ไกล 6 กม. */
 async function routeServer() {
   const server = createServer((req, res) => {
     const points = new URL(req.url!, 'http://x').searchParams.get('waypoints')!.split('|').map((p) => p.split(',').map(Number) as [number, number]);
     const legs = points.slice(1).map((b, i) => ({ from: points[i]!, b }));
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { time: 600 * legs.length, legs: legs.map(() => ({ time: 600, distance: 2000, steps: [{ from_index: 1, instruction: { type: 'Left', streets: ['ถนนทดลอง'] } }] })) }, geometry: { type: 'MultiLineString', coordinates: legs.map(({ from: a, b }) => [[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]) } }] }));
+    res.end(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { time: 600 * legs.length, legs: legs.map(({ b }) => ({ time: 600, distance: b[0] > 14 ? 6000 : 2000, steps: [{ from_index: 1, instruction: { type: 'Left', streets: ['ถนนทดลอง'] } }] })) }, geometry: { type: 'MultiLineString', coordinates: legs.map(({ from: a, b }) => [[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]) } }] }));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, stop: () => server.close() };

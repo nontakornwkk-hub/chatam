@@ -1,60 +1,87 @@
-import { navigateUrl, type Stop } from '../../domain/delivery';
+import type { ReactNode } from 'react';
+import type { DeliveryRules, Stop } from '../../domain/delivery';
+import { navigateUrl } from '../../domain/delivery';
+import { feeShort } from '../../domain/delivery-fee';
 import { formatPhone } from '../../domain/member';
-import { Icon } from '../../ui/Icon';
-import { PinButton } from './PinButton';
+import { formatBaht } from '../../domain/money';
+import { Dialog } from '../../ui/Dialog';
+import { Icon, type IconName } from '../../ui/Icon';
+import { PinDialog } from './PinButton';
 import { SendLink } from './SendLink';
 
 export const clock = (at: string) => new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 export const itemsOf = (o: Stop) => o.lines.map((l) => `${l.name} x${l.qty}`).join(', ');
+export const nameOf = (s: Stop) => s.queueNo || 'รอเลขคิว';
+export const tool = 'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-sm font-medium active:bg-brand-tint';
 
-function StatusChip({ stop }: { stop: Stop }) {
-  const { status, settledAt, reason } = stop.delivery;
-  if (status === 'delivered') return <span className="rounded-lg bg-emerald-100 px-2.5 py-0.5 text-sm font-semibold text-emerald-900">ส่งแล้ว {settledAt && clock(settledAt)}</span>;
-  if (status === 'failed') return <span className="rounded-lg bg-red-100 px-2.5 py-0.5 text-sm font-semibold text-red-800">ส่งไม่ได้: {reason}</span>;
-  return stop.status === 'waiting' ? <span className="rounded-lg bg-amber-200 px-2.5 py-0.5 text-sm font-semibold text-amber-950">รอทำ</span>
-    : <span className="rounded-lg bg-brand-tint px-2.5 py-0.5 text-sm font-semibold">พร้อมส่ง</span>;
+const Note = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${tone}`}>{children}</span>;
+
+/** ใคร ที่ไหน และเฉพาะเรื่องที่ต้องระวัง */
+export function StopInfo({ stop, rules, big }: { stop: Stop; rules: DeliveryRules; big?: boolean }) {
+  const d = stop.delivery;
+  const short = feeShort(stop, rules);
+  return (
+    <div className="min-w-0 flex-1 leading-snug">
+      <p className={`font-semibold wrap-break-word ${big ? 'text-xl' : ''}`}>{nameOf(stop)} · {d.name || 'ลบข้อมูลลูกค้าแล้ว'}</p>
+      <p className={`wrap-break-word ${big ? '' : 'text-sm text-stone-600'}`}>{d.address}</p>
+      {stop.note && <p className="mt-1 rounded-xl bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-950">{stop.note}</p>}
+      <p className="mt-1.5 flex flex-wrap gap-1.5 empty:hidden">
+        {stop.status === 'waiting' && <Note tone="bg-amber-200 text-amber-950">รอทำ</Note>}
+        {d.status === 'pending' && !d.pin && <Note tone="bg-butter">ยังไม่มีหมุด</Note>}
+        {d.status === 'failed' && <Note tone="bg-red-100 text-red-800">ส่งไม่ได้: {d.reason}</Note>}
+        {short > 0 && <Note tone="bg-butter">บ้านไกลขึ้น ค่าส่งขาด ฿{formatBaht(short)}</Note>}
+      </p>
+    </div>
+  );
 }
 
-type Props = {
-  stop: Stop; number?: number; note?: string; /** ลิงก์ของวันก่อน ๆ หมดอายุแล้ว */ noLink?: boolean;
-  onUp?: () => void; onDelivered?: () => void; onFailed?: () => void; onUndo?: () => void; onMove?: () => void; onCancel?: () => void;
-};
-
-/** จุดส่งหนึ่งจุด โชว์เฉพาะปุ่มที่ใช้ได้ตอนนั้น */
-export function StopCard({ stop, number, note, noLink, onUp, onDelivered, onFailed, onUndo, onMove, onCancel }: Props) {
+export type MoreAction = { label: string; icon: IconName; danger?: boolean; run: () => void };
+export type StopMenuKind = 'items' | 'more' | 'pin';
+/** ปุ่มไอคอนใต้แต่ละจุด เรื่องที่ใช้น้อยอยู่ในเพิ่มเติม */
+export function StopTools({ stop, noLink, onOpen }: { stop: Stop; /** ลิงก์ของวันก่อน ๆ หมดอายุแล้ว */ noLink?: boolean; onOpen: (kind: StopMenuKind) => void }) {
   const d = stop.delivery;
-  const name = stop.queueNo || 'รอเลขคิว';
-  const settled = d.status === 'delivered';
+  const name = nameOf(stop);
   return (
-    <article aria-label={`จุดส่ง ${name}`} className={`rounded-[1.4rem] border border-stone-200 bg-white p-3 ${settled ? 'text-stone-600' : ''}`}>
-      <div className="flex items-start gap-3">
-        {number !== undefined && <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-tint text-xl font-bold text-ink">{number}</span>}
-        <div className="min-w-0 flex-1 leading-snug">
-          <p className="text-lg font-semibold wrap-break-word">{name} · {d.name || 'ลบข้อมูลลูกค้าแล้ว'}</p>
-          <p className="wrap-break-word">{d.address}</p>
-          <p className="mt-0.5 text-sm text-stone-600">{itemsOf(stop)}</p>
-          {stop.note && <p className="mt-1 rounded-xl bg-amber-100 px-2 py-1 font-semibold text-amber-950">{stop.note}</p>}
-          <p className="mt-1.5 flex flex-wrap items-center gap-2"><StatusChip stop={stop} />{d.pin && !settled && <span className="rounded-lg bg-mint px-2.5 py-0.5 text-sm font-semibold">ปักหมุดแล้ว</span>}{note && <span className="text-sm text-stone-600">{note}</span>}</p>
-        </div>
-        {onUp && <button className="btn-soft shrink-0 px-3" aria-label={`เลื่อน ${name} ขึ้น`} onClick={onUp}><Icon name="up" className="size-5" /></button>}
-      </div>
-      {!settled && d.phone && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <a className="btn-soft basis-[45%] grow px-2 whitespace-nowrap" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name}`}><Icon name="navigate" className="size-5" />นำทาง</a>
-          <a className="btn-soft basis-[45%] grow px-2 whitespace-nowrap" href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" className="size-5" />โทร</a>
-          {d.code && !noLink && <SendLink code={d.code} name={name} depart={d.depart} />}
-          {d.code && <PinButton stop={stop} name={name} />}
-        </div>
+    <div className="mt-2 flex flex-wrap gap-1 rounded-2xl bg-panel">
+      <button className={tool} aria-label={`ของในบิล ${name}`} onClick={() => onOpen('items')}><Icon name="receipt" className="size-5" />ของ</button>
+      {d.code && !noLink && <SendLink stop={stop} />}
+      {d.phone && <a className={tool} href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" className="size-5" />โทร</a>}
+      <button className={tool} aria-label={`เพิ่มเติม ${name}`} onClick={() => onOpen('more')}><Icon name="more" className="size-5" />เพิ่มเติม</button>
+    </div>
+  );
+}
+
+/** หน้าต่างของจุดหนึ่ง วางไว้ระดับหน้า เพราะการ์ดย้ายที่ได้ทุกครั้งที่ลำดับหรือสถานะเปลี่ยน */
+export function StopMenu({ stop, kind, more, onOpen }: { stop: Stop; kind: StopMenuKind; more: MoreAction[]; onOpen: (kind: StopMenuKind | null) => void }) {
+  const d = stop.delivery;
+  const name = nameOf(stop);
+  const close = () => onOpen(null);
+  if (kind === 'pin') return <PinDialog stop={stop} name={name} onClose={() => onOpen('more')} />;
+  return (
+    <>
+      {kind === 'items' && (
+        <Dialog title={`ของในบิล ${name}`} onClose={close}>
+          <ul className="divide-y divide-stone-200">
+            {stop.lines.map((l) => (
+              <li key={l.id} className="flex items-start gap-3 py-2.5">
+                <span className="grid h-8 min-w-8 place-items-center rounded-lg bg-brand-tint px-2 font-bold">{l.qty}</span>
+                <span className="min-w-0 flex-1 leading-snug"><span className="block font-semibold wrap-break-word">{l.name}</span><span className="text-sm text-stone-600">{[...l.options.map((o) => o.name), l.note].filter(Boolean).join(', ')}</span></span>
+              </li>
+            ))}
+          </ul>
+          {stop.note && <p className="mt-2 rounded-2xl bg-amber-100 px-3 py-2 font-semibold text-amber-950">{stop.note}</p>}
+          <p className="mt-3 text-stone-600">จ่ายแล้ว {formatBaht(stop.total)} บาท รวมค่าส่ง {formatBaht(d.fee)} บาท</p>
+        </Dialog>
       )}
-      {(onDelivered || onFailed || onUndo || onMove || onCancel) && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {onCancel && <button className="btn-soft flex-1 px-2 whitespace-nowrap text-red-700" aria-label={`ยกเลิก ${name}`} onClick={onCancel}>ยกเลิกบิล</button>}
-          {onFailed && <button className="btn-soft min-h-14 flex-1 px-2 whitespace-nowrap text-red-700" aria-label={`ส่งไม่ได้ ${name}`} onClick={onFailed}>ส่งไม่ได้</button>}
-          {onUndo && <button className="btn-soft flex-1 px-2" aria-label={`แก้ผลการส่ง ${name}`} onClick={onUndo}>ย้อนกลับ</button>}
-          {onMove && <button className="btn-dark flex-1 px-2 whitespace-nowrap" aria-label={`ย้ายรอบ ${name}`} onClick={onMove}>ส่งรอบอื่น</button>}
-          {onDelivered && <button className="btn-main min-h-14 flex-1 px-2 whitespace-nowrap" aria-label={`ส่งแล้ว ${name}`} onClick={onDelivered}><Icon name="check" className="size-5" />ส่งแล้ว</button>}
-        </div>
+      {kind === 'more' && (
+        <Dialog title={`${name} · ${d.name || 'ลบข้อมูลลูกค้าแล้ว'}`} onClose={close}>
+          <div className="grid gap-2">
+            {d.address && <a className="btn-soft min-h-14 justify-start" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name}`}><Icon name="navigate" className="size-5" />นำทางด้วย Google Maps</a>}
+            {d.code && <button className="btn-soft min-h-14 justify-start" aria-label={`${d.pin ? 'แก้หมุด' : 'ปักหมุด'} ${name}`} onClick={() => onOpen('pin')}><Icon name="locate" className="size-5" />{d.pin ? 'แก้หมุด' : 'ปักหมุด'}</button>}
+            {more.map((a) => <button key={a.label} className={`btn-soft min-h-14 justify-start ${a.danger ? 'text-red-700' : ''}`} onClick={() => { close(); a.run(); }}><Icon name={a.icon} className="size-5" />{a.label}</button>)}
+          </div>
+        </Dialog>
       )}
-    </article>
+    </>
   );
 }

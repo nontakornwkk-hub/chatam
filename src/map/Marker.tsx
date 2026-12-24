@@ -5,7 +5,11 @@ import { type MapView, pinElement } from './use-map';
 
 /** วางเนื้อหาบนแผนที่ มุมซ้ายบนของเนื้อหาอยู่ตรงพิกัด */
 export function Marker({ map, at, top, children }: { map: MapView; at: Spot; /** อยู่บนหมุดอื่น */ top?: boolean; children: ReactNode }) {
-  const [el] = useState(() => document.createElement('div'));
+  const [el] = useState(() => {
+    const div = document.createElement('div');
+    div.className = 'font-sans'; // แผนที่ตั้งฟอนต์ของตัวเองไว้
+    return div;
+  });
   const [first] = useState(at);
   const pin = useRef<ReturnType<typeof pinElement>>(null);
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { type FormEvent, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import { type Discount, lineTotal } from '../../domain/cart';
+import { feeFor, feeNote } from '../../domain/delivery-fee';
 import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
 import { type PayMethod, SERVICE_NAMES } from '../../domain/order';
@@ -25,6 +26,8 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
   const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | 'table' | 'delivery' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
   const { subtotal, discount, total } = price;
+  const home = cart.delivery;
+  const feeWhy = home && !home.typed ? feeNote(rounds.rules, feeFor(rounds.rules, subtotal - discount, home.meters ?? null), home.meters ?? null) : null;
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const empty = cart.lines.length === 0;
   const unsettled = cart.issues.length > 0;
@@ -93,7 +96,7 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
             <span className="tabular-nums">฿{formatBaht(subtotal)}</span>
           </p>
           {discount > 0 && <p className="mt-1 flex justify-between text-stone-600"><span>ส่วนลด</span><span className="tabular-nums">-฿{formatBaht(discount)}</span></p>}
-          {cart.service === 'delivery' && cart.delivery && <p className="mt-1 flex justify-between text-stone-600"><span>ค่าส่ง</span><span className="tabular-nums">฿{formatBaht(cart.delivery.fee)}</span></p>}
+          {cart.service === 'delivery' && cart.delivery && <p className="mt-1 flex justify-between text-stone-600"><span>ค่าส่ง{feeWhy && <span className="block text-sm">{feeWhy}</span>}</span><span className="tabular-nums">฿{formatBaht(cart.delivery.fee)}</span></p>}
           <p className="mt-2 flex items-center justify-between border-t border-dashed border-brand pt-2"><span className="text-stone-600">ยอดสุทธิ</span><span className="text-4xl font-bold tabular-nums">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
           {reasons.map((r) => <p key={r} className="mt-1 text-sm font-semibold text-amber-900">{r}</p>)}
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -103,7 +106,7 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
         </div>
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
-      {dialog === 'delivery' && <DeliveryDialog rounds={rounds} current={cart.delivery} member={cart.member} onSave={cart.setDelivery} onClose={() => { setDialog(null); }} />}
+      {dialog === 'delivery' && <DeliveryDialog rounds={rounds} shop={catalog.settings.map?.shop ?? null} goods={subtotal - discount} current={cart.delivery} member={cart.member} onSave={cart.setDelivery} onClose={() => { setDialog(null); }} />}
       {dialog === 'member' && <MemberDialog rules={rules} onPick={(m) => { cart.setMember(m); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'table' && <TablePicker catalog={catalog} title="เลือกโต๊ะ" current={cart.table} onPick={(t) => { cart.setTable(t); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'held' && <HeldDialog onPick={(id) => { void cart.resume(id); setDialog(null); }} onClose={() => setDialog(null)} />}

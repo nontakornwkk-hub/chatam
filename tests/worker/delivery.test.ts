@@ -63,7 +63,7 @@ it('sends rules and rounds with the shop data', async () => {
   const round = { day: TODAY, depart: '12:15' };
   const state = async () => (await rpc<Bootstrap>('get_bootstrap')).rounds!.find((r) => r.depart === '12:15');
   await rpc('set_round', { ...round, state: 'open' });
-  expect((await rpc<Bootstrap>('get_bootstrap')).settings.delivery).toEqual({ times: ['10:00', '13:00'], capacity: 8, fee: 2000, phone: '' });
+  expect((await rpc<Bootstrap>('get_bootstrap')).settings.delivery).toEqual({ times: ['10:00', '13:00'], capacity: 8, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null });
   expect(await state()).toEqual({ ...round, departedAt: null, returnedAt: null });
   await rpc('set_round', { ...round, state: 'out' });
   const left = (await state())!.departedAt;
@@ -72,6 +72,28 @@ it('sends rules and rounds with the shop data', async () => {
   await rpc('set_round', { ...round, state: 'open' });
   expect(await state()).toEqual({ ...round, departedAt: null, returnedAt: null });
   expect((await post('save_delivery_rules', { times: ['25:00'], capacity: 8, fee: 0 })).status).toBe(400);
+});
+it('keeps the days, the closing time and the fee by distance until they are changed', async () => {
+  const base = { times: ['10:00'], capacity: 8, fee: 2000 };
+  const more = { days: [1, 6], closeMin: 30, freeOver: 30000, km: { within: 3, perKm: 500, max: 10 } };
+  const rules = async () => (await rpc<Bootstrap>('get_bootstrap')).settings.delivery;
+  await rpc('save_delivery_rules', { ...base, ...more });
+  await rpc('save_delivery_rules', base); // หน้าจอรุ่นเก่า
+  expect(await rules()).toMatchObject({ ...base, ...more });
+  expect((await post('save_delivery_rules', { ...base, days: [] })).status).toBe(400);
+  await rpc('save_delivery_rules', { ...base, days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null });
+  expect(await rules()).toMatchObject({ km: null, freeOver: 0 });
+});
+it('remembers what is on the bike and who has the link', async () => {
+  const o = delivery();
+  const mark = (over: object) => apply({ opId: crypto.randomUUID(), at: new Date().toISOString(), kind: 'mark_stop', orderId: o.id, ...over });
+  await apply(createOp(o));
+  expect((await get(o.id)).delivery).toMatchObject({ loaded: false, linkSent: false });
+  await mark({ loaded: true });
+  await mark({ linkSent: true });
+  expect((await get(o.id)).delivery).toMatchObject({ loaded: true, linkSent: true });
+  await apply(settle(o.id, { to: { day: TODAY, depart: '13:00' } }));
+  expect((await get(o.id)).delivery).toMatchObject({ loaded: false, linkSent: true });
 });
 it('removes only an empty round', async () => {
   const round = { day: TODAY, depart: '11:30' };

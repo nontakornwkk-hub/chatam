@@ -7,15 +7,19 @@ import { setPin } from './actions';
 const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ default: m.PinPicker })));
 
 /** ปักหรือแก้หมุดแทนลูกค้า */
-export function PinButton({ stop, name }: { stop: Stop; name: string }) {
+export function PinDialog({ stop, name, onClose }: { stop: Stop; name: string; onClose: () => void }) {
   const shop = useCatalog()?.settings.map?.shop ?? null;
-  const [open, setOpen] = useState(false);
-  const spot = stop.delivery.pin ?? null;
   const save = (next: Spot | null) => setPin(stop.id, next);
+  return <Suspense><PinPicker title={`หมุดบ้าน ${name}`} confirm="บันทึกหมุด" spot={stop.delivery.pin ?? null} shop={shop} onSave={save} onRemove={() => save(null)} onClose={onClose} /></Suspense>;
+}
+
+export function PinButton({ stop, name }: { stop: Stop; name: string }) {
+  const [open, setOpen] = useState(false);
+  const label = stop.delivery.pin ? 'แก้หมุด' : 'ปักหมุด';
   return (
     <>
-      <button className="btn-soft basis-[45%] grow px-2 whitespace-nowrap" aria-label={`${spot ? 'แก้หมุด' : 'ปักหมุด'} ${name}`} onClick={() => setOpen(true)}><Icon name={spot ? 'check' : 'locate'} className="size-5" />{spot ? 'แก้หมุด' : 'ปักหมุด'}</button>
-      {open && <Suspense><PinPicker title={`หมุดบ้าน ${name}`} confirm="บันทึกหมุด" spot={spot} shop={shop} onSave={save} onRemove={() => save(null)} onClose={() => setOpen(false)} /></Suspense>}
+      <button className="btn-soft px-3 whitespace-nowrap" aria-label={`${label} ${name}`} onClick={() => setOpen(true)}><Icon name="locate" className="size-5" />{label}</button>
+      {open && <PinDialog stop={stop} name={name} onClose={() => setOpen(false)} />}
     </>
   );
 }

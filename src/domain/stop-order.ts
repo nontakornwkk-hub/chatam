@@ -38,6 +38,9 @@ export function alongTheWay(from: Spot | null, stops: Stop[]): Stop[] {
 /** ให้จุดนี้เป็นจุดถัดไป ที่เหลือคงลำดับเดิม */
 export const goFirst = (stops: Stop[], id: string): Stop[] => waiting(stops).sort((a, b) => Number(b.id === id) - Number(a.id === id));
 
+/** เก็บจุดนี้ไว้ส่งท้ายสุดของรอบ */
+export const goLast = (stops: Stop[], id: string): Stop[] => waiting(stops).sort((a, b) => Number(a.id === id) - Number(b.id === id));
+
 /** ตำแหน่งที่ต้องแก้เพื่อให้จุดที่ยังไม่ส่งเรียงตาม order ใช้ช่องเดิมของจุดเหล่านั้น จุดที่ส่งแล้วไม่ขยับ */
 export function newPositions(stops: Stop[], order: Stop[]): { id: string; position: number }[] {
   let last = -Infinity;

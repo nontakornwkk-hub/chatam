@@ -5,9 +5,12 @@ import type { RouteLeft } from './route';
 export type Spot = { lat: number; lng: number };
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed';
 /** สิ่งที่เจ้าของกรอกตอนรับออเดอร์ depart คือเวลาออกของรอบ เช่น 11:30 */
-export type DeliveryDraft = { day: string; depart: string; name: string; phone: string; address: string; mapUrl: string; fee: Satang };
-export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string | null; settledAt: string | null; /** ลำดับจุดส่งในรอบ น้อยไปก่อน */ position: number; /** รหัสในลิงก์ติดตาม มีเมื่อเซิร์ฟเวอร์รับบิลแล้ว */ code?: string; /** หมุดบ้าน */ pin?: Spot | null };
-export type DeliveryRules = { times: string[]; capacity: number; fee: Satang; /** เบอร์ที่ลูกค้ากดโทรหาร้าน */ phone?: string };
+export type DeliveryDraft = { day: string; depart: string; name: string; phone: string; address: string; mapUrl: string; fee: Satang; /** หมุดบ้าน */ pin?: Spot | null; /** ระยะถนนจากร้านตอนคิดเงิน null คือไม่ได้วัด */ meters?: number | null; /** เจ้าของพิมพ์ค่าส่งเอง */ typed?: boolean };
+export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string | null; settledAt: string | null; /** ลำดับจุดส่งในรอบ น้อยไปก่อน */ position: number; /** รหัสในลิงก์ติดตาม มีเมื่อเซิร์ฟเวอร์รับบิลแล้ว */ code?: string; /** ระยะถนนของหมุดปัจจุบัน ลูกค้าอาจย้ายหมุดหลังจ่าย */ pinMeters?: number | null; /** ของขึ้นรถแล้ว */ loaded?: boolean; linkSent?: boolean };
+/** ค่าส่งตามระยะ ราคาเริ่มต้นใช้ fee รวม within กม. แรก เกินแล้วคิดเพิ่ม กม. ละ perKm ส่งไม่เกิน max กม. */
+export type KmFee = { within: number; perKm: Satang; max: number };
+export type DeliveryRules = { times: string[]; capacity: number; fee: Satang; /** เบอร์ที่ลูกค้ากดโทรหาร้าน */ phone?: string;
+  /** วันที่ส่ง 0 คือวันอาทิตย์ */ days?: number[]; /** ปิดรับก่อนออกกี่นาที */ closeMin?: number; /** 0 คือไม่มีส่งฟรี */ freeOver?: Satang; /** null คือราคาเดียว */ km?: KmFee | null };
 /** shop คือจุดเริ่มของแผนที่ตอนยังไม่มีหมุด */
 export type MapSettings = { shop: Spot | null };
 /** at คือเวลาของตำแหน่งที่ลูกค้าเห็นอยู่ */
@@ -44,16 +47,20 @@ export function departAt(day: string, depart: string, cutoff: string): Date {
 
 export const isStop = (o: Order): o is Stop => o.delivery != null && o.status !== 'cancelled';
 
+/** รอบประจำออกในวันนี้หรือไม่ */
+export const runsOn = (rules: DeliveryRules, day: string) => rules.days?.includes(new Date(day).getUTCDay()) ?? true;
+
 export function roundsOf(day: string, rules: DeliveryRules, rows: RoundRow[], orders: Order[], cutoff: string): Round[] {
   const today = rows.filter((r) => r.day === day);
   const stops = orders.filter(isStop).filter((o) => o.delivery.day === day);
-  const times = new Set([...rules.times, ...today.map((r) => r.depart), ...stops.map((o) => o.delivery.depart)]);
+  const regular = runsOn(rules, day) ? rules.times : [];
+  const times = new Set([...regular, ...today.map((r) => r.depart), ...stops.map((o) => o.delivery.depart)]);
   return [...times]
     .sort((a, b) => departAt(day, a, cutoff).getTime() - departAt(day, b, cutoff).getTime())
     .map((depart) => {
       const row = today.find((r) => r.depart === depart);
       return {
-        depart, regular: rules.times.includes(depart), departedAt: row?.departedAt ?? null, returnedAt: row?.returnedAt ?? null,
+        depart, regular: regular.includes(depart), departedAt: row?.departedAt ?? null, returnedAt: row?.returnedAt ?? null,
         state: row?.returnedAt ? 'back' : row?.departedAt ? 'out' : 'open',
         stops: stops.filter((o) => o.delivery.depart === depart).sort((a, b) => a.delivery.position - b.delivery.position),
       };
@@ -67,6 +74,10 @@ export function roundBlock(round: Round, day: string, capacity: number, cutoff: 
   if (round.stops.length >= capacity) return 'full';
   return round.stops.length === 0 && departAt(day, round.depart, cutoff) < now ? 'past' : null;
 }
+
+/** เลยเวลาปิดรับของรอบประจำ เจ้าของยังเพิ่มบิลเองได้ */
+export const isClosed = (round: Round, day: string, closeMin: number, cutoff: string, now: Date) =>
+  closeMin > 0 && round.regular && round.state === 'open' && now.getTime() >= departAt(day, round.depart, cutoff).getTime() - closeMin * 60_000;
 
 /** ตำแหน่งใหม่เมื่อเลื่อนจุดที่ index ขึ้นหนึ่งขั้น */
 export function positionAbove(stops: Stop[], index: number): number {

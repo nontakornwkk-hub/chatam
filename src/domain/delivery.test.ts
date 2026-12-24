@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departAt, navigateUrl, parseMapUrl, positionAbove, roundBlock, roundsOf, type Stop } from './delivery';
+import { departAt, isClosed, navigateUrl, parseMapUrl, positionAbove, roundBlock, roundsOf, type Stop } from './delivery';
 import { dueLevel, dueTime, type Order } from './order';
 
 const DAY = '2026-12-24';
@@ -41,6 +41,19 @@ describe('choosing a round', () => {
     expect(block([stop('a', '10:00', 1), stop('b', '10:00', 2)], '2026-12-24T02:00:00Z')).toBe('full');
     expect(block([], '2026-12-24T02:00:00Z', [{ day: DAY, depart: '10:00', departedAt: 'x', returnedAt: null }])).toBe('gone');
   });
+});
+it('runs the regular rounds only on the chosen days', () => { // 24 ธันวาคม 2026 คือวันพฤหัส
+  const on = (days: number[]) => roundsOf(DAY, { ...rules, days }, [{ day: DAY, depart: '12:15', departedAt: null, returnedAt: null }], [], '04:00').map((r) => r.depart);
+  expect(on([4])).toEqual(['10:00', '11:30', '12:15', '01:00']);
+  expect(on([5])).toEqual(['12:15']);
+});
+it('closes a regular round some minutes before it leaves', () => {
+  const [ten] = rounds();
+  const closed = (closeMin: number, now: string, round = ten!) => isClosed(round, DAY, closeMin, '04:00', new Date(now));
+  expect(closed(30, '2026-12-24T02:29:00Z')).toBe(false);
+  expect(closed(30, '2026-12-24T02:30:00Z')).toBe(true);
+  expect(closed(0, '2026-12-24T03:30:00Z')).toBe(false);
+  expect(closed(30, '2026-12-24T02:30:00Z', { ...ten!, regular: false })).toBe(false);
 });
 it('moves a stop up one place', () => {
   const stops = [stop('a', '10:00', 100), stop('b', '10:00', 200), stop('c', '10:00', 300)];

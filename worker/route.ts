@@ -52,15 +52,15 @@ async function askRoute(env: Env, from: Spot, to: Spot): Promise<{ seconds: numb
   }
 }
 
+const book = async (db: D1Database, need: number) => (await db.prepare('UPDATE route_usage SET n = CASE WHEN day = ?1 THEN n + ?2 ELSE ?2 END, day = ?1 WHERE id = 1 AND (day <> ?1 OR n + ?2 <= ?3)')
+  .bind(new Date().toISOString().slice(0, 10), need, DAILY_CAP).run()).meta.changes > 0;
+
 const roundSchema = z.object({ points: z.array(spotSchema).min(2).max(100) });
 /** ทางผ่านทุกจุดตามลำดับ ให้เจ้าของดูทั้งรอบ คิดโควตาตามจำนวนช่วง legs เป็น null เมื่อขอไม่ได้ */
 export async function roundWay(db: D1Database, args: unknown, env: Env): Promise<{ legs: Leg[] | null }> {
   const { points } = roundSchema.parse(args);
   const need = points.length - 1;
-  if (!env.GEOAPIFY_KEY) return { legs: null };
-  const booked = await db.prepare('UPDATE route_usage SET n = CASE WHEN day = ?1 THEN n + ?2 ELSE ?2 END, day = ?1 WHERE id = 1 AND (day <> ?1 OR n + ?2 <= ?3)')
-    .bind(new Date().toISOString().slice(0, 10), need, DAILY_CAP).run();
-  if (!booked.meta.changes) return { legs: null };
+  if (!env.GEOAPIFY_KEY || !(await book(db, need))) return { legs: null };
   try {
     const { lines, properties: { legs } } = await ask(env, points, true);
     if (legs?.length !== need || lines.length !== need || lines.some((l) => l.length === 0)) throw new Error('SHAPE');
@@ -70,6 +70,9 @@ export async function roundWay(db: D1Database, args: unknown, env: Env): Promise
     return { legs: failed(e) };
   }
 }
+
+/** ระยะถนนระหว่างสองจุด null คือวัดไม่ได้ */
+export const roadMeters = async (env: Env, from: Spot, to: Spot) => (await roundWay(env.DB, { points: [from, to] }, env)).legs?.[0]?.meters ?? null;
 
 type Row = { made_at: string | null; pin_lat: number | null; pin_lng: number | null; seconds: number | null; path: string | null };
 

@@ -4,20 +4,22 @@ import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
 
 export function Receipt({ order, shopName }: { order: Order; shopName: string }) {
+  const cancelled = order.status === 'cancelled';
   return (
-    <article className="rounded-3xl border border-stone-300 bg-white p-4">
-      <header className="mb-3 text-center">
-        <p className="font-bold">{shopName}</p>
-        <p>ใบเสร็จรับเงิน</p>
-        <p className="text-sm text-stone-600">
-          คิว {order.queueNo || 'รอเลขคิว'} · {new Date(order.createdAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })}
-        </p>
-        {order.status === 'cancelled' && <p className="font-bold text-red-700">ยกเลิกแล้ว: {order.cancelReason}</p>}
+    <article className="rounded-[1.4rem] border border-stone-200 bg-white p-4">
+      <header className="text-center">
+        <p className="text-lg font-semibold">{shopName}</p>
+        <p className="text-sm text-stone-600">ใบเสร็จรับเงิน</p>
+        <div className="my-3 rounded-2xl bg-brand-tint p-3">
+          <p className={`text-3xl leading-tight font-bold ${cancelled ? 'line-through' : ''}`}>{order.queueNo || 'รอเลขคิว'}</p>
+          <p className="text-sm">{new Date(order.createdAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })} · {order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</p>
+        </div>
+        {cancelled && <p className="mb-3 rounded-2xl bg-red-100 p-2 font-semibold text-red-800">ยกเลิกแล้ว: {order.cancelReason}</p>}
       </header>
       <ul className="space-y-2 border-y border-dashed border-stone-300 py-3">
         {order.lines.map((l) => (
           <li key={l.id}>
-            <div className="flex justify-between"><span>{l.name} x{l.qty}</span><span>{formatBaht(lineTotal(l))}</span></div>
+            <div className="flex justify-between gap-3"><span>{l.name} x{l.qty}</span><span className="tabular-nums">{formatBaht(lineTotal(l))}</span></div>
             <p className="text-sm text-stone-600">{l.options.map((o) => o.name).join(', ')}</p>
           </li>
         ))}
@@ -34,5 +36,5 @@ export function Receipt({ order, shopName }: { order: Order; shopName: string })
 }
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return <div className={`flex justify-between ${strong ? 'text-lg font-bold' : ''}`}><dt>{label}</dt><dd>{value}</dd></div>;
+  return <div className={`flex justify-between ${strong ? 'text-xl font-bold' : ''}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>;
 }

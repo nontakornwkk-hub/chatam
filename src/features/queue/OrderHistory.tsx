@@ -6,7 +6,7 @@ import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
 import { db } from '../../local/db';
 import { flush } from '../../local/sync';
-import { Dialog } from '../../ui/Dialog';
+import { Tile } from '../../ui/Tile';
 import { Receipt } from '../sell/Receipt';
 import { setStatus } from './actions';
 import { CancelDialog } from './CancelDialog';
@@ -34,35 +34,65 @@ async function loadDay(day: string): Promise<{ orders: Order[]; complete: boolea
   }
 }
 
+const PAY = { cash: 'เงินสด', promptpay: 'พร้อมเพย์' };
+const clock = (at: string) => new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+
+/** รายการบิลซ้าย ใบเสร็จขวา จอแคบใบเสร็จเปิดเต็มจอเมื่อแตะบิล */
 export function OrderHistory({ settings }: { settings: Settings }) {
   const [data, setData] = useState<{ orders: Order[]; complete: boolean } | null>(null);
-  const [shown, setShown] = useState<Order | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [cancelling, setCancelling] = useState<Order | null>(null);
   const load = useCallback(async () => setData(await loadDay(businessDay(new Date(), settings.dayCutoff))), [settings.dayCutoff]);
   useEffect(() => void load(), [load]);
 
   if (!data) return <p role="status" className="p-8 text-center">กำลังโหลดบิล…</p>;
+  const { orders, complete } = data;
+  const picked = orders.find((o) => o.id === pickedId) ?? orders[0];
+  const sold = orders.filter((o) => o.status !== 'cancelled');
+  const sum = (rows: Order[]) => formatBaht(rows.reduce((s, o) => s + o.total, 0));
+  const cancelled = orders.length - sold.length;
+
   return (
-    <div className="h-full overflow-y-auto">
-      {!data.complete && <p role="status" className="mb-3 rounded-xl bg-amber-200 p-3 font-semibold">ไม่มีการเชื่อมต่อ แสดงเฉพาะบิลที่อยู่ในเครื่องนี้</p>}
-      {data.orders.length === 0 && <p className="p-8 text-center text-stone-600">วันนี้ยังไม่มีบิล</p>}
-      {data.orders.length > 0 && <ul className="card divide-y divide-stone-100 px-2">
-        {data.orders.map((o) => (
-          <li key={o.id} className="flex flex-wrap items-center gap-2 p-3">
-            <div className="min-w-40 flex-1">
-              <p className="text-lg"><strong>{o.queueNo || 'รอเลขคิว'}</strong> · {formatBaht(o.total)} บาท <span className={`ml-1 inline-block rounded-full px-3 py-0.5 text-sm font-semibold ${STATUS[o.status].style}`}>{STATUS[o.status].label}</span></p>
-              <p className="text-stone-600">
-                {new Date(o.createdAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })} · {o.payMethod === 'cash' ? 'เงินสด' : 'พร้อมเพย์'}
-                {o.cancelReason && ` (${o.cancelReason})`}
-              </p>
+    <div className="flex h-full gap-3">
+      <div className="min-w-0 flex-1 space-y-3 overflow-y-auto">
+        {!complete && <p role="status" className="rounded-2xl bg-amber-200 px-4 py-3 font-semibold">ไม่มีการเชื่อมต่อ แสดงเฉพาะบิลที่อยู่ในเครื่องนี้</p>}
+        {orders.length === 0 ? <p className="card p-8 text-center text-stone-600">วันนี้ยังไม่มีบิล</p> : (
+          <>
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+              <Tile tone="mint" name="ขายแล้ว" value={`${sold.length} บิล`} note={cancelled > 0 ? `ยกเลิก ${cancelled} บิล` : undefined} />
+              <Tile tone="orange" name="ยอดรวม" value={`฿${sum(sold)}`} note={cancelled > 0 ? 'ไม่รวมบิลที่ยกเลิก' : undefined} />
+              <Tile tone="butter" name="เงินสด" value={`฿${sum(sold.filter((o) => o.payMethod === 'cash'))}`} />
+              <Tile tone="sky" name="พร้อมเพย์" value={`฿${sum(sold.filter((o) => o.payMethod === 'promptpay'))}`} />
             </div>
-            <button className="btn-soft" onClick={() => setShown(o)}>ใบเสร็จ</button>
-            {o.status === 'done' && <button className="btn-soft" onClick={() => void setStatus(o, 'waiting').then(load)}>กลับเข้าคิว</button>}
-            {o.status !== 'cancelled' && <button className="btn-soft text-red-700" onClick={() => setCancelling(o)}>ยกเลิก</button>}
-          </li>
-        ))}
-      </ul>}
-      {shown && <Dialog title={`คิว ${shown.queueNo}`} onClose={() => setShown(null)}><Receipt order={shown} shopName={settings.shopName} /></Dialog>}
+            <ul className="card divide-y divide-stone-200 overflow-hidden">
+              {orders.map((o) => (
+                <li key={o.id}>
+                  <button aria-label={`ดูบิล ${o.queueNo || 'รอเลขคิว'} ${formatBaht(o.total)} บาท ${STATUS[o.status].label}`} aria-current={o === picked} onClick={() => { setPickedId(o.id); setOpen(true); }}
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left -outline-offset-2 active:bg-stone-200 lg:aria-current:bg-brand-tint">
+                    <span className="w-18 shrink-0 text-lg font-bold">{o.queueNo || 'รอเลข'}</span>
+                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {PAY[o.payMethod]}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
+                    <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-sm font-semibold ${STATUS[o.status].style}`}>{STATUS[o.status].label}</span>
+                    <span className={`w-18 shrink-0 text-right text-lg font-semibold tabular-nums ${o.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>{formatBaht(o.total)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+      {picked && (
+        <section aria-label="รายละเอียดบิล" className={`flex w-80 shrink-0 flex-col gap-3 bg-panel p-3 max-lg:fixed max-lg:inset-0 max-lg:z-10 max-lg:w-full lg:rounded-[2rem] xl:w-96 ${open ? '' : 'max-lg:hidden'}`}>
+          <button className="btn-soft self-start lg:hidden" onClick={() => setOpen(false)}>กลับ</button>
+          <div className="min-h-0 flex-1 overflow-y-auto"><Receipt order={picked} shopName={settings.shopName} /></div>
+          {picked.status !== 'cancelled' && (
+            <div className="flex gap-2">
+              <button className="btn-soft min-h-14 flex-1 px-2 text-red-700" onClick={() => setCancelling(picked)}>ยกเลิกบิล</button>
+              {picked.status === 'done' && <button className="btn-dark min-h-14 flex-1 px-2" onClick={() => void setStatus(picked, 'waiting').then(load)}>กลับเข้าคิว</button>}
+            </div>
+          )}
+        </section>
+      )}
       {cancelling && <CancelDialog order={cancelling} onClose={() => setCancelling(null)} onCancelled={() => void load()} />}
     </div>
   );

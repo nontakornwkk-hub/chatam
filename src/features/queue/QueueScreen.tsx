@@ -52,7 +52,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
             {connection === 'offline' && <p role="status" className="shrink-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ขาดการเชื่อมต่อ คิวจากเครื่องอื่นอาจยังไม่ขึ้น</p>}
             <section aria-label="คิว" className="shrink-0 max-lg:order-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {waiting.length === 0 ? <Empty onSell={onSell} /> : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2.5 rounded-[1.75rem] bg-panel p-2.5">
                   {waiting.map((o) => (
                     <OrderCard key={o.id} order={o} now={now} warnMin={settings.warnMin} lateMin={settings.lateMin} onDone={() => void setStatus(o, 'done')} onCancel={() => setCancelling(o)} />
                   ))}
@@ -71,7 +71,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
 function Empty({ onSell }: { onSell: () => void }) {
   return (
     <div className="card flex h-full min-h-80 flex-col items-center justify-center gap-2 p-8 text-center">
-      <span className="mb-2 grid size-20 place-items-center rounded-full bg-brand-soft"><Icon name="menu" className="size-10" /></span>
+      <span className="mb-2 grid size-20 place-items-center rounded-full bg-white"><Icon name="menu" className="size-10" /></span>
       <p className="text-xl font-bold">ไม่มีออเดอร์ค้าง</p>
       <p className="text-stone-600">เมื่อรับเงินแล้ว ออเดอร์จะขึ้นที่นี่เอง</p>
       <button className="btn-main mt-3 min-h-14 px-8 text-lg" onClick={onSell}>ไปหน้าขาย</button>

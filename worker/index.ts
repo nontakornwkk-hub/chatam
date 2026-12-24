@@ -8,6 +8,7 @@ import { deleteMember, findMember, listMembers, memberOrders, saveMember } from 
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
 import { forgetRider, renewRiderKey, riderPoint, riderStatus } from './rider';
+import { forgetRoutes } from './route';
 import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
 
@@ -46,7 +47,7 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
 ]);
 
 /** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR หรือเปิดลิงก์ติดตามต้องใช้ */
-const publicFunctions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
+const publicFunctions = new Map<string, (db: D1Database, args: unknown, env: Env) => Promise<unknown>>([
   ['menu', shopMenu],
   ['order', sendTableOrder],
   ['orders', customerOrders],
@@ -62,13 +63,13 @@ const foreign = (c: Context<{ Bindings: Env }>) => {
   const origin = c.req.header('origin');
   return c.req.method !== 'GET' && !!origin && origin !== new URL(c.req.url).origin;
 };
-async function call(c: Context<{ Bindings: Env }>, fn: ((db: D1Database, args: unknown) => Promise<unknown>) | undefined) {
+async function call(c: Context<{ Bindings: Env }>, fn: ((db: D1Database, args: unknown, env: Env) => Promise<unknown>) | undefined) {
   if (!fn) return c.json({ code: 'UNKNOWN_FUNCTION' }, 404);
   if (!c.req.header('content-type')?.startsWith('application/json')) return c.json({ code: 'BAD_CONTENT_TYPE' }, 415);
   const args: unknown = await c.req.json().catch(() => {
     throw new Refused('BAD_JSON', 400);
   });
-  return c.json((await fn(c.env.DB, args)) as object);
+  return c.json((await fn(c.env.DB, args, c.env)) as object);
 }
 
 // เส้นทางใต้ /api/shop ต้องอยู่ก่อนด่านเจ้าของร้าน เส้นทางอื่นใต้ /api ทั้งหมดต้องเป็นเจ้าของ
@@ -113,7 +114,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
-    await forgetRider(env.DB).run();
+    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB)]);
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

@@ -107,6 +107,15 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await refresh(phone);
   await expect(async () => expect(Math.abs((await rider.boundingBox())!.x - before.x)).toBeGreaterThan(10)).toPass({ timeout: 12_000 });
 
+  // ส่งจุดแรกแล้ว บิลนี้เป็นจุดถัดไป จึงเห็นเส้นทางและเวลาถึง
+  await apply({ kind: 'set_delivery', orderId: bills[0]!.id, status: 'delivered', reason: null });
+  await push(13.7520, 100.5147);
+  await refresh(phone);
+  await expect(phone.getByRole('heading', { name: 'ถึงในราว 10 นาที' })).toBeVisible({ timeout: 12_000 });
+  await expect(phone.getByText('อีก 1.9 กม. คุณคือจุดถัดไป')).toBeVisible();
+  await expect(phone.getByRole('link', { name: 'Powered by Geoapify' })).toBeVisible();
+  await snap(phone, 'route');
+
   // ส่งถึงแล้ว ตำแหน่งต้องหายไป
   await apply({ kind: 'set_delivery', orderId: bills[1]!.id, status: 'delivered', reason: null });
   await refresh(phone);

@@ -1,5 +1,6 @@
 import type { Satang } from './money';
 import type { Order } from './order';
+import type { RouteLeft } from './route';
 
 export type Spot = { lat: number; lng: number };
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed';
@@ -19,6 +20,7 @@ export type DeliveryView = {
   /** จำนวนจุดก่อนถึงบิลนี้ มีเฉพาะตอนกำลังส่ง */ ahead: number | null;
   settledAt: string | null; items: { name: string; qty: number; options: string[] }[];
   pin: Spot | null; canPin: boolean; /** มีเฉพาะตอนกำลังส่งบิลนี้ */ rider: (Spot & { at: string }) | null;
+  /** มีเฉพาะตอนบิลนี้เป็นจุดถัดไปและมีหมุดบ้าน */ route: RouteLeft | null;
   /** เวลาของเซิร์ฟเวอร์ นาฬิกามือถือลูกค้าอาจไม่ตรง */ now: string; map: MapSettings;
 };
 /** อยู่ใต้ /t/ เพราะเป็นเส้นทางที่ลูกค้าเปิดได้โดยไม่ล็อกอิน */

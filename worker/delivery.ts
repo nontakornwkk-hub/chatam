@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { businessDay } from '../src/domain/business-day';
 import { departAt, type DeliveryStatus, type DeliveryView, type Spot, type TrackState } from '../src/domain/delivery';
-import { Refused } from './env';
+import { type Env, Refused } from './env';
 import { day, depart, phone, selectOrders } from './orders';
 import { forgetRider } from './rider';
+import { forgetRoutes, routeTo } from './route';
 import { settingsQuery, spotSchema, toSettings, type SettingsRow } from './settings';
 
 const rulesSchema = z.object({ times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee: z.number().int().min(0).max(1_000_000), phone: phone.or(z.literal('')).optional() });
@@ -28,6 +29,7 @@ export async function setRound(db: D1Database, args: unknown) {
                   returned_at = CASE WHEN ?4 IS NULL THEN NULL ELSE COALESCE(returned_at, ?4) END`)
       .bind(r.day, r.depart, r.state === 'open' ? null : now, r.state === 'back' ? now : null),
     forgetRider(db),
+    forgetRoutes(db),
     bump(db),
   ]);
   return { ok: true };
@@ -68,7 +70,7 @@ async function tracked(db: D1Database, code: string) {
 
 const codeSchema = z.object({ code: z.string().min(1).max(64) });
 /** ลูกค้าเปิดจากลิงก์โดยไม่ล็อกอิน เลือกส่งทีละช่อง */
-export async function trackDelivery(db: D1Database, args: unknown): Promise<DeliveryView> {
+export async function trackDelivery(db: D1Database, args: unknown, env: Env): Promise<DeliveryView> {
   const { order, settings, d, state, canPin, departedAt } = await tracked(db, codeSchema.parse(args).code);
   const out = state === 'out';
   const [ahead, rider] = await Promise.all([
@@ -76,11 +78,13 @@ export async function trackDelivery(db: D1Database, args: unknown): Promise<Deli
         WHERE d.day = ? AND d.depart = ? AND d.status = 'pending' AND o.status <> 'cancelled' AND d.position < ?`).bind(d.day, d.depart, d.position).first<number>('n') : null,
     out ? db.prepare('SELECT lat, lng, at FROM rider WHERE at >= ?').bind(departedAt).first<Spot & { at: string }>() : null,
   ]);
+  // เฉพาะจุดถัดไป เพื่อไม่บอกทางไปบ้านคนอื่น
+  const route = rider && d.pin && ahead === 0 ? await routeTo(env, order.id, rider, d.pin) : null;
   return {
     shopName: settings.shopName, phone: settings.delivery?.phone ?? '', queueNo: order.queueNo, total: order.total, depart: d.depart,
     departAt: departAt(d.day, d.depart, settings.dayCutoff).toISOString(), state, ahead,
     settledAt: d.settledAt, items: order.lines.map((l) => ({ name: l.name, qty: l.qty, options: l.options.map((o) => o.name) })),
-    pin: d.pin ?? null, canPin, rider, now: new Date().toISOString(), map: settings.map!,
+    pin: d.pin ?? null, canPin, rider, route, now: new Date().toISOString(), map: settings.map!,
   };
 }
 
@@ -90,12 +94,12 @@ const savePin = (db: D1Database, orderId: string, spot: Spot | null) => db.batch
 ]);
 
 /** ลูกค้าปักหมุดบ้านจากลิงก์ */
-export async function customerPin(db: D1Database, args: unknown): Promise<DeliveryView> {
+export async function customerPin(db: D1Database, args: unknown, env: Env): Promise<DeliveryView> {
   const { code, ...spot } = codeSchema.extend(spotSchema.shape).parse(args);
   const { order, canPin } = await tracked(db, code);
   if (!canPin) throw new Refused('PIN_LOCKED');
   await savePin(db, order.id, spot);
-  return trackDelivery(db, { code });
+  return trackDelivery(db, { code }, env);
 }
 
 /** เจ้าของปักหรือลบหมุดแทนลูกค้าได้ตลอด */

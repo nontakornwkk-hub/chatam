@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Bootstrap } from '../../src/domain/api';
 import type { DeliveryView, RiderStatus } from '../../src/domain/delivery';
 import type { Order } from '../../src/domain/order';
@@ -27,8 +27,8 @@ const push = async (at: number, spot = HOME, key?: string) =>
     body: new URLSearchParams({ id: 'rider', lat: String(spot.lat), lon: String(spot.lng), timestamp: String(at / 1000) }).toString() }, { DB: env.DB });
 
 beforeEach(async () => {
-  await env.DB.batch([...['order_item_options', 'order_items', 'payments', 'orders', 'applied_ops', 'deliveries', 'delivery_rounds'].map((t) => `DELETE FROM ${t}`),
-    'UPDATE rider SET seen_at = NULL, lat = NULL, lng = NULL, at = NULL'].map((q) => env.DB.prepare(q)));
+  await env.DB.batch([...['order_item_options', 'order_items', 'payments', 'orders', 'applied_ops', 'deliveries', 'delivery_rounds', 'delivery_routes'].map((t) => `DELETE FROM ${t}`),
+    'UPDATE route_usage SET n = 0', 'UPDATE rider SET seen_at = NULL, lat = NULL, lng = NULL, at = NULL'].map((q) => env.DB.prepare(q)));
 });
 
 it('lets the customer pin their home until the rider leaves', async () => {
@@ -105,6 +105,74 @@ it('keeps the map settings and never shows the phone key to customers', async ()
   expect(JSON.stringify(view)).not.toContain((await rider()).key);
   expect((await post('save_map', { shop: { lat: 48.8, lng: 2.3 } })).status).toBe(400);
   await rpc('save_map', { shop: null });
+});
+/** บริการเส้นทางปลอม ไปทางตะวันออกแล้วขึ้นเหนือ */
+const routes = (status = 200) => vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+  const [a, b] = new URL(String(input)).searchParams.get('waypoints')!.split('|').map((p) => p.split(',').map(Number)) as [[number, number], [number, number]];
+  return Promise.resolve(Response.json({ features: [{ properties: { time: 600 }, geometry: { type: 'MultiLineString', coordinates: [[[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]] } }] }, { status }));
+});
+afterEach(() => { vi.restoreAllMocks(); });
+const START = { lat: 13.74, lng: 100.49 };
+const seeRoute = async (code: string) => {
+  const res = await send('/api/shop/delivery', { method: 'POST', headers: json, body: JSON.stringify({ code }) }, { DB: env.DB, GEOAPIFY_KEY: 'secret-key' });
+  return (await res.json()) as DeliveryView;
+};
+const drive = (spot: typeof HOME) => env.DB.prepare('UPDATE rider SET lat = ?, lng = ?, at = ?').bind(spot.lat, spot.lng, new Date().toISOString()).run();
+const wait = (ms: number) => env.DB.prepare("UPDATE delivery_routes SET asked_at = strftime('%Y-%m-%dT%H:%M:%fZ', asked_at, ?1), made_at = strftime('%Y-%m-%dT%H:%M:%fZ', made_at, ?1)").bind(`-${ms / 1000} seconds`).run();
+
+it('shows the way and the time only to the next stop, and asks for it once', async () => {
+  const [first, second] = [await add(bill({ position: 1 })), await add(bill({ position: 2 }, { queueNo: 'A002' }))];
+  await env.DB.batch([first, second].map((o, i) => env.DB.prepare('UPDATE deliveries SET position = ? WHERE order_id = ?').bind(i + 1, o.id)));
+  for (const o of [first, second]) await rpc('set_pin', { orderId: o.id, spot: HOME });
+  await round('out');
+  await drive(START);
+  const asked = routes();
+  const view = await seeRoute(first.code);
+  expect(view.route).toMatchObject({ seconds: 600 });
+  expect(view.route!.path.at(-1)).toEqual([HOME.lng, HOME.lat]);
+  expect(JSON.stringify(view)).not.toContain('secret-key');
+  expect((await seeRoute(second.code)).route).toBeNull();
+  await drive({ lat: 13.74, lng: 100.496 });
+  expect((await seeRoute(first.code)).route!.seconds).toBeLessThan(500);
+  expect(asked).toHaveBeenCalledTimes(1);
+  await round('back');
+  expect(await env.DB.prepare('SELECT COUNT(*) n FROM delivery_routes').first('n')).toBe(0);
+});
+it('asks again after a wrong turn or three minutes, never within 30 seconds', async () => {
+  const { id, code } = await add();
+  await rpc('set_pin', { orderId: id, spot: HOME });
+  await round('out');
+  await drive(START);
+  const asked = routes();
+  await seeRoute(code);
+  await drive({ lat: 13.73, lng: 100.49 });
+  expect((await seeRoute(code)).route).toBeNull();
+  expect(asked).toHaveBeenCalledTimes(1);
+  await wait(31_000);
+  expect((await seeRoute(code)).route).not.toBeNull();
+  expect(asked).toHaveBeenCalledTimes(2);
+  await wait(181_000);
+  await drive({ lat: 13.73, lng: 100.49 });
+  await seeRoute(code);
+  expect(asked).toHaveBeenCalledTimes(3);
+});
+it('still shows the rider when the way cannot be worked out', async () => {
+  const { id, code } = await add();
+  await rpc('set_pin', { orderId: id, spot: HOME });
+  await round('out');
+  await drive(START);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const asked = routes(500);
+  expect(await seeRoute(code)).toMatchObject({ rider: START, route: null });
+  expect((await see(code)).route).toBeNull(); // ไม่มีคีย์
+  expect(asked).toHaveBeenCalledTimes(1);
+  await wait(31_000);
+  await env.DB.prepare('UPDATE route_usage SET n = 2000').run();
+  expect((await seeRoute(code)).route).toBeNull(); // ครบเพดานของวัน
+  expect(asked).toHaveBeenCalledTimes(1);
+  await env.DB.batch([env.DB.prepare('UPDATE route_usage SET n = 0'), env.DB.prepare('UPDATE rider SET at = ?').bind(new Date(Date.now() - 100_000).toISOString())]);
+  expect((await seeRoute(code)).route).toBeNull(); // สัญญาณเก่า
+  expect(asked).toHaveBeenCalledTimes(1);
 });
 it('forgets old pins together with the contact details', async () => {
   const { id } = await add(bill({ day: '2020-01-01' }));

@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,13 +20,27 @@ export default function globalSetup() {
   d1('execute', 'chatam', '--file', 'migrations-dev/seed.sql');
 }
 
+/** แทนบริการเส้นทาง ตอบทางหักมุมหนึ่งครั้ง ใช้เวลา 10 นาที */
+async function routeServer() {
+  const server = createServer((req, res) => {
+    const [a, b] = new URL(req.url!, 'http://x').searchParams.get('waypoints')!.split('|').map((p) => p.split(',').map(Number)) as [[number, number], [number, number]];
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { time: 600 }, geometry: { type: 'MultiLineString', coordinates: [[[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]] } }] }));
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, stop: () => server.close() };
+}
+
 export async function startServer(options: { signedIn: boolean }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'chatam-e2e-'));
   cpSync(TEMPLATE, dir, { recursive: true });
+  const routes = await routeServer();
   const worker = await startWorker({
     config: 'dist/chatam/wrangler.json',
     bindings: {
       OWNER_EMAIL: { type: 'plain_text', value: OWNER },
+      GEOAPIFY_KEY: { type: 'plain_text', value: 'test' },
+      ROUTE_URL: { type: 'plain_text', value: routes.url },
       ...(options.signedIn ? { DEV_OWNER_EMAIL: { type: 'plain_text' as const, value: OWNER } } : {}),
     },
     dev: { server: { hostname: '127.0.0.1', port: 0 }, inspector: false, persist: dir, watch: false, logLevel: 'error' },
@@ -35,6 +51,7 @@ export async function startServer(options: { signedIn: boolean }) {
     url,
     async stop() {
       await worker.dispose();
+      routes.stop();
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };

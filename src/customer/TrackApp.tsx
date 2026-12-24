@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { DeliveryView, Spot, TrackState } from '../domain/delivery';
 import { formatPhone } from '../domain/member';
 import { formatBaht } from '../domain/money';
+import { distanceText, etaText, type RouteLeft } from '../domain/route';
 import { Icon } from '../ui/Icon';
 import { useNow } from '../ui/use-now';
 import { codeOf, problemOf, shopCall } from './api';
@@ -67,7 +68,7 @@ export function TrackApp() {
 const STEPS = ['กำลังทำ', 'ออกส่ง', 'ใกล้ถึง', 'ส่งแล้ว'];
 type Look = { title: string; text: string; tone: string; /** ขั้นที่ถึงแล้ว null คือไม่อยู่ในลำดับปกติ */ step: number | null };
 
-function lookOf(v: DeliveryView): Look {
+function lookOf(v: DeliveryView, route: RouteLeft | null): Look {
   const today = date(v.departAt) === date(Date.now());
   const round = `ออกส่งรอบ ${v.depart}${today ? '' : ` วันที่ ${date(v.departAt)}`}`;
   const ask = v.phone ? 'โทรถามร้านได้เลย' : 'ทักถามร้านได้เลย';
@@ -75,7 +76,7 @@ function lookOf(v: DeliveryView): Look {
     case 'making': return { title: round, text: 'ร้านได้รับออเดอร์ของคุณแล้ว', tone: 'bg-sky', step: 0 };
     case 'ready': return { title: round, text: 'ทำเสร็จแล้ว รอออกส่ง', tone: 'bg-sky', step: 0 };
     case 'out': return v.ahead ? { title: `อีก ${v.ahead} จุดก่อนถึงคุณ`, text: 'ออกจากร้านแล้ว', tone: 'bg-brand-tint', step: 1 }
-      : { title: 'กำลังไปหาคุณ', text: 'คุณคือจุดถัดไป', tone: 'bg-brand-tint', step: 2 };
+      : { title: route ? etaText(route) : 'กำลังไปหาคุณ', text: route ? `${distanceText(route.meters)} คุณคือจุดถัดไป` : 'คุณคือจุดถัดไป', tone: 'bg-brand-tint', step: 2 };
     case 'delivered': return { title: `ส่งถึงแล้ว ${v.settledAt ? clock(v.settledAt) : ''}`, text: 'ขอบคุณที่อุดหนุน', tone: 'bg-mint', step: 3 };
     case 'held': return { title: 'ยังไม่ได้ส่งในรอบนี้', text: ask, tone: 'bg-butter', step: null };
     case 'failed': return { title: 'ส่งไม่สำเร็จ', text: `${v.phone ? 'โทรหาร้าน' : 'ทักร้าน'}เพื่อนัดส่งใหม่`, tone: 'bg-red-100', step: null };
@@ -84,20 +85,22 @@ function lookOf(v: DeliveryView): Look {
 }
 
 /** อายุตำแหน่งคิดจากเวลาเซิร์ฟเวอร์ บวกเวลาที่หน้านี้ยังไม่ได้ข้อมูลใหม่ */
-function Live({ view: v, rider, seenAt }: { view: DeliveryView; rider: NonNullable<DeliveryView['rider']>; seenAt: string }) {
+function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: RouteLeft | null; rider: NonNullable<DeliveryView['rider']>; seenAt: string }) {
   const age = Date.parse(v.now) - Date.parse(rider.at) + Math.max(0, useNow().getTime() - Date.parse(seenAt));
   const old = age > OLD_MS;
   return (
     <section aria-label="ตำแหน่งคนส่ง" className="space-y-2">
-      <Suspense><RiderMap rider={rider} home={v.pin} old={old} /></Suspense>
-      <p className={old ? 'rounded-2xl bg-butter px-4 py-3 text-center font-semibold' : 'text-center text-sm text-stone-600'}>{old ? `สัญญาณคนส่งขาดช่วง ตำแหน่งนี้เมื่อ ${Math.max(2, Math.round(age / 60_000))} นาทีก่อน` : 'ตำแหน่งคนส่งตอนนี้'}</p>
+      <Suspense><RiderMap rider={rider} home={v.pin} path={old ? null : route?.path ?? null} old={old} /></Suspense>
+      <p className={old ? 'rounded-2xl bg-butter px-4 py-3 text-center font-semibold' : 'text-center text-sm text-stone-600'}>{old ? `สัญญาณคนส่งขาดช่วง ตำแหน่งนี้เมื่อ ${Math.max(2, Math.round(age / 60_000))} นาทีก่อน` : route ? 'เวลาถึงเป็นการประมาณ อาจช้ากว่านี้ถ้ารถติด' : 'ตำแหน่งคนส่งตอนนี้'}</p>
+      {route && <p className="text-center text-xs text-stone-600"><a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a></p>}
     </section>
   );
 }
 
 function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot) => Promise<string | null> }) {
   const [pinning, setPinning] = useState(false);
-  const s = lookOf(v);
+  const route = stale ? null : v.route ?? null; // ข้อมูลค้างบอกเวลาถึงไม่ได้
+  const s = lookOf(v, route);
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col">
       <header className="m-3 mb-0 flex items-center justify-between gap-3 rounded-[1.75rem] bg-brand py-3 pr-3 pl-5">
@@ -121,7 +124,7 @@ function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: 
             </ol>
           )}
         </section>
-        {v.rider && <Live view={v} rider={v.rider} seenAt={seenAt} />}
+        {v.rider && <Live view={v} route={route} rider={v.rider} seenAt={seenAt} />}
         {v.canPin && (
           <section aria-label="หมุดบ้าน" className={`flex items-center justify-between gap-3 rounded-[1.75rem] p-4 ${v.pin ? 'bg-panel' : 'bg-butter'}`}>
             <div className="pl-1"><h2 className="text-lg font-semibold">{v.pin ? 'ปักหมุดบ้านแล้ว' : 'บ้านคุณอยู่ตรงไหน'}</h2><p>{v.pin ? 'แก้ได้จนกว่าจะออกส่ง' : 'ปักหมุดให้คนส่งไปถูกบ้าน'}</p></div>

@@ -1,9 +1,11 @@
-import { LngLatBounds } from 'maplibre-gl';
+import { type GeoJSONSource, LngLatBounds } from 'maplibre-gl';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Spot } from '../domain/delivery';
+import type { Path } from '../domain/route';
 import { Icon } from '../ui/Icon';
 import { HomePin } from './PinPicker';
+import { ROUTE } from './style';
 import { type MapView, pinElement, useMap } from './use-map';
 
 function Marker({ map, at, children }: { map: MapView; at: Spot; children: ReactNode }) {
@@ -19,8 +21,8 @@ function Marker({ map, at, children }: { map: MapView; at: Spot; children: React
   return createPortal(children, el);
 }
 
-/** จุดคนส่งและบ้านของลูกค้า ไม่วาดเส้นทาง old คือสัญญาณขาดช่วง */
-export function RiderMap({ rider, home, old }: { rider: Spot; home: Spot | null; old: boolean }) {
+/** จุดคนส่ง บ้านของลูกค้า และเส้นทางถ้ามี old คือสัญญาณขาดช่วง */
+export function RiderMap({ rider, home, path, old }: { rider: Spot; home: Spot | null; path: Path | null; old: boolean }) {
   const { ref, map, failed } = useMap({ center: rider, zoom: 14 });
   const [follow, setFollow] = useState(true);
   const fitted = useRef(false);
@@ -29,6 +31,13 @@ export function RiderMap({ rider, home, old }: { rider: Spot; home: Spot | null;
     const l = map.on('dragstart', () => setFollow(false));
     return () => l.unsubscribe();
   }, [map]);
+  useEffect(() => {
+    if (!map) return;
+    const draw = () => void map.getSource<GeoJSONSource>(ROUTE)?.setData({ type: 'FeatureCollection', features: path ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: path } }] : [] });
+    draw();
+    const l = map.on('load', draw); // ครั้งแรกแผนที่อาจยังโหลดไม่เสร็จ
+    return () => l.unsubscribe();
+  }, [map, path]);
   const { lat, lng } = rider;
   const [homeLat, homeLng] = [home?.lat, home?.lng];
   useEffect(() => {
@@ -36,9 +45,9 @@ export function RiderMap({ rider, home, old }: { rider: Spot; home: Spot | null;
     if (fitted.current && map.getBounds().contains([lng, lat])) return;
     if (homeLat === undefined || homeLng === undefined) map.panTo([lng, lat]);
     // บ้านใกล้มากก็ไม่ซูมจนมองไม่ออกว่าอยู่ไหน
-    else map.fitBounds(new LngLatBounds().extend([lng, lat]).extend([homeLng, homeLat]), { padding: 64, maxZoom: 15 });
+    else map.fitBounds((path ?? []).reduce((b, p) => b.extend(p), new LngLatBounds().extend([lng, lat]).extend([homeLng, homeLat])), { padding: 64, maxZoom: 15 });
     fitted.current = true;
-  }, [map, follow, lat, lng, homeLat, homeLng]);
+  }, [map, follow, lat, lng, homeLat, homeLng, path]);
 
   if (failed) return null;
   return (

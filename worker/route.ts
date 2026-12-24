@@ -19,8 +19,9 @@ const answer = z.object({ features: z.array(z.object({
   geometry: z.union([z.object({ type: z.literal('MultiLineString'), coordinates: z.array(z.array(point)) }), z.object({ type: z.literal('LineString'), coordinates: z.array(point) })]),
 })).min(1) });
 
+/** ไม่เผื่อรถติด เพราะแบบเผื่อให้เวลานานเกินจริงสำหรับมอเตอร์ไซค์ */
 async function askRoute(env: Env, from: Spot, to: Spot): Promise<{ seconds: number; path: Path } | null> {
-  const query = new URLSearchParams({ waypoints: `${from.lat},${from.lng}|${to.lat},${to.lng}`, mode: 'scooter', traffic: 'approximated', apiKey: env.GEOAPIFY_KEY! });
+  const query = new URLSearchParams({ waypoints: `${from.lat},${from.lng}|${to.lat},${to.lng}`, mode: 'scooter', apiKey: env.GEOAPIFY_KEY! });
   try {
     const res = await fetch(`${env.ROUTE_URL ?? API}?${query}`, { signal: AbortSignal.timeout(4000) });
     if (!res.ok) throw new Error(String(res.status));

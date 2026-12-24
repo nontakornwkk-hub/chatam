@@ -4,21 +4,23 @@ import type { Catalog } from '../../domain/api';
 import { type Discount, lineTotal } from '../../domain/cart';
 import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
-import type { PayMethod } from '../../domain/order';
+import { type PayMethod, SERVICE_NAMES } from '../../domain/order';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { pastelOf } from '../../ui/pastel';
 import { ProductPhoto } from '../../ui/ProductPhoto';
+import { DeliveryDialog } from '../delivery/DeliveryDialog';
+import type { Rounds } from '../delivery/use-rounds';
 import { MemberDialog } from '../members/MemberDialog';
 import { Avatar, PointsBar } from '../members/parts';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
-type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
+type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; rounds: Rounds; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
 
-export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, onBack }: Props) {
-  const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | null>(null);
+export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, onPay, onBack }: Props) {
+  const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | 'delivery' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
   const { subtotal, discount, total } = price;
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
@@ -66,15 +68,22 @@ export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, on
         </ul>
         {!empty && <input className="my-3 min-h-12 w-full rounded-2xl bg-panel px-4" aria-label="หมายเหตุของบิล" placeholder="หมายเหตุของบิล" value={cart.note} maxLength={200} onChange={(e) => cart.setNote(e.target.value)} />}
       </div>
-      <div className="space-y-3 p-3 lg:p-4">
+      <div className="@container space-y-3 p-3 lg:p-4">
+        {cart.service === 'delivery' && cart.delivery && (
+          <button aria-label="แก้ข้อมูลจัดส่ง" onClick={() => setDialog('delivery')} className="flex min-h-14 w-full items-center gap-3 rounded-[1.25rem] bg-brand-soft px-3 text-left active:bg-brand-tint">
+            <Icon name="delivery" />
+            <span className="min-w-0 flex-1 leading-snug"><span className="block truncate font-semibold">รอบ {cart.delivery.depart} · {cart.delivery.name}</span><span className="block truncate text-sm text-stone-600">{cart.delivery.address}</span></span>
+            <Icon name="edit" className="size-5" />
+          </button>
+        )}
         <div className="flex gap-2">
           <div role="group" aria-label="รับแบบไหน" className="flex min-w-0 flex-1 rounded-[1.25rem] border border-brand-tint">
-            {([['takeaway', 'กลับบ้าน'], ['dine_in', 'ทานที่ร้าน']] as const).map(([id, label]) => (
-              <button key={id} aria-pressed={cart.service === id} onClick={() => cart.setService(id)}
-                className="min-h-12 flex-1 rounded-[1.2rem] font-medium whitespace-nowrap aria-pressed:bg-ink aria-pressed:text-white">{label}</button>
+            {(['takeaway', 'dine_in', 'delivery'] as const).map((id) => (
+              <button key={id} aria-pressed={cart.service === id} onClick={() => { cart.setService(id); if (id === 'delivery' && !cart.delivery) setDialog('delivery'); }}
+                className="min-h-12 flex-auto rounded-[1.2rem] font-medium whitespace-nowrap aria-pressed:bg-ink aria-pressed:text-white">{SERVICE_NAMES[id]}</button>
             ))}
           </div>
-          <button className="btn border border-brand-tint bg-white px-4 font-medium active:bg-brand-soft" disabled={empty} onClick={() => setDialog('discount')}><Icon name="tag" className="size-5 text-brand-press" />ส่วนลด</button>
+          <button aria-label="ส่วนลด" className="btn shrink-0 border border-brand-tint bg-white px-3 font-medium active:bg-brand-soft" disabled={empty} onClick={() => setDialog('discount')}><Icon name="tag" className="size-5 text-brand-press" /><span className="hidden @sm:inline">ส่วนลด</span></button>
         </div>
         <div className="rounded-[1.6rem] bg-brand-soft p-3 lg:p-4">
           <p className="flex items-center justify-between gap-2 text-stone-600">
@@ -82,6 +91,7 @@ export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, on
             <span className="tabular-nums">฿{formatBaht(subtotal)}</span>
           </p>
           {discount > 0 && <p className="mt-1 flex justify-between text-stone-600"><span>ส่วนลด</span><span className="tabular-nums">-฿{formatBaht(discount)}</span></p>}
+          {cart.service === 'delivery' && cart.delivery && <p className="mt-1 flex justify-between text-stone-600"><span>ค่าส่ง</span><span className="tabular-nums">฿{formatBaht(cart.delivery.fee)}</span></p>}
           <p className="mt-2 flex items-center justify-between border-t border-dashed border-brand pt-2"><span className="text-stone-600">ยอดสุทธิ</span><span className="text-4xl font-bold tabular-nums">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
           {reasons.map((r) => <p key={r} className="mt-1 text-sm font-semibold text-amber-900">{r}</p>)}
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -91,6 +101,7 @@ export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, on
         </div>
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
+      {dialog === 'delivery' && <DeliveryDialog rounds={rounds} current={cart.delivery} member={cart.member} onSave={cart.setDelivery} onClose={() => { setDialog(null); }} />}
       {dialog === 'member' && <MemberDialog rules={rules} onPick={(m) => { cart.setMember(m); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'held' && <HeldDialog onPick={(id) => { void cart.resume(id); setDialog(null); }} onClose={() => setDialog(null)} />}
     </section>

@@ -15,12 +15,14 @@ const settingsSchema = z
 const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().trim().min(1).max(60) });
 
 type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
-  points_on: number; points_earn_per: number; points_redeem: number; points_value: number };
+  points_on: number; points_earn_per: number; points_redeem: number; points_value: number;
+  delivery_times: string; delivery_capacity: number; delivery_fee: number };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
 export const toSettings = (r: SettingsRow): Settings => ({
   shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
   points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
+  delivery: { times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
 

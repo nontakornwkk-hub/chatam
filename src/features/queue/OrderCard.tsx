@@ -1,14 +1,14 @@
 import { formatBaht } from '../../domain/money';
-import { type Order, waitLevel } from '../../domain/order';
+import { dueLevel, type Order, SERVICE_NAMES } from '../../domain/order';
 import { Icon } from '../../ui/Icon';
 
 const EDGE = { ok: 'border-white', warn: 'border-amber-400', late: 'border-red-700' };
 const TIME = { ok: 'bg-panel', warn: 'bg-amber-300 text-amber-950', late: 'bg-red-700 text-white' };
 
-type Props = { order: Order; now: Date; warnMin: number; lateMin: number; onDone: () => void; onCancel: () => void };
+type Props = { order: Order; now: Date; warnMin: number; lateMin: number; cutoff: string; onDone: () => void; onCancel: () => void };
 
-export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel }: Props) {
-  const level = waitLevel(order.createdAt, now, warnMin, lateMin);
+export function OrderCard({ order, now, warnMin, lateMin, cutoff, onDone, onCancel }: Props) {
+  const level = dueLevel(order, now, warnMin, lateMin, cutoff);
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(order.createdAt)) / 60000));
   const pieces = order.lines.reduce((s, l) => s + l.qty, 0);
   return (
@@ -16,10 +16,10 @@ export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel }: Pr
       <header>
         <div className="flex items-center justify-between gap-2">
           <span className="text-3xl font-bold">{order.queueNo || 'รอเลขคิว'}</span>
-          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{minutes} นาที{level === 'late' && ' ช้าแล้ว'}</span>
+          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{order.delivery ? `ออก ${order.delivery.depart}` : `${minutes} นาที`}{level === 'late' && ' ช้าแล้ว'}</span>
         </div>
         <p className="mt-1 flex items-center gap-2">
-          <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</span>
+          <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{SERVICE_NAMES[order.service]}</span>
           <span className="text-stone-600">{pieces} ชิ้น</span>
           <span className="ml-auto font-semibold tabular-nums">฿{formatBaht(order.total)}</span>
         </p>

@@ -1,9 +1,10 @@
+import type { DeliveryRules, RoundRow } from './delivery';
 import type { PointRules } from './member';
 import type { Satang } from './money';
 import type { ServiceType } from './order';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
-export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules };
+export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules };
 export type Device = { id: string; name: string; isMain: boolean };
 export type Category = { id: string; name: string; sort: number };
 export type Product = {
@@ -34,6 +35,8 @@ export type Catalog = {
   optionGroups: OptionGroup[];
   options: Option[];
   bestSellers: string[];
+  /** รอบส่งพิเศษและรอบที่ออกแล้ว */
+  rounds?: RoundRow[];
 };
 export type Bootstrap = Catalog & { serverNow: string };
 export type CatalogRow =

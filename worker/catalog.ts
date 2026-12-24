@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Bootstrap } from '../src/domain/api';
 import { businessDay } from '../src/domain/business-day';
+import type { RoundRow } from '../src/domain/delivery';
 import { Refused } from './env';
 import { settingsQuery, toDevice, toSettings } from './settings';
 
@@ -72,7 +73,7 @@ const rows = <T>(r: D1Result | undefined) => r!.results as T[];
 export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
   const now = new Date();
   const since = businessDay(new Date(now.getTime() - 30 * 86400000), '00:00');
-  const [settings, devices, categories, products, links, groups, options, best] = await db.batch([
+  const [settings, devices, categories, products, links, groups, options, best, rounds] = await db.batch([
     settingsQuery(db),
     db.prepare('SELECT * FROM devices ORDER BY name'),
     db.prepare('SELECT * FROM categories WHERE archived = 0 ORDER BY sort, name'),
@@ -85,6 +86,8 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
                 WHERE o.business_day >= ? AND o.status <> 'cancelled'
                 GROUP BY i.product_id ORDER BY SUM(i.qty) DESC, i.product_id LIMIT 12`)
       .bind(since),
+    db.prepare('SELECT day, depart, departed_at departedAt, returned_at returnedAt FROM delivery_rounds WHERE day >= ?')
+      .bind(businessDay(new Date(now.getTime() - 86400000), '00:00')),
   ]);
   const groupIds = new Map<string, string[]>();
   for (const l of rows<{ product_id: string; group_id: string }>(links)) groupIds.set(l.product_id, [...(groupIds.get(l.product_id) ?? []), l.group_id]);
@@ -103,6 +106,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
       id: r.id, groupId: r.group_id, name: r.name, priceDelta: r.price_delta, soldOut: r.sold_out === 1, sort: r.sort,
     })),
     bestSellers: rows<{ product_id: string }>(best).map((r) => r.product_id),
+    rounds: rows<RoundRow>(rounds),
     serverNow: now.toISOString(),
   };
 }

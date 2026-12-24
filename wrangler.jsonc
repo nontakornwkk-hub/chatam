@@ -4,7 +4,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   // เปิดที่อยู่สาธารณะหลังตั้งค่า Cloudflare Access แล้วเท่านั้น (ดูแผนงานข้อ 10)
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
   // ล้างข้อมูลติดต่อลูกค้าจัดส่งที่เก่าเกิน 30 วัน ทุกวันตี 5 เวลาไทย
   "triggers": { "crons": ["0 22 * * *"] },

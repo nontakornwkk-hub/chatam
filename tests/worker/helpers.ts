@@ -12,10 +12,11 @@ declare global {
 export const OWNER = 'owner@example.test';
 export const asOwner = { DB: env.DB, OWNER_EMAIL: OWNER, DEV_OWNER_EMAIL: OWNER };
 
-export async function send(path: string, init: RequestInit = {}, bindings: object = asOwner, access?: object, origin = 'http://localhost') {
-  const ctx = createExecutionContext();
-  const guarded = access ? new Proxy(ctx, { get: (t, k) => (k === 'access' ? access : Reflect.get(t, k)) }) : ctx;
-  return app.fetch(new Request(origin + path, init), bindings, guarded);
+/** token คือใบรับรองที่ Cloudflare Access แนบมาหลังล็อกอิน */
+export async function send(path: string, init: RequestInit = {}, bindings: object = asOwner, token?: string, origin = 'http://localhost') {
+  const req = new Request(origin + path, init);
+  if (token) req.headers.set('cf-access-jwt-assertion', token);
+  return app.fetch(req, bindings, createExecutionContext());
 }
 export const post = (fn: string, args: unknown = {}, bindings: object = asOwner) =>
   send(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }, bindings);

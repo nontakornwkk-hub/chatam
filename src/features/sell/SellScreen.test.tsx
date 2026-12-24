@@ -190,7 +190,7 @@ it('survives a drink leaving the menu while its options are open', async () => {
   const gone = testCatalog(); gone.products = gone.products.slice(1);
   await act(() => db.setMeta('catalog', gone));
   expect(await screen.findByText('เมนูนี้เลิกขายแล้ว')).toBeTruthy();
-  await user.click(button('ปิด'));
+  await user.click(await screen.findByRole('button', { name: 'ปิด' }));
   expect(screen.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeTruthy();
 });
 

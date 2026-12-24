@@ -67,6 +67,8 @@ it('changes the kind, caps the seats and saves by itself', async () => {
   expect(button('เพิ่มที่นั่ง')).toHaveProperty('disabled', true);
   await user.click(button('ลดที่นั่ง'));
   await waitFor(() => expect(server[0]).toMatchObject({ id: 't1', kind: 'square', seats: 3 }));
+  // รอให้โหลดข้อมูลร้านกลับมาก่อน ไม่อย่างนั้นจะไปทับข้อมูลของเทสต์ถัดไป
+  await waitFor(async () => expect((await db.getMeta('catalog'))?.tables?.[0]?.seats).toBe(3));
 });
 it('still saves when the tab is left right after a change', async () => {
   const { unmount } = render(<TablesScreen />);

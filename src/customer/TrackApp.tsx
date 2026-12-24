@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { DeliveryView, Spot, TrackState } from '../domain/delivery';
 import { formatPhone } from '../domain/member';
 import { formatBaht } from '../domain/money';
-import { hasMap } from '../map/google';
 import { Icon } from '../ui/Icon';
 import { useNow } from '../ui/use-now';
 import { codeOf, problemOf, shopCall } from './api';
@@ -90,7 +89,7 @@ function Live({ view: v, rider, seenAt }: { view: DeliveryView; rider: NonNullab
   const old = age > OLD_MS;
   return (
     <section aria-label="ตำแหน่งคนส่ง" className="space-y-2">
-      <Suspense><RiderMap mapKey={v.map.key} rider={rider} home={v.pin} old={old} /></Suspense>
+      <Suspense><RiderMap rider={rider} home={v.pin} old={old} /></Suspense>
       <p className={old ? 'rounded-2xl bg-butter px-4 py-3 text-center font-semibold' : 'text-center text-sm text-stone-600'}>{old ? `สัญญาณคนส่งขาดช่วง ตำแหน่งนี้เมื่อ ${Math.max(2, Math.round(age / 60_000))} นาทีก่อน` : 'ตำแหน่งคนส่งตอนนี้'}</p>
     </section>
   );
@@ -98,7 +97,6 @@ function Live({ view: v, rider, seenAt }: { view: DeliveryView; rider: NonNullab
 
 function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot) => Promise<string | null> }) {
   const [pinning, setPinning] = useState(false);
-  const map = hasMap(v.map.key);
   const s = lookOf(v);
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col">
@@ -123,8 +121,8 @@ function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: 
             </ol>
           )}
         </section>
-        {map && v.rider && <Live view={v} rider={v.rider} seenAt={seenAt} />}
-        {map && v.canPin && (
+        {v.rider && <Live view={v} rider={v.rider} seenAt={seenAt} />}
+        {v.canPin && (
           <section aria-label="หมุดบ้าน" className={`flex items-center justify-between gap-3 rounded-[1.75rem] p-4 ${v.pin ? 'bg-panel' : 'bg-butter'}`}>
             <div className="pl-1"><h2 className="text-lg font-semibold">{v.pin ? 'ปักหมุดบ้านแล้ว' : 'บ้านคุณอยู่ตรงไหน'}</h2><p>{v.pin ? 'แก้ได้จนกว่าจะออกส่ง' : 'ปักหมุดให้คนส่งไปถูกบ้าน'}</p></div>
             <button className={`${v.pin ? 'btn-soft' : 'btn-main min-h-14'} shrink-0`} onClick={() => setPinning(true)}>{v.pin ? 'แก้หมุด' : 'ปักหมุด'}</button>
@@ -139,7 +137,7 @@ function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: 
           <p className="mt-3 flex justify-between border-t border-stone-300 pt-3 text-lg font-bold"><span>{v.state === 'cancelled' ? 'ยอดบิล' : 'จ่ายแล้ว'}</span><span className="tabular-nums">{formatBaht(v.total)} บาท</span></p>
         </section>
       </main>
-      {pinning && <Suspense><PinPicker title="ปักหมุดบ้าน" confirm="ยืนยันจุดนี้" mapKey={v.map.key} spot={v.pin} shop={v.map.shop} onSave={onPin} onClose={() => setPinning(false)} /></Suspense>}
+      {pinning && <Suspense><PinPicker title="ปักหมุดบ้าน" confirm="ยืนยันจุดนี้" spot={v.pin} shop={v.map.shop} onSave={onPin} onClose={() => setPinning(false)} /></Suspense>}
       {v.phone && (
         <div className="p-3 pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <a className={`${s.step === null ? 'btn-main' : 'btn-soft'} min-h-14 w-full text-lg`} href={`tel:${v.phone}`} aria-label={`โทรหาร้าน ${formatPhone(v.phone)}`}><Icon name="phone" />โทรหาร้าน</a>

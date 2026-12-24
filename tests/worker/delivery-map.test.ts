@@ -97,14 +97,14 @@ it('cuts off a phone when the owner renews the key', async () => {
   expect((await rider()).seenAt).toBeNull();
 });
 it('keeps the map settings and never shows the phone key to customers', async () => {
-  await rpc('save_map', { key: 'AIza_test-1', shop: HOME });
-  expect((await rpc<Bootstrap>('get_bootstrap')).settings.map).toEqual({ key: 'AIza_test-1', shop: HOME });
+  await rpc('save_map', { shop: HOME });
+  expect((await rpc<Bootstrap>('get_bootstrap')).settings.map).toEqual({ shop: HOME });
   const { code } = await add();
   const view = await see(code);
-  expect(view.map).toEqual({ key: 'AIza_test-1', shop: HOME });
+  expect(view.map).toEqual({ shop: HOME });
   expect(JSON.stringify(view)).not.toContain((await rider()).key);
-  expect((await post('save_map', { key: '<script>', shop: null })).status).toBe(400);
-  await rpc('save_map', { key: '', shop: null });
+  expect((await post('save_map', { shop: { lat: 48.8, lng: 2.3 } })).status).toBe(400);
+  await rpc('save_map', { shop: null });
 });
 it('forgets old pins together with the contact details', async () => {
   const { id } = await add(bill({ day: '2020-01-01' }));

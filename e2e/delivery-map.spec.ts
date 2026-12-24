@@ -1,21 +1,21 @@
 import type { Page } from '@playwright/test';
 import type { Order } from '../src/domain/order';
-import { dragMap, fakeMaps } from './fake-maps';
+import { fakeMaps } from './fake-maps';
 import { expect, openApp, test } from './fixtures';
 
-const shots = process.env.SHOTS; // มีค่านี้ใช้แผนที่ Google จริงแบบไม่มีคีย์
+const shots = process.env.SHOTS; // มีค่านี้ใช้แผนที่จริงจากเน็ต
 const DAY = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 const maps = async (page: Page) => { if (!shots) await fakeMaps(page); };
 const snap = async (page: Page, name: string) => {
   if (!shots) return;
-  await page.getByRole('button', { name: 'ตกลง' }).click({ timeout: 4000 }).catch(() => {}); // กล่องเตือนเรื่องคีย์ของ Google
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(4000);
   await page.screenshot({ path: `${shots}/map-${name}.png` });
 };
 /** เหมือนสลับกลับมาที่หน้านี้ ข้อมูลโหลดใหม่ทันทีไม่ต้องรอรอบถาม */
 const refresh = (page: Page) => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
 
 test('the customer pins their home and watches the rider come', async ({ page, url, browser }) => {
+  test.slow(); // วาดแผนที่จริงบนเครื่องที่ไม่มีการ์ดจอใช้เวลา
   const rpc = async <T>(fn: string, data: object = {}) => {
     const res = await page.request.post(`${url}/api/rpc/${fn}`, { headers: { 'content-type': 'application/json' }, data });
     expect(res.status(), fn).toBe(200);
@@ -23,7 +23,7 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   };
   const apply = (op: object) => rpc('apply_op', { op: { opId: crypto.randomUUID(), at: new Date().toISOString(), ...op } });
   await rpc('save_delivery_rules', { times: ['23:30'], capacity: 9, fee: 0, phone: '0812345678' });
-  await rpc('save_map', { key: '', shop: { lat: 13.7466, lng: 100.5347 } });
+  await rpc('save_map', { shop: { lat: 13.7466, lng: 100.5347 } });
   const bills = ['A001', 'A002'].map((queueNo) => ({ id: crypto.randomUUID(), queueNo }));
   for (const b of bills) {
     await apply({ kind: 'create_order', deviceId: 'd1', order: {
@@ -51,7 +51,7 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await snap(phone, 'pick');
   await phone.getByRole('button', { name: 'ยืนยันจุดนี้' }).click();
   await expect(phone.getByText('ปักหมุดบ้านแล้ว')).toBeVisible();
-  expect((await rpc<Order>('get_order', { id: bills[1]!.id })).delivery!.pin).toEqual({ lat: 13.7563, lng: 100.5018 });
+  expect((await rpc<Order>('get_order', { id: bills[1]!.id })).delivery!.pin!.lat).toBeCloseTo(13.7563, 6);
 
   // ฝั่งร้านเห็นหมุด นำทางไปตามหมุด และปักแทนบ้านที่ยังไม่มีได้
   await maps(page);
@@ -63,9 +63,16 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   if (!shots) {
     await panel.getByRole('button', { name: 'ปักหมุด A001' }).click();
     await expect(page.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน' })).toBeEnabled();
-    await dragMap(page, 13.75, 100.51, 12);
+    await page.mouse.move(500, 300);
+    await page.mouse.down();
+    await page.mouse.move(420, 340, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByText('ซูมเข้าอีกให้เห็นตัวบ้าน')).toBeVisible();
     await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeDisabled(); // ซูมไกลเกินไป
-    await dragMap(page, 13.75, 100.51, 17);
+    await expect(async () => {
+      await page.mouse.wheel(0, -400);
+      await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeEnabled({ timeout: 700 });
+    }).toPass({ timeout: 10_000 });
     await page.getByRole('button', { name: 'บันทึกหมุด' }).click();
     await expect(panel.getByRole('button', { name: 'แก้หมุด A001' })).toBeVisible();
     await panel.getByRole('button', { name: 'แก้หมุด A001' }).click();

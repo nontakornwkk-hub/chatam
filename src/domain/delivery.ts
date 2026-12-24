@@ -7,8 +7,8 @@ export type DeliveryStatus = 'pending' | 'delivered' | 'failed';
 export type DeliveryDraft = { day: string; depart: string; name: string; phone: string; address: string; mapUrl: string; fee: Satang };
 export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string | null; settledAt: string | null; /** ลำดับจุดส่งในรอบ น้อยไปก่อน */ position: number; /** รหัสในลิงก์ติดตาม มีเมื่อเซิร์ฟเวอร์รับบิลแล้ว */ code?: string; /** หมุดบ้าน */ pin?: Spot | null };
 export type DeliveryRules = { times: string[]; capacity: number; fee: Satang; /** เบอร์ที่ลูกค้ากดโทรหาร้าน */ phone?: string };
-/** key คือคีย์ Google Maps สำหรับหน้าเว็บ shop คือจุดเริ่มของแผนที่ตอนยังไม่มีหมุด */
-export type MapSettings = { key: string; shop: Spot | null };
+/** shop คือจุดเริ่มของแผนที่ตอนยังไม่มีหมุด */
+export type MapSettings = { shop: Spot | null };
 /** seenAt คือเวลาที่มือถือติดต่อมาล่าสุด at คือเวลาของตำแหน่งที่ลูกค้าเห็นอยู่ */
 export type RiderStatus = { key: string; seenAt: string | null; at: string | null };
 /** held คือรอบกลับร้านแล้วแต่บิลนี้ยังไม่ได้ส่ง */

@@ -84,7 +84,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
         </section>
       )}
       {dialog === 'rules' && <RoundsDialog rules={r.rules} onClose={() => setDialog(null)} />}
-      {dialog === 'map' && <MapDialog map={catalog.settings.map ?? { key: '', shop: null }} onClose={() => setDialog(null)} />}
+      {dialog === 'map' && <MapDialog map={catalog.settings.map ?? { shop: null }} onClose={() => setDialog(null)} />}
       {dialog === 'add' && <Dialog title="เพิ่มรอบวันนี้" onClose={() => setDialog(null)}><RoundPicker addOnly rounds={r} value="" onChange={(depart) => { setPicked(depart); setDialog(null); }} /></Dialog>}
       {moving && (
         <Dialog title={`ย้าย ${moving.queueNo} ไปรอบไหน`} onClose={() => setMoving(null)}>

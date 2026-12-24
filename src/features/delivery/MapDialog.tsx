@@ -1,12 +1,10 @@
 import { toDataURL } from 'qrcode';
-import { type FormEvent, lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { getBackend } from '../../backend';
 import type { MapSettings, RiderStatus } from '../../domain/delivery';
-import { hasMap } from '../../map/google';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { isTrial } from '../../ui/trial';
-import { Field } from '../menu/form-parts';
 import { saveMap } from './actions';
 import { clock } from './StopCard';
 import { isPhone, TRACCAR, useRider } from './use-rider';
@@ -21,39 +19,17 @@ const setupLink = (key: string) => `${TRACCAR}config?${new URLSearchParams({
 
 /** ตั้งครั้งเดียว: แผนที่ ตำแหน่งร้าน และมือถือที่ใช้ส่งตำแหน่ง */
 export function MapDialog({ map, onClose }: { map: MapSettings; onClose: () => void }) {
-  const [key, setKey] = useState(map.key);
   const [picking, setPicking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const clean = key.trim();
-  const keyOk = /^[\w-]{0,100}$/.test(clean);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!keyOk || busy) return;
-    setBusy(true);
-    const problem = await saveMap({ ...map, key: clean });
-    setBusy(false);
-    setNote({ text: problem ?? 'บันทึกคีย์แล้ว', bad: problem !== null });
-  };
   return (
     <Dialog title="แผนที่ติดตาม" onClose={onClose}>
       <div className="space-y-5">
-        <form className="space-y-2" onSubmit={(e) => void submit(e)}>
-          <Field label="คีย์ Google Maps" value={key} maxLength={120} onChange={(v) => { setKey(v); setNote(null); }} problem={!keyOk && 'คีย์มีได้แค่ตัวอังกฤษ ตัวเลข - และ _'} />
-          <p className="text-sm text-stone-600">ลูกค้าเห็นคีย์นี้ได้ ใน Google Cloud ให้จำกัดคีย์ไว้เฉพาะเว็บ {window.location.origin} และ Maps JavaScript API</p>
-          {note && <p role="status" className={`font-semibold ${note.bad ? 'text-red-800' : ''}`}>{note.text}</p>}
-          {clean !== map.key && <button className="btn-main min-h-14 w-full" disabled={!keyOk || busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกคีย์'}</button>}
-          {!map.key && isTrial() && <p className="rounded-2xl bg-amber-100 p-3 font-semibold text-amber-950">ยังไม่มีคีย์ เครื่องทดลองเปิดแผนที่ได้แต่มีลายน้ำ ส่วนเว็บจริงจะไม่มีแผนที่</p>}
-        </form>
-        {hasMap(map.key) && (
-          <section className="flex items-center justify-between gap-3 border-t border-stone-200 pt-4">
-            <div><h3 className="font-semibold">ตำแหน่งร้าน</h3><p className="text-sm text-stone-600">{map.shop ? 'ตั้งแล้ว' : 'แผนที่ของลูกค้าจะเริ่มใกล้ร้าน'}</p></div>
-            <button className="btn-soft shrink-0" onClick={() => setPicking(true)}><Icon name={map.shop ? 'check' : 'locate'} className="size-5" />{map.shop ? 'แก้ตำแหน่ง' : 'ตั้งตำแหน่ง'}</button>
-          </section>
-        )}
+        <section className="flex items-center justify-between gap-3">
+          <div><h3 className="font-semibold">ตำแหน่งร้าน</h3><p className="text-sm text-stone-600">{map.shop ? 'ตั้งแล้ว' : 'แผนที่ของลูกค้าจะเริ่มใกล้ร้าน'}</p></div>
+          <button className="btn-soft shrink-0" onClick={() => setPicking(true)}><Icon name={map.shop ? 'check' : 'locate'} className="size-5" />{map.shop ? 'แก้ตำแหน่ง' : 'ตั้งตำแหน่ง'}</button>
+        </section>
         <Phone />
       </div>
-      {picking && <Suspense><PinPicker title="ตำแหน่งร้าน" confirm="บันทึกตำแหน่งร้าน" mapKey={map.key} spot={map.shop} shop={null} onSave={(shop) => saveMap({ ...map, shop })} onClose={() => setPicking(false)} /></Suspense>}
+      {picking && <Suspense><PinPicker title="ตำแหน่งร้าน" confirm="บันทึกตำแหน่งร้าน" spot={map.shop} shop={null} onSave={(shop) => saveMap({ shop })} onClose={() => setPicking(false)} /></Suspense>}
     </Dialog>
   );
 }

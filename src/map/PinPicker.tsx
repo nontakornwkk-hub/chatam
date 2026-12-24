@@ -2,20 +2,20 @@ import { useEffect, useState } from 'react';
 import type { Spot } from '../domain/delivery';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
-import { useMap } from './google';
+import { lngLat, useMap } from './use-map';
 
-const THAILAND = { center: { lat: 13.2, lng: 101 }, zoom: 6 };
+const THAILAND = { center: { lat: 13.2, lng: 101 }, zoom: 5 };
 /** ซูมไกลกว่านี้หมุดคลาดได้หลายร้อยเมตร */
-const MIN_ZOOM = 16;
+const MIN_ZOOM = 15;
 
 type Props = {
-  title: string; mapKey: string; spot: Spot | null; shop: Spot | null; confirm: string;
+  title: string; spot: Spot | null; shop: Spot | null; confirm: string;
   /** คืนข้อความเมื่อไม่สำเร็จ */ onSave: (spot: Spot) => Promise<string | null>; onRemove?: () => Promise<string | null>; onClose: () => void;
 };
 
 /** หมุดอยู่กลางจอเสมอ เลื่อนแผนที่ให้หมุดตรงจุด ง่ายกว่าลากหมุดด้วยนิ้ว */
-export function PinPicker({ title, mapKey, spot, shop, confirm, onSave, onRemove, onClose }: Props) {
-  const { ref, map, failed } = useMap(mapKey, spot ? { center: spot, zoom: 18 } : shop ? { center: shop, zoom: 14 } : THAILAND);
+export function PinPicker({ title, spot, shop, confirm, onSave, onRemove, onClose }: Props) {
+  const { ref, map, failed } = useMap(spot ? { center: spot, zoom: 17 } : shop ? { center: shop, zoom: 13 } : THAILAND);
   const [placed, setPlaced] = useState(spot !== null);
   const [near, setNear] = useState(spot !== null);
   const [busy, setBusy] = useState<'find' | 'save' | null>(null);
@@ -24,10 +24,10 @@ export function PinPicker({ title, mapKey, spot, shop, confirm, onSave, onRemove
   useEffect(() => {
     if (!map) return;
     const listeners = [
-      map.addListener('dragstart', () => setPlaced(true)),
-      map.addListener('zoom_changed', () => setNear((map.getZoom() ?? 0) >= MIN_ZOOM)),
+      map.on('dragstart', () => setPlaced(true)),
+      map.on('zoom', () => setNear(map.getZoom() >= MIN_ZOOM)),
     ];
-    return () => listeners.forEach((l) => l.remove());
+    return () => listeners.forEach((l) => l.unsubscribe());
   }, [map]);
 
   const find = () => {
@@ -36,8 +36,7 @@ export function PinPicker({ title, mapKey, spot, shop, confirm, onSave, onRemove
     const fail = (text: string) => { setBusy(null); setNote(text); };
     if (!('geolocation' in navigator)) return fail('เครื่องนี้หาตำแหน่งไม่ได้ เลื่อนแผนที่เองได้เลย');
     navigator.geolocation.getCurrentPosition(({ coords: c }) => {
-      map!.setCenter({ lat: c.latitude, lng: c.longitude });
-      map!.setZoom(18);
+      map!.jumpTo({ center: lngLat({ lat: c.latitude, lng: c.longitude }), zoom: 17 });
       setPlaced(true);
       setBusy(null);
       setNote(c.accuracy > 50 ? `ตำแหน่งนี้อาจคลาดได้ราว ${Math.round(c.accuracy)} เมตร เลื่อนให้ตรงก่อนยืนยัน` : 'เลื่อนอีกนิดได้ถ้ายังไม่ตรง');
@@ -51,8 +50,8 @@ export function PinPicker({ title, mapKey, spot, shop, confirm, onSave, onRemove
     if (problem) setNote(problem); else onClose();
   };
   const save = () => {
-    const c = map!.getCenter()!;
-    void run(() => onSave({ lat: c.lat(), lng: c.lng() }));
+    const { lat, lng } = map!.getCenter();
+    void run(() => onSave({ lat, lng }));
   };
   const ready = placed && near;
 

@@ -15,7 +15,7 @@ import { DeliveryDialog } from '../delivery/DeliveryDialog';
 import type { Rounds } from '../delivery/use-rounds';
 import { MemberDialog } from '../members/MemberDialog';
 import { Avatar, PointsBar } from '../members/parts';
-import { TablesView } from '../tables/TablesView';
+import { TablePicker } from '../tables/TablePicker';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
@@ -105,7 +105,7 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'delivery' && <DeliveryDialog rounds={rounds} current={cart.delivery} member={cart.member} onSave={cart.setDelivery} onClose={() => { setDialog(null); }} />}
       {dialog === 'member' && <MemberDialog rules={rules} onPick={(m) => { cart.setMember(m); setDialog(null); }} onClose={() => setDialog(null)} />}
-      {dialog === 'table' && <TablesView catalog={catalog} pick={{ title: 'เลือกโต๊ะ', current: cart.table, onPick: (t) => { cart.setTable(t); setDialog(null); } }} onClose={() => setDialog(null)} />}
+      {dialog === 'table' && <TablePicker catalog={catalog} title="เลือกโต๊ะ" current={cart.table} onPick={(t) => { cart.setTable(t); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'held' && <HeldDialog onPick={(id) => { void cart.resume(id); setDialog(null); }} onClose={() => setDialog(null)} />}
     </section>
   );

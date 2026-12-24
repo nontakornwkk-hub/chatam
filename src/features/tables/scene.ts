@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { floorSize, placeTables, settle, type Spot } from '../../domain/floor';
 import { type ShopTable, TABLE_KINDS, type TableKind } from '../../domain/table';
 import { pastelOf } from '../../ui/pastel';
 import { add, box, counter, cup, cyl, fries, makeMaterials, makeModels, mat, merge, plant } from './furniture';
@@ -14,7 +15,7 @@ const ORANGE = new THREE.Color('#f28a3c');
 const FROM = new THREE.Vector3(0.17, 0.9, 1).normalize();
 
 /** ภาพร้าน 3 มิติใน host ป้ายชื่อโต๊ะเป็นปุ่ม data-chip ที่หน้าเว็บวาดเอง ที่นี่แค่ขยับตำแหน่งให้ตรงโต๊ะ */
-export function createScene(host: HTMLElement, onPick: (id: string | null) => void): TableScene {
+export function createScene(host: HTMLElement, onPick: (id: string | null) => void, onMove?: (spots: Map<string, Spot>) => void): TableScene {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
@@ -31,13 +32,11 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
   scene.environment = surroundings.texture;
   scene.environmentIntensity = 0.32;
   const sun = new THREE.DirectionalLight('#fff1df', 3.1);
-  sun.position.set(-6, 12, 7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 });
   sun.shadow.radius = 5;
   sun.shadow.normalBias = 0.03;
-  scene.add(sun, new THREE.HemisphereLight('#ffffff', '#ffd9b8', 0.45));
+  scene.add(sun, sun.target, new THREE.HemisphereLight('#ffffff', '#ffd9b8', 0.45));
 
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 160);
   const controls = new OrbitControls(camera, canvas);
@@ -186,42 +185,53 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
   const bar = counter(materials);
   const plants = [1.25, 1, 0.9].map((size) => { const g = plant(materials); g.scale.setScalar(size); return g; });
   world.add(floor, bar, ...plants);
-  const home = new THREE.Vector3(0, 0.7, 0.1);
+  const home = new THREE.Vector3(0, 0.7, 0);
   const centre = home.clone();
-  let arranged = '';
+  let floorKey = '';
+  let screenKey = '';
+  /** โต๊ะที่กำลังลาก กับตำแหน่งของทุกโต๊ะตอนนี้ */
+  let drag: { id: string; grab: Spot; spots: Map<string, Spot> } | null = null;
   let far = 20;
   let distance = 20;
 
+  function drawFloor(width: number, depth: number) {
+    const key = `${width.toFixed(1)}:${depth.toFixed(1)}`;
+    if (key === floorKey) return;
+    floorKey = key;
+    drop(floor);
+    add(floor, box(width, 0.4, depth, 0.2), materials.floorEdge, 0, -0.22);
+    add(floor, box(width - 0.3, 0.1, depth - 0.3, 0.05), materials.floor, 0, -0.05);
+    floor.position.z = depth / 2;
+    bar.position.z = 0.95;
+    plants[0]!.position.set(-width / 2 + 0.75, 0, 0.8);
+    plants[1]!.position.set(width / 2 - 0.75, 0, 0.75);
+    plants[2]!.position.set(width / 2 - 0.6, 0, depth - 0.6);
+    sun.target.position.set(0, 0, depth / 2);
+    sun.position.set(-6, 12, depth / 2 + 7);
+    const reach = Math.max(13, Math.hypot(width, depth) / 2 + 2);
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   function arrange() {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!w || !h) return;
     wake();
     const n = view.tables.length;
     const cols = Math.min(Math.max(n, 2), w / h < 0.95 ? 2 : n > 6 ? 4 : 3);
-    const rows = Math.max(1, Math.ceil(n / cols));
-    const [gapX, gapZ] = [4.55, 3.95];
-    const [width, depth] = [Math.max(cols * gapX + 1, 7.5), rows * gapZ + 3.2];
-    view.tables.forEach((t, i) => {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, n - row * cols);
-      placed.get(t.id)!.root.position.set((i % cols - (inRow - 1) / 2) * gapX, 0, (row - (rows - 1) / 2) * gapZ + 1);
-    });
-    renderer.setSize(w, h);
+    const { spots, width, depth } = placeTables(drag ? view.tables.map((t) => ({ ...t, ...drag!.spots.get(t.id) })) : view.tables, cols);
+    for (const [id, spot] of spots) placed.get(id)!.root.position.set(spot.x, 0, spot.z);
+    drawFloor(width, depth);
+    const screen = `${w}:${h}`;
+    if (screen !== screenKey) renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (drag) return; // กล้องอยู่นิ่งระหว่างลาก
     const tan = Math.tan(THREE.MathUtils.degToRad(13));
     far = Math.max((width * 0.565) / (tan * camera.aspect), (depth * 0.47) / tan) + 2;
-    const key = `${width}:${depth}:${w}:${h}`;
-    if (key === arranged) return;
-    arranged = key;
-    drop(floor);
-    add(floor, box(width, 0.4, depth, 0.2), materials.floorEdge, 0, -0.22);
-    add(floor, box(width - 0.3, 0.1, depth - 0.3, 0.05), materials.floor, 0, -0.05);
-    bar.position.z = -depth / 2 + 0.95;
-    plants[0]!.position.set(-width / 2 + 0.75, 0, -depth / 2 + 0.8);
-    plants[1]!.position.set(width / 2 - 0.75, 0, -depth / 2 + 0.75);
-    plants[2]!.position.set(width / 2 - 0.6, 0, depth / 2 - 0.6);
+    home.z = depth / 2 + 0.1;
     aim();
+    if (screen === screenKey) return;
+    screenKey = screen;
     controls.target.copy(centre);
     camera.position.copy(centre).addScaledVector(FROM, distance);
   }
@@ -247,19 +257,68 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
       p.chip = host.querySelector(`[data-chip="${CSS.escape(t.id)}"]`);
     }
     arrange();
-    aim();
-    wake();
   }
 
   const ray = new THREE.Raycaster();
-  let down: { x: number; y: number } | null = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return; // ลากเพื่อหมุน ไม่ใช่แตะ
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const touched = new THREE.Vector3();
+  let down: { x: number; y: number; id: string | null } | null = null;
+  const point = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera);
-    onPick((ray.intersectObjects([...placed.values()].map((p) => p.hit))[0]?.object.userData.id as string | undefined) ?? null);
+  };
+  const tableAt = (e: PointerEvent): string | null => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-chip]');
+    if (chip) return chip.dataset.chip!;
+    point(e);
+    return (ray.intersectObjects([...placed.values()].map((p) => p.hit))[0]?.object.userData.id as string | undefined) ?? null;
+  };
+  const listening = new AbortController();
+  const on = <K extends 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel'>(type: K, run: (e: PointerEvent) => void) =>
+    host.addEventListener(type, run, { capture: true, signal: listening.signal });
+  // รับก่อนตัวหมุนกล้อง แตะโดนโต๊ะคือจะลากโต๊ะ แตะพื้นคือหมุนดู
+  on('pointerdown', (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    down = { x: e.clientX, y: e.clientY, id: tableAt(e) };
+    controls.enabled = !(onMove && down.id);
   });
+  on('pointermove', (e) => {
+    if (!e.isPrimary || !down?.id || !onMove) return;
+    if (!drag) {
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8) return;
+      point(e);
+      if (!ray.ray.intersectPlane(ground, touched)) return;
+      const spots = new Map([...placed].map(([id, p]) => [id, { x: p.root.position.x, z: p.root.position.z }]));
+      const from = spots.get(down.id);
+      if (!from) return;
+      drag = { id: down.id, grab: { x: from.x - touched.x, z: from.z - touched.z }, spots };
+      dragging = true;
+      host.setPointerCapture(e.pointerId); // ปล่อยนิ้วบนป้ายแล้วจะไม่นับเป็นการแตะเลือก
+    }
+    point(e);
+    if (!ray.ray.intersectPlane(ground, touched)) return;
+    const others = [...drag.spots].filter(([id]) => id !== drag!.id).map(([, s]) => s);
+    const next = settle({ x: touched.x + drag.grab.x, z: touched.z + drag.grab.z }, others);
+    if (!next) return;
+    drag.spots.set(drag.id, next);
+    placed.get(drag.id)?.root.position.set(next.x, 0, next.z);
+    const size = floorSize(drag.spots.values());
+    drawFloor(size.width, size.depth);
+  });
+  const release = () => {
+    down = null;
+    drag = null;
+    dragging = false;
+    controls.enabled = true;
+  };
+  on('pointerup', (e) => {
+    if (!e.isPrimary || !down) return;
+    const [start, moved] = [down, drag];
+    release();
+    if (moved) { wake(); onMove?.(moved.spots); }
+    else if (e.target === canvas && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 8) onPick(start.id);
+  });
+  on('pointercancel', () => { release(); arrange(); });
 
   const spot = new THREE.Vector3();
   let last = performance.now();
@@ -279,7 +338,7 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
     camera.position.copy(controls.target).add(offset.setLength(length + (distance - length) * step));
     controls.update();
     for (const [id, p] of placed) {
-      const on = id === view.selected;
+      const on = id === view.selected || id === drag?.id;
       p.lift.position.y += ((on ? 0.16 : 0) - p.lift.position.y) * step;
       p.top.color.lerp(on ? ORANGE : p.base, step);
       p.ring.material.opacity += ((on ? 1 : 0) - p.ring.material.opacity) * step;
@@ -305,6 +364,7 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
       renderer.setAnimationLoop(null);
       document.removeEventListener('visibilitychange', wake);
       resize.disconnect();
+      listening.abort();
       controls.dispose();
       for (const p of placed.values()) { p.stand.free(); p.top.dispose(); p.soft.dispose(); p.ring.material.dispose(); }
       drop(scene);

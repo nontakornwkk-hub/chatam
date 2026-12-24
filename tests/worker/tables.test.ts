@@ -17,7 +17,7 @@ it('saves tables, tells other devices, and hides deleted ones', async () => {
   const before = await rpc<QueueVersion>('get_queue_version');
   await rpc('save_catalog', { entity: 'table', row: { ...row, id: 't2', name: '2', kind: 'bar', seats: 3, sort: 1 } });
   await rpc('save_catalog', { entity: 'table', row });
-  expect((await rpc<Bootstrap>('get_bootstrap')).tables).toEqual([row, { id: 't2', name: '2', kind: 'bar', seats: 3, sort: 1 }]);
+  expect((await rpc<Bootstrap>('get_bootstrap')).tables).toEqual([{ ...row, x: null, z: null }, { id: 't2', name: '2', kind: 'bar', seats: 3, sort: 1, x: null, z: null }]);
   expect((await rpc<QueueVersion>('get_queue_version')).catalogVersion).toBeGreaterThan(before.catalogVersion);
   await rpc('save_catalog', { entity: 'table', row: { ...row, archived: true } });
   expect((await rpc<Bootstrap>('get_bootstrap')).tables?.map((t) => t.id)).toEqual(['t2']);
@@ -25,6 +25,13 @@ it('saves tables, tells other devices, and hides deleted ones', async () => {
 it('refuses unknown kinds and too many seats', async () => {
   for (const bad of [{ kind: 'sofa' }, { seats: 7 }, { seats: 0 }, { kind: 'bar', seats: 5 }, { name: ' ' }])
     expect((await post('save_catalog', { entity: 'table', row: { ...row, ...bad } })).status).toBe(400);
+});
+it('remembers where tables stand, also after they are edited', async () => {
+  await rpc('save_catalog', { entity: 'table', row });
+  await rpc('save_catalog', { entity: 'tableLayout', row: { spots: [{ id: 't1', x: -3.5, z: 6 }, { id: 'gone', x: 1, z: 1 }] } });
+  await rpc('save_catalog', { entity: 'table', row: { ...row, name: 'ริมน้ำ' } });
+  expect((await rpc<Bootstrap>('get_bootstrap')).tables).toEqual([{ ...row, name: 'ริมน้ำ', x: -3.5, z: 6 }]);
+  expect((await post('save_catalog', { entity: 'tableLayout', row: { spots: [{ id: 't1', x: 900, z: 6 }] } })).status).toBe(400);
 });
 it('keeps the table with the bill, under the name it had then', async () => {
   const o = order({ service: 'dine_in', table: { id: 't1', name: '1' } });

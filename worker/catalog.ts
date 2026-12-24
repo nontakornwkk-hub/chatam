@@ -29,6 +29,7 @@ const saveSchema = z.discriminatedUnion('entity', [
     row: z.object({ id, name: z.string().trim().min(1).max(20), kind: z.enum(Object.keys(TABLE_KINDS) as [TableKind, ...TableKind[]]), seats: z.number().int().min(1), sort, archived })
       .refine((t) => t.seats <= TABLE_KINDS[t.kind].max),
   }),
+  z.object({ entity: z.literal('tableLayout'), row: z.object({ spots: z.array(z.object({ id, x: z.number().min(-50).max(50), z: z.number().min(0).max(50) })).min(1).max(50) }) }),
 ]);
 
 function upsert(db: D1Database, table: string, row: Record<string, string | number | null>) {
@@ -46,6 +47,8 @@ export async function saveCatalog(db: D1Database, args: unknown) {
     statements.push(upsert(db, 'categories', { id: row.id, name: row.name, sort: row.sort, archived: +row.archived }));
   } else if (entity === 'table') {
     statements.push(upsert(db, 'shop_tables', { id: row.id, name: row.name, kind: row.kind, seats: row.seats, sort: row.sort, archived: +row.archived }));
+  } else if (entity === 'tableLayout') {
+    for (const s of row.spots) statements.push(db.prepare('UPDATE shop_tables SET x = ?, z = ? WHERE id = ?').bind(s.x, s.z, s.id));
   } else if (entity === 'option') {
     statements.push(upsert(db, 'options', {
       id: row.id, group_id: row.groupId, name: row.name, price_delta: row.priceDelta, sold_out: +row.soldOut, sort: row.sort, archived: +row.archived,
@@ -94,7 +97,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
                 WHERE o.business_day >= ? AND o.status <> 'cancelled'
                 GROUP BY i.product_id ORDER BY SUM(i.qty) DESC, i.product_id LIMIT 12`)
       .bind(since),
-    db.prepare('SELECT id, name, kind, seats, sort FROM shop_tables WHERE archived = 0 ORDER BY sort, id'),
+    db.prepare('SELECT id, name, kind, seats, sort, x, z FROM shop_tables WHERE archived = 0 ORDER BY sort, id'),
     db.prepare('SELECT day, depart, departed_at departedAt, returned_at returnedAt FROM delivery_rounds WHERE day >= ?')
       .bind(businessDay(new Date(now.getTime() - 86400000), '00:00')),
   ]);

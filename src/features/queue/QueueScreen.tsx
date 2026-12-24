@@ -5,7 +5,7 @@ import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { Icon } from '../../ui/Icon';
-import { TablesView } from '../tables/TablesView';
+import { TablePicker } from '../tables/TablePicker';
 import { useNow } from '../../ui/use-now';
 import { setStatus, setTable } from './actions';
 import { CancelDialog } from './CancelDialog';
@@ -60,7 +60,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
         )}
       </div>
       {view === 'waiting' && <PrepPanel waiting={waiting} recent={recent} now={now} onUndo={(o) => void setStatus(o, 'waiting')} />}
-      {moving && <TablesView catalog={catalog} pick={{ title: `โต๊ะของคิว ${moving.queueNo || 'รอเลข'}`, current: moving.table ?? null, onPick: (t) => { void setTable(moving, t); setMoving(null); } }} onClose={() => setMoving(null)} />}
+      {moving && <TablePicker catalog={catalog} title={`โต๊ะของคิว ${moving.queueNo || 'รอเลข'}`} current={moving.table ?? null} onPick={(t) => { void setTable(moving, t); setMoving(null); }} onClose={() => setMoving(null)} />}
       {cancelling && <CancelDialog order={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   );

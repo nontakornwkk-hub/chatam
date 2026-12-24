@@ -47,7 +47,8 @@ export type CatalogRow =
   | { entity: 'product'; row: Product & { archived?: boolean } }
   | { entity: 'optionGroup'; row: OptionGroup & { archived?: boolean } }
   | { entity: 'option'; row: Option & { archived?: boolean } }
-  | { entity: 'table'; row: ShopTable & { archived?: boolean } };
+  | { entity: 'table'; row: ShopTable & { archived?: boolean } }
+  | { entity: 'tableLayout'; row: { spots: { id: string; x: number; z: number }[] } };
 
 export type OpResult = { applied: boolean; duplicate: boolean; queueNo: string; businessDay: string };
 export type QueueVersion = { version: number; catalogVersion: number };

@@ -162,5 +162,5 @@ it('starts a new product from an existing one and leaves that one alone', async 
   await user.click(await button('บันทึก'));
   const saved = vi.mocked(saveRow).mock.calls[0]![0].row;
   expect(saved).toMatchObject({ name: 'ชานม', price: 4500, categoryId: 'tea', optionGroupIds: ['sweet', 'top'], soldOut: false, imageId: null });
-  expect(saved.id).not.toBe('thai');
+  expect(saved).not.toHaveProperty('id', 'thai');
 });

@@ -3,13 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { CatalogRow } from '../../domain/api';
 import type { ShopTable } from '../../domain/table';
-import { useCatalog } from '../../local/catalog';
 import { setConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { SellScreen } from '../sell/SellScreen';
 import { testCatalog } from '../sell/test-catalog';
 import { TablesScreen } from './TablesScreen';
-import { TablesView } from './TablesView';
 
 const user = userEvent.setup();
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -37,12 +35,7 @@ beforeEach(async () => {
   act(() => setConnection('online'));
   serve();
 });
-const closed = vi.fn();
-function Edit() {
-  const catalog = useCatalog();
-  return catalog ? <TablesView catalog={catalog} onClose={closed} /> : null;
-}
-const openEditor = async (name: string) => { closed.mockClear(); render(<Edit />); await user.click(await screen.findByRole('button', { name })); };
+const openTable = async (name: string) => { render(<TablesScreen />); await user.click(await screen.findByRole('button', { name })); };
 
 it('puts the table on the bill in one tap and prints it on the receipt', async () => {
   serve(false);
@@ -67,51 +60,54 @@ it('sells without a table, and drops the table when it becomes takeaway', async 
   await user.click(button('กลับบ้าน'));
   expect(button('ทานที่ร้าน').getAttribute('aria-pressed')).toBe('false');
 });
-it('changes the kind, caps the seats and saves', async () => {
-  await openEditor('โต๊ะ 1');
+it('changes the kind, caps the seats and saves by itself', async () => {
+  await openTable('โต๊ะ 1');
   await user.click(button(/^ไม้สี่เหลี่ยม/));
   expect(screen.getByTestId('seats').textContent).toBe('4');
   expect(button('เพิ่มที่นั่ง')).toHaveProperty('disabled', true);
   await user.click(button('ลดที่นั่ง'));
-  await user.click(button('บันทึก'));
   await waitFor(() => expect(server[0]).toMatchObject({ id: 't1', kind: 'square', seats: 3 }));
 });
+it('still saves when the tab is left right after a change', async () => {
+  const { unmount } = render(<TablesScreen />);
+  await user.click(await screen.findByRole('button', { name: 'โต๊ะ 1' }));
+  await user.click(button('ลดที่นั่ง'));
+  unmount();
+  await waitFor(() => expect(server[0]?.seats).toBe(5));
+});
 it('adds a table with the next number and deletes it after a second tap', async () => {
-  await openEditor('เพิ่มโต๊ะ');
-  await user.click(button('บันทึก'));
+  await openTable('เพิ่มโต๊ะ');
   await waitFor(() => expect(server.map((t) => t.name)).toEqual(['1', '2', '3']));
-  await user.click(await screen.findByRole('button', { name: 'โต๊ะ 3' }));
+  expect(screen.getByRole('heading', { name: 'โต๊ะ 3' })).toBeTruthy();
   await user.click(button('ลบโต๊ะ'));
   expect(server).toHaveLength(3);
   await user.click(button('ยืนยันลบ'));
   await waitFor(() => expect(server.map((t) => t.name)).toEqual(['1', '2']));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'โต๊ะ 3' })).toBeNull());
 });
-it('refuses a name that is taken', async () => {
-  await openEditor('โต๊ะ 1');
+it('refuses a name that is taken and goes back to the old one', async () => {
+  await openTable('โต๊ะ 1');
   const name = screen.getByRole('textbox', { name: 'ชื่อหรือเลขโต๊ะ' });
   await user.clear(name);
   await user.type(name, '2');
-  await user.click(button('บันทึก'));
-  expect(screen.getByRole('alert').textContent).toContain('อยู่แล้ว');
+  expect((await screen.findByRole('alert')).textContent).toContain('อยู่แล้ว');
+  await user.click(button('ดูทุกโต๊ะ'));
+  expect(button('โต๊ะ 1')).toBeTruthy();
   expect(server).toEqual(TABLES);
 });
-it('stays open when saving fails, and can be left without saving', async () => {
+it('goes back to what is saved when saving fails', async () => {
   serve(false);
-  await openEditor('โต๊ะ 1');
+  await openTable('โต๊ะ 1');
   await user.click(button('ลดที่นั่ง'));
-  await user.click(button('ปิด'));
+  expect(screen.getByTestId('seats').textContent).toBe('5');
   expect((await screen.findByRole('alert')).textContent).toContain('อินเทอร์เน็ต');
-  expect(closed).not.toHaveBeenCalled();
-  await user.click(button('ทิ้งการแก้ไข'));
-  await user.click(button('ปิด'));
-  expect(closed).toHaveBeenCalled();
+  expect(screen.getByTestId('seats').textContent).toBe('6');
 });
 it('does not delete a table that still has an order waiting', async () => {
   await db.orders.add({ id: 'o', queueNo: 'A001', businessDay: '2026-12-24', source: 'counter', service: 'dine_in', status: 'waiting', lines: [], note: '', subtotal: 0, discount: 0, total: 0,
     payMethod: 'cash', received: 0, createdAt: new Date().toISOString(), doneAt: null, cancelReason: null, member: null, table: { id: 't1', name: '1' } });
-  await openEditor('โต๊ะ 1 กำลังทำ');
-  expect(button('ลบโต๊ะ')).toHaveProperty('disabled', true);
+  await openTable('โต๊ะ 1 กำลังทำ');
+  expect(screen.queryByRole('button', { name: 'ลบโต๊ะ' })).toBeNull();
 });
 it('shows what a table waits for and finishes it from the tables tab', async () => {
   await db.orders.add({ id: 'o', queueNo: 'A001', businessDay: '2026-12-24', source: 'counter', service: 'dine_in', status: 'waiting', lines: [], note: 'ไม่ใส่หลอด', subtotal: 0, discount: 0, total: 0,
@@ -120,12 +116,12 @@ it('shows what a table waits for and finishes it from the tables tab', async () 
   await user.click(await screen.findByRole('button', { name: 'โต๊ะ 1 กำลังทำ' }));
   expect(screen.getByText('ไม่ใส่หลอด')).toBeTruthy();
   await user.click(button('เสร็จ A001'));
-  await screen.findByText('ไม่มีของที่รอทำ');
+  await screen.findByRole('button', { name: 'ลบโต๊ะ' });
   expect((await db.orders.get('o'))?.status).toBe('done');
 });
 it('offers to set up tables when there are none', async () => {
   await db.setMeta('catalog', testCatalog());
   render(<TablesScreen />);
-  await user.click(await screen.findByRole('button', { name: 'จัดโต๊ะ' }));
+  await screen.findByText('ยังไม่มีโต๊ะ');
   expect(await screen.findByRole('button', { name: 'เพิ่มโต๊ะ' })).toBeTruthy();
 });

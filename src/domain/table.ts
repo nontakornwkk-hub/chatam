@@ -7,7 +7,7 @@ export const TABLE_KINDS = {
   picnic: { name: 'ม้านั่งยาว', max: 6 },
 } as const;
 export type TableKind = keyof typeof TABLE_KINDS;
-export type ShopTable = { id: string; name: string; kind: TableKind; seats: number; sort: number };
+export type ShopTable = { id: string; name: string; kind: TableKind; seats: number; sort: number; /** ตำแหน่งบนพื้นร้าน ไม่มีคือยังไม่เคยย้าย */ x?: number | null; z?: number | null };
 /** ชื่อโต๊ะตอนขาย เก็บไว้กับบิล */
 export type OrderTable = Pick<ShopTable, 'id' | 'name'>;
 

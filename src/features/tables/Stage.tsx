@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Spot } from '../../domain/floor';
 import { type ShopTable, tableLabel } from '../../domain/table';
 import type { TableScene, Thumbs, View } from './scene';
 
@@ -22,11 +23,12 @@ export function TableButtons({ view, pressed, onTap }: { view: View; pressed: bo
 }
 
 /** โหลด three.js ตอนเปิดดูเท่านั้น */
-export function Stage({ view, onTap, onThumbs }: { view: View; onTap: (id: string | null) => void; onThumbs?: (t: Thumbs) => void }) {
+export function Stage({ view, onTap, onThumbs, onMove }: { view: View; onTap: (id: string | null) => void; onThumbs?: (t: Thumbs) => void; /** มีเมื่อให้ลากโต๊ะย้ายที่ได้ */ onMove?: (spots: Map<string, Spot>) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<TableScene | 'failed' | null>(null);
-  const tap = useRef(onTap);
-  useEffect(() => { tap.current = onTap; });
+  const calls = useRef({ onTap, onMove });
+  const movable = !!onMove;
+  useEffect(() => { calls.current = { onTap, onMove }; });
   const ready = useCallback((s: TableScene) => { setScene(s); onThumbs?.(s.thumbs); }, [onThumbs]);
   useEffect(() => {
     let stopped = false;
@@ -35,7 +37,7 @@ export function Stage({ view, onTap, onThumbs }: { view: View; onTap: (id: strin
       try {
         const [{ createScene }] = await Promise.all([import('./scene'), document.fonts?.load('700 48px Prompt', 'โต๊ะ 1')]);
         if (stopped) return;
-        made = createScene(host.current!, (id) => tap.current(id));
+        made = createScene(host.current!, (id) => calls.current.onTap(id), movable ? (spots) => calls.current.onMove?.(spots) : undefined);
         ready(made);
       } catch (e) {
         console.warn('3D view unavailable', e);
@@ -43,7 +45,7 @@ export function Stage({ view, onTap, onThumbs }: { view: View; onTap: (id: strin
       }
     })();
     return () => { stopped = true; made?.dispose(); };
-  }, [ready]);
+  }, [ready, movable]);
   useEffect(() => { if (scene && scene !== 'failed') scene.update(view); }, [scene, view]);
   const live = scene !== null && scene !== 'failed';
   return (
@@ -51,7 +53,7 @@ export function Stage({ view, onTap, onThumbs }: { view: View; onTap: (id: strin
       {live ? <div aria-hidden className="pointer-events-none absolute inset-0">
           {view.tables.map((t) => (
             <button key={t.id} data-chip={t.id} tabIndex={-1} onClick={() => onTap(t.id)}
-              className={`pointer-events-auto absolute top-0 left-0 min-h-12 min-w-12 rounded-3xl px-4 py-1 leading-tight font-semibold whitespace-nowrap shadow-lg ${status(view, t) ? 'bg-ink text-white' : 'bg-white'} ${t.id === view.selected ? 'outline-3 outline-offset-2 outline-ink' : ''}`}>
+              className={`pointer-events-auto touch-none absolute top-0 left-0 min-h-12 min-w-12 rounded-3xl px-4 py-1 leading-tight font-semibold whitespace-nowrap shadow-lg ${status(view, t) ? 'bg-ink text-white' : 'bg-white'} ${t.id === view.selected ? 'outline-3 outline-offset-2 outline-ink' : ''}`}>
               {tableLabel(t)}{status(view, t) && <span className="block text-sm font-medium">{status(view, t)}</span>}
             </button>
           ))}

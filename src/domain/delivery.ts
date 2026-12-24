@@ -10,8 +10,8 @@ export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string 
 export type DeliveryRules = { times: string[]; capacity: number; fee: Satang; /** เบอร์ที่ลูกค้ากดโทรหาร้าน */ phone?: string };
 /** shop คือจุดเริ่มของแผนที่ตอนยังไม่มีหมุด */
 export type MapSettings = { shop: Spot | null };
-/** seenAt คือเวลาที่มือถือติดต่อมาล่าสุด at คือเวลาของตำแหน่งที่ลูกค้าเห็นอยู่ */
-export type RiderStatus = { key: string; seenAt: string | null; at: string | null };
+/** at คือเวลาของตำแหน่งที่ลูกค้าเห็นอยู่ */
+export type RiderStatus = { at: string | null };
 /** held คือรอบกลับร้านแล้วแต่บิลนี้ยังไม่ได้ส่ง */
 export type TrackState = 'making' | 'ready' | 'out' | 'held' | 'delivered' | 'failed' | 'cancelled';
 /** สิ่งที่ลูกค้าเห็นจากลิงก์ ไม่มีชื่อ เบอร์ หรือที่อยู่ เพราะลิงก์อาจถูกส่งต่อ มีแค่หมุดของบิลนี้ */

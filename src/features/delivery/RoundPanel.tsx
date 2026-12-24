@@ -53,7 +53,7 @@ export function RoundPanel({ round, day, onMove, onSell, onBack, onRide, onLeft 
       </div>
       <div className="m-3 mt-0 space-y-2 rounded-[1.6rem] bg-brand-soft p-3 empty:hidden">
         {error && <p role="alert" className="font-semibold text-red-800">{error}</p>}
-        {state !== 'open' && <RiderSignal state={state} />}
+        {state === 'out' && <RiderSignal />}
         {state === 'open' && stops.length > 0 && (
           <>
             {cooking > 0 && <p className="text-sm font-semibold text-amber-900">ยังทำไม่เสร็จ {cooking} บิล กดเสร็จในหน้าคิวก่อนออกส่ง</p>}

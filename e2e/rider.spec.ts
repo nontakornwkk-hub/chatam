@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { DeliveryView } from '../src/domain/delivery';
 import type { Order } from '../src/domain/order';
 import { fakeMaps } from './fake-maps';
 import { expect, openApp, test } from './fixtures';
@@ -52,8 +53,7 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   if (!shots) await fakeMaps(page);
   await openApp(page, url);
   await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
-  await page.getByRole('button', { name: /^รอบ 23:30/ }).click();
-  await page.getByRole('button', { name: 'ดูทุกจุดบนแผนที่' }).click();
+  await page.getByRole('button', { name: 'แผนที่', exact: true }).click();
 
   // เรียงตามทางให้เอง บ้านไม่มีหมุดอยู่ท้าย และออกไม่ได้จนกว่าจะทำเสร็จ
   const view = page.getByRole('dialog', { name: 'หน้าคนส่ง รอบ 23:30' });
@@ -72,6 +72,7 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   await view.getByRole('button', { name: 'เลื่อน A004 ขึ้น' }).click();
   await order('A003', 'A004', 'A001', 'A002');
   await view.getByRole('button', { name: 'ปิดหน้าคนส่ง' }).click();
+  await page.getByRole('button', { name: /^รอบ 23:30/ }).click();
   await page.getByRole('button', { name: 'ดูทุกจุดบนแผนที่' }).click();
   await order('A003', 'A004', 'A001', 'A002');
   await view.getByRole('button', { name: 'เรียงตามทาง' }).click();
@@ -86,6 +87,13 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   await expect(view.getByRole('img', { name: 'ตำแหน่งของคุณ' })).toBeVisible();
   await context.setGeolocation({ latitude: SHOP.lat, longitude: SHOP.lng + 0.003 });
   await expect(next('A003').getByRole('heading', { name: '6 นาที', exact: true })).toBeVisible();
+  // ลูกค้าเห็นตำแหน่งจากหน้านี้เอง ไม่ต้องมีแอปอื่น
+  await expect(next('A003').getByText('ลูกค้าเห็นตำแหน่งคุณอยู่')).toBeVisible();
+  const { code } = (await rpc<Order>('get_order', { id: id.A003 })).delivery!;
+  await expect(async () => {
+    const seen = await (await page.request.post(`${url}/api/shop/delivery`, { headers: { 'content-type': 'application/json' }, data: { code } })).json() as DeliveryView;
+    expect(seen.rider?.lng).toBeCloseTo(SHOP.lng + 0.003, 5);
+  }).toPass({ timeout: 12_000 });
   const ahead = view.getByRole('status', { name: 'ทางข้างหน้า' });
   await expect(ahead).toContainText('เลี้ยวซ้าย เข้า ถนนทดลอง');
   await expect(ahead).toContainText('อีก 220 เมตร');
@@ -134,4 +142,21 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   await view.getByRole('button', { name: 'กลับถึงร้าน' }).click();
   await expect(view).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('the map opens before there is anything to deliver', async ({ page, url, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(['geolocation'], { origin: url });
+  await context.setGeolocation({ latitude: SHOP.lat, longitude: SHOP.lng });
+  if (!shots) await fakeMaps(page);
+  await openApp(page, url);
+  await page.getByRole('tab', { name: 'จัดส่ง', exact: true }).click();
+  await page.getByRole('button', { name: 'แผนที่', exact: true }).click();
+  const map = page.getByRole('dialog', { name: 'แผนที่ส่งของ' });
+  await expect(map.getByRole('img', { name: 'ตำแหน่งของคุณ' })).toBeVisible();
+  await snap(page, '0-empty');
+  await map.getByRole('button', { name: 'ตั้งตำแหน่งร้าน' }).click();
+  await expect(page.getByRole('dialog', { name: 'ตำแหน่งร้าน' })).toBeVisible();
+  await page.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await page.screenshot(shots ? { path: `${shots}/rider-0-tab.png` } : {});
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Spot } from '../../domain/delivery';
 
-/** ตำแหน่งของมือถือเครื่องนี้ระหว่างเปิดหน้าอยู่ ใช้บนจอนี้เท่านั้น */
+/** ตำแหน่งของมือถือเครื่องนี้ระหว่างเปิดหน้าอยู่ */
 export function useMe(on: boolean): { me: Spot | null; denied: boolean } {
   const [me, setMe] = useState<Spot | null>(null);
   const [denied, setDenied] = useState(false);

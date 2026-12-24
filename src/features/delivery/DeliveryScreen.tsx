@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import { isStop, type Round, type RoundState, type Stop } from '../../domain/delivery';
 import { formatBaht } from '../../domain/money';
@@ -9,8 +9,8 @@ import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { CancelDialog } from '../queue/CancelDialog';
-import { moveToRound, setDelivery } from './actions';
-import { MapDialog } from './MapDialog';
+import { moveToRound, saveMap, setDelivery } from './actions';
+import { EmptyMap } from './EmptyMap';
 import { RiderView, wasRiding } from './RiderView';
 import { RoundPanel } from './RoundPanel';
 import { RoundPicker } from './RoundPicker';
@@ -18,6 +18,7 @@ import { RoundsDialog } from './RoundsDialog';
 import { itemsOf, StopCard } from './StopCard';
 import { blockOf, type Rounds, useRounds } from './use-rounds';
 
+const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ default: m.PinPicker })));
 const isNarrow = () => window.matchMedia?.('(max-width: 1023px)').matches ?? false;
 
 type Props = { header?: ReactNode; onSell: () => void };
@@ -43,7 +44,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
   const orders = useLiveQuery(() => db.orders.toArray()) ?? [];
   const [pickedDepart, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<boolean | null>(null);
-  const [dialog, setDialog] = useState<'rules' | 'add' | 'map' | null>(null);
+  const [dialog, setDialog] = useState<'rules' | 'add' | 'shop' | 'empty' | null>(null);
   const [riding, setRiding] = useState<boolean | null>(null);
   const [resume] = useState(wasRiding);
   const [moving, setMoving] = useState<Stop | null>(null);
@@ -54,16 +55,24 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
   const ride = riding ?? (picked?.state === 'out' && (resume || isNarrow()));
   const show = (depart: string) => { setPicked(depart); setOpened(true); };
   const returned = new Set(r.rounds.filter((x) => x.state === 'back').map((x) => x.depart));
+  // รอบที่เลือกอยู่ก่อน ถ้าไม่มีบ้านให้ส่งจึงดูรอบอื่น
+  const openMap = () => {
+    const toShow = [picked, ...r.rounds.filter((x) => x.state === 'out'), ...r.rounds].find((x) => x && x.state !== 'back' && x.stops.length > 0);
+    if (!toShow) return setDialog('empty');
+    setPicked(toShow.depart);
+    setRiding(true);
+  };
   const problems = orders.filter(isStop).filter(({ delivery: d }) => d.status === 'failed' || (d.status === 'pending' && (d.day < r.day || (d.day === r.day && returned.has(d.depart)))));
 
   return (
     <div className="flex h-full gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {header}
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button className="btn-main" onClick={openMap}><Icon name="navigate" className="size-5" />แผนที่</button>
           <button className="btn-dark" onClick={() => setDialog('add')}><Icon name="plus" className="size-5" />เพิ่มรอบวันนี้</button>
           <button className="btn-soft" onClick={() => setDialog('rules')}>ตั้งรอบส่ง</button>
-          <button className="btn-soft" onClick={() => setDialog('map')}>แผนที่</button>
+          <button className="btn-soft" onClick={() => setDialog('shop')}>ตำแหน่งร้าน</button>
         </div>
         {offline && <p role="status" className="shrink-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ไม่มีเน็ต ยังกดส่งแล้วหรือส่งไม่ได้ได้ ระบบจะส่งข้อมูลเองเมื่อเน็ตกลับมา</p>}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
@@ -93,7 +102,8 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
       )}
       {ride && picked && picked.stops.length > 0 && picked.state !== 'back' && <RiderView key={`rider ${picked.depart}`} round={picked} day={r.day} shop={catalog.settings.map?.shop ?? null} onClose={() => { setRiding(false); if (picked.state === 'out') setPicked(null); }} />}
       {dialog === 'rules' && <RoundsDialog rules={r.rules} onClose={() => setDialog(null)} />}
-      {dialog === 'map' && <MapDialog map={catalog.settings.map ?? { shop: null }} onClose={() => setDialog(null)} />}
+      {dialog === 'empty' && <EmptyMap shop={catalog.settings.map?.shop ?? null} onSetShop={() => setDialog('shop')} onSell={onSell} onClose={() => setDialog(null)} />}
+      {dialog === 'shop' && <Suspense><PinPicker title="ตำแหน่งร้าน" confirm="บันทึกตำแหน่งร้าน" spot={catalog.settings.map?.shop ?? null} shop={null} onSave={(shop) => saveMap({ shop })} onClose={() => setDialog(null)} /></Suspense>}
       {dialog === 'add' && <Dialog title="เพิ่มรอบวันนี้" onClose={() => setDialog(null)}><RoundPicker addOnly rounds={r} value="" onChange={(depart) => { setPicked(depart); setDialog(null); }} /></Dialog>}
       {moving && (
         <Dialog title={`ย้าย ${moving.queueNo} ไปรอบไหน`} onClose={() => setMoving(null)}>

@@ -7,7 +7,7 @@ import { type Env, Refused } from './env';
 import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
-import { forgetRider, renewRiderKey, riderPoint, riderStatus } from './rider';
+import { forgetRider, riderStatus, setRiderSpot } from './rider';
 import { forgetRoutes, roundWay } from './route';
 import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
@@ -38,7 +38,7 @@ const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => P
   ['save_map', saveMap],
   ['round_way', roundWay],
   ['rider_status', riderStatus],
-  ['renew_rider_key', renewRiderKey],
+  ['rider_at', setRiderSpot],
   ['set_qr_open', setQrOpen],
   ['table_links', tableLinks],
   ['renew_table_link', renewTableLink],
@@ -78,11 +78,6 @@ app.post('/api/shop/:fn', async (c) => {
   if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
   c.header('cache-control', 'no-store');
   return call(c, publicFunctions.get(c.req.param('fn')));
-});
-// มือถือคนส่งส่งตำแหน่งมาที่นี่ รหัสสุ่มใน URL ใช้แทนการล็อกอิน
-app.post('/api/shop/gps/:key', async (c) => {
-  if (Number(c.req.header('content-length') ?? 0) <= 2000) await riderPoint(c.env.DB, c.req.param('key'), await c.req.text());
-  return c.json({ ok: true });
 });
 app.get('/api/shop/images/:id', async (c) => (await shopImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 

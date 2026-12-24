@@ -15,9 +15,9 @@ import { moveStop, setDelivery, setRound } from './actions';
 import { applyOrder, keepMyOrder, orderOnce } from './auto-order';
 import { FailDialog } from './FailDialog';
 import { PinButton } from './PinButton';
-import { RiderSignal } from './RiderSignal';
 import { clock, itemsOf } from './StopCard';
 import { useMe } from './use-me';
+import { isPhone, useShareSpot } from './use-rider';
 import { useRoundWay } from './use-round-way';
 
 const RoundMap = lazy(() => import('../../map/RoundMap').then((m) => ({ default: m.RoundMap })));
@@ -36,7 +36,8 @@ export function RiderView({ round, day, shop, onClose }: Props) {
   const out = state === 'out';
   const left = stops.filter((s) => s.delivery.status === 'pending');
   const next = out ? left[0] ?? null : null;
-  const { me, denied } = useMe(out && left.length > 0);
+  const { me, denied } = useMe(out && left.length > 0 && isPhone());
+  const shared = useShareSpot(me);
   useAwake(out && left.length > 0);
   const [small, setSmall] = useState(false);
   const [listing, setListing] = useState(false);
@@ -127,7 +128,7 @@ export function RiderView({ round, day, shop, onClose }: Props) {
           )}
           <p role="status" className="empty:hidden">{settled && <span className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl bg-mint py-1 pr-1 pl-4 font-semibold">{settled.text}<button className="btn-soft px-4" onClick={() => undo(settled.id)}>ย้อนกลับ</button></span>}</p>
           {state === 'open' && <Before stops={stops} from={from} parts={parts} rough={rough} onSort={sort} />}
-          {next && !listing && <NextStop stop={next} number={stops.indexOf(next) + 1} total={stops.length} left={toNext} denied={denied} small={small} onSmall={() => setSmall(!small)} />}
+          {next && !listing && <NextStop stop={next} number={stops.indexOf(next) + 1} total={stops.length} left={toNext} denied={denied} shared={shared} small={small} onSmall={() => setSmall(!small)} />}
           {next && listing && (
             <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1"><h2 className="text-xl font-bold">เหลือ {left.length} จุด</h2>{homes.length > 1 && <button className="btn-soft px-4" onClick={sort}>เรียงใหม่จากตรงนี้</button>}</div>
           )}
@@ -135,7 +136,6 @@ export function RiderView({ round, day, shop, onClose }: Props) {
           {(state === 'open' || listing || (out && !next)) && list}
           <div className="space-y-2.5 p-4 pt-3">
             {error && <p role="alert" className="rounded-2xl bg-red-100 px-4 py-2.5 font-semibold text-red-900">{error}</p>}
-            {out && <RiderSignal state="out" />}
             {state === 'open' && <button className="btn-main min-h-16 w-full text-xl" disabled={busy || stops.some((s) => s.status === 'waiting')} onClick={() => void run('out')}>ออกส่ง {stops.length} จุด</button>}
             {next && !listing && (
               <>
@@ -179,7 +179,7 @@ function Before({ stops, from, parts, rough, onSort }: { stops: Stop[]; from: Sp
         {!sorted && <button className="btn-dark shrink-0 px-4" onClick={onSort}>เรียงตามทาง</button>}
       </div>
       {sorted && stops.length - noPin > 1 && <p className="text-sm font-semibold text-emerald-800">เรียงตามทางให้แล้ว สลับเองได้</p>}
-      {!from && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">ยังไม่ได้ตั้งตำแหน่งร้าน ตั้งได้ที่ปุ่มแผนที่ในหน้าจัดส่ง</p>}
+      {!from && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">ยังไม่ได้ตั้งตำแหน่งร้าน ตั้งได้ที่ปุ่มตำแหน่งร้านในหน้าจัดส่ง</p>}
       {noPin > 0 && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">{noPin} บ้านยังไม่มีหมุด จึงอยู่ท้ายสุด</p>}
       {cooking > 0 && <p className="rounded-2xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">ยังทำไม่เสร็จ {cooking} บิล กดเสร็จในหน้าคิวก่อนออกส่ง</p>}
     </div>
@@ -203,8 +203,8 @@ function Fact({ icon, children, strong }: { icon: IconName; children: ReactNode;
   return <li className={`flex items-start gap-3 ${strong ? 'font-semibold' : ''}`}><Icon name={icon} className="mt-0.5 size-5" /><span className="min-w-0 flex-1 wrap-break-word">{children}</span></li>;
 }
 
-type NextProps = { stop: Stop; number: number; total: number; left: (Leg & { rough: boolean }) | null; denied: boolean; /** ย่อให้เห็นแผนที่มากขึ้น */ small: boolean; onSmall: () => void };
-function NextStop({ stop, number, total, left, denied, small, onSmall }: NextProps) {
+type NextProps = { stop: Stop; number: number; total: number; left: (Leg & { rough: boolean }) | null; denied: boolean; /** ลูกค้าเห็นตำแหน่งอยู่ */ shared: boolean; /** ย่อให้เห็นแผนที่มากขึ้น */ small: boolean; onSmall: () => void };
+function NextStop({ stop, number, total, left, denied, shared, small, onSmall }: NextProps) {
   const now = useNow().getTime();
   const d = stop.delivery;
   const name = nameOf(stop);
@@ -227,11 +227,12 @@ function NextStop({ stop, number, total, left, denied, small, onSmall }: NextPro
           <Fact icon="navigate">{d.address}</Fact>
           <Fact icon="receipt">{itemsOf(stop)}</Fact>
           <Fact icon="check">จ่ายแล้ว {formatBaht(stop.total)} บาท</Fact>
+          {shared && <Fact icon="locate">ลูกค้าเห็นตำแหน่งคุณอยู่</Fact>}
         </ul>
       )}
       {stop.note && <p className="rounded-2xl bg-amber-100 px-3 py-2 font-semibold text-amber-950">{stop.note}</p>}
       {!d.pin && <div className="flex items-center gap-3 rounded-2xl bg-butter p-2 pl-3"><p className="flex-1 text-sm font-semibold">ยังไม่มีหมุด นำทางจากที่อยู่แทน</p><PinButton stop={stop} name={name} /></div>}
-      {denied && <p className="text-sm text-stone-600">เปิดสิทธิ์ตำแหน่งของเว็บนี้ เพื่อเห็นตัวคุณและทางเลี้ยวบนแผนที่</p>}
+      {denied && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">เปิดสิทธิ์ตำแหน่งของเว็บนี้ก่อน คุณและลูกค้าจึงจะเห็นตำแหน่งบนแผนที่</p>}
     </article>
   );
 }

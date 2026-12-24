@@ -23,13 +23,11 @@ const shop = async (fn: string, body: object) => {
 const see = async (code: string) => (await shop('delivery', { code })).body;
 const round = (state: string) => rpc('set_round', { day: TODAY, depart: '11:30', state });
 const rider = () => rpc<RiderStatus>('rider_status');
-const push = async (at: number, spot = HOME, key?: string) =>
-  send(`/api/shop/gps/${key ?? (await rider()).key}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ id: 'rider', lat: String(spot.lat), lon: String(spot.lng), timestamp: String(at / 1000) }).toString() }, { DB: env.DB });
+const push = (spot = HOME) => rpc<RiderStatus>('rider_at', spot);
 
 beforeEach(async () => {
   await env.DB.batch([...['order_item_options', 'order_items', 'payments', 'orders', 'applied_ops', 'deliveries', 'delivery_rounds', 'delivery_routes'].map((t) => `DELETE FROM ${t}`),
-    'UPDATE route_usage SET n = 0', 'UPDATE rider SET seen_at = NULL, lat = NULL, lng = NULL, at = NULL'].map((q) => env.DB.prepare(q)));
+    'UPDATE route_usage SET n = 0', 'UPDATE rider SET lat = NULL, lng = NULL, at = NULL'].map((q) => env.DB.prepare(q)));
 });
 
 it('lets the customer pin their home until the rider leaves', async () => {
@@ -60,50 +58,33 @@ it('lets the owner set and remove a pin at any time', async () => {
 });
 it('shows the rider only while this round is out', async () => {
   const [mine, later] = [await add(), await add(bill({ depart: '13:00' }, { queueNo: 'A002' }))];
-  await push(Date.now());
-  expect(await rider()).toMatchObject({ seenAt: expect.any(String), at: null }); // อยู่ร้าน ไม่เก็บตำแหน่ง
+  expect(await push()).toEqual({ at: null }); // อยู่ร้าน ไม่เก็บตำแหน่ง
   await round('out');
   expect((await see(mine.code)).rider).toBeNull();
-  const now = Date.now() + 1000;
-  await push(now);
+  await push();
   expect((await see(mine.code)).rider).toMatchObject(HOME);
   expect((await see(later.code)).rider).toBeNull();
   await rpc('apply_op', { op: { opId: crypto.randomUUID(), at: new Date().toISOString(), kind: 'set_delivery', orderId: mine.id, status: 'delivered', reason: null } });
   expect((await see(mine.code)).rider).toBeNull();
   await round('back');
   expect((await rider()).at).toBeNull();
-  await push(Date.now());
-  expect((await rider()).at).toBeNull();
+  expect((await push()).at).toBeNull();
 });
-it('keeps only the newest point and answers 200 to anything, so the phone never gets stuck', async () => {
-  const { code } = await add();
+it('takes positions only from the owner and only inside Thailand', async () => {
+  await add();
   await round('out');
-  await env.DB.prepare('UPDATE delivery_rounds SET departed_at = ?').bind(new Date(Date.now() - 600_000).toISOString()).run();
-  const now = Date.now();
-  await push(now - 10_000);
-  await push(now - 60_000, { lat: 14, lng: 101 }); // ค้างส่งตอนเน็ตหลุด
-  await push(now - 3600_000, { lat: 14, lng: 101 });
-  expect((await see(code)).rider).toMatchObject(HOME);
-  expect((await push(now, { lat: 14, lng: 101 }, 'wrong')).status).toBe(200);
-  expect((await push(NaN)).status).toBe(200);
-  expect((await push(now + 3600_000, { lat: 14, lng: 101 })).status).toBe(200);
-  expect((await see(code)).rider).toMatchObject(HOME);
+  const res = await send('/api/rpc/rider_at', { method: 'POST', headers: json, body: JSON.stringify(HOME) }, { DB: env.DB });
+  expect(res.status).toBe(401);
+  expect((await post('rider_at', { lat: 51.5, lng: -0.1 })).status).toBe(400);
+  expect((await rider()).at).toBeNull();
+  expect((await push()).at).not.toBeNull();
 });
-it('cuts off a phone when the owner renews the key', async () => {
-  const old = (await rider()).key;
-  const fresh = await rpc<RiderStatus>('renew_rider_key');
-  expect(fresh.key).toMatch(/^[0-9a-f]{32}$/);
-  expect(fresh.key).not.toBe(old);
-  await push(Date.now(), HOME, old);
-  expect((await rider()).seenAt).toBeNull();
-});
-it('keeps the map settings and never shows the phone key to customers', async () => {
+it('keeps the map settings', async () => {
   await rpc('save_map', { shop: HOME });
   expect((await rpc<Bootstrap>('get_bootstrap')).settings.map).toEqual({ shop: HOME });
   const { code } = await add();
   const view = await see(code);
   expect(view.map).toEqual({ shop: HOME });
-  expect(JSON.stringify(view)).not.toContain((await rider()).key);
   expect((await post('save_map', { shop: { lat: 48.8, lng: 2.3 } })).status).toBe(400);
   await rpc('save_map', { shop: null });
 });

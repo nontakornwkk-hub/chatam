@@ -13,6 +13,10 @@ const ready = (page: Page) => page.evaluate(async () => { await navigator.servic
 test('sells ten bills without internet after a reload, and sends each one once', async ({ page, url, context }) => {
   await openApp(page, url);
   await ready(page);
+  await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
+  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await expect(page.getByText('พร้อมขายเงินสดตอนไม่มีเน็ตแล้ว')).toBeVisible();
+  await page.getByRole('tab', { name: 'ขาย', exact: true }).click();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('button', { name: /^ชาไทย/ })).toBeVisible();

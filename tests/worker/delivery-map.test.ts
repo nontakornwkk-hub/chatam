@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:test';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bootstrap } from '../../src/domain/api';
 import type { DeliveryView, RiderStatus } from '../../src/domain/delivery';
 import type { Order } from '../../src/domain/order';
+import type { Leg } from '../../src/domain/route';
 import worker from '../../worker/index';
 import { asOwner, createOp, order, post, rpc, send, statusOp } from './helpers';
 
@@ -173,6 +174,40 @@ it('falls back to a rough time when the way cannot be worked out', async () => {
   await env.DB.batch([env.DB.prepare('UPDATE route_usage SET n = 0'), env.DB.prepare('UPDATE rider SET at = ?').bind(new Date(Date.now() - 100_000).toISOString())]);
   expect((await seeRoute(code)).route).toBeNull(); // สัญญาณเก่า
   expect(asked).toHaveBeenCalledTimes(1);
+});
+describe('the way through a whole round', () => {
+  const FAR = { lat: 13.77, lng: 100.52 };
+  const ask = async (points: object[], over: object = { GEOAPIFY_KEY: 'secret-key' }) => {
+    const res = await send('/api/rpc/round_way', { method: 'POST', headers: json, body: JSON.stringify({ points }) }, { ...asOwner, ...over });
+    return { status: res.status, body: (await res.json()) as { legs: Leg[] | null } };
+  };
+  const used = () => env.DB.prepare('SELECT n FROM route_usage').first('n');
+  const answer = (legs: number) => vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ features: [{
+    properties: { time: 900, legs: Array.from({ length: legs }, () => ({ time: 450, distance: 1800.4 })) },
+    geometry: { type: 'MultiLineString', coordinates: Array.from({ length: legs }, () => [[100.49, 13.74], [100.5, 13.75]]) } }] })));
+
+  it('gives one leg per stop and counts each one', async () => {
+    const asked = answer(2);
+    const { body } = await ask([START, HOME, FAR]);
+    expect(body.legs).toEqual(Array(2).fill({ path: [[100.49, 13.74], [100.5, 13.75]], seconds: 450, meters: 1800 }));
+    expect(new URL(String(asked.mock.calls[0]![0])).searchParams.get('waypoints')).toBe('13.74,100.49|13.7563,100.5018|13.77,100.52');
+    expect(await used()).toBe(2);
+  });
+  it('answers without a way when it has no key, no quota left or a strange reply', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const asked = answer(1);
+    expect((await ask([START, HOME], {})).body.legs).toBeNull();
+    await env.DB.prepare('UPDATE route_usage SET n = 1999, day = ?').bind(new Date().toISOString().slice(0, 10)).run();
+    expect((await ask([START, HOME, FAR])).body.legs).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+    await env.DB.prepare('UPDATE route_usage SET n = 0').run();
+    expect((await ask([START, HOME, FAR])).body.legs).toBeNull(); // ตอบมาช่วงเดียว
+    expect((await ask([START])).status).toBe(400);
+  });
+  it('is only for the owner', async () => {
+    const res = await send('/api/rpc/round_way', { method: 'POST', headers: json, body: JSON.stringify({ points: [START, HOME] }) }, { DB: env.DB });
+    expect(res.status).toBe(401);
+  });
 });
 it('forgets old pins together with the contact details', async () => {
   const { id } = await add(bill({ day: '2020-01-01' }));

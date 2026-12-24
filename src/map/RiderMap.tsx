@@ -1,25 +1,12 @@
 import { type GeoJSONSource, LngLatBounds } from 'maplibre-gl';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import type { Spot } from '../domain/delivery';
 import type { Path } from '../domain/route';
 import { Icon } from '../ui/Icon';
+import { Marker } from './Marker';
 import { HomePin } from './PinPicker';
 import { ROUTE } from './style';
-import { type MapView, pinElement, useMap } from './use-map';
-
-function Marker({ map, at, children }: { map: MapView; at: Spot; children: ReactNode }) {
-  const [el] = useState(() => document.createElement('div'));
-  const [first] = useState(at);
-  const pin = useRef<ReturnType<typeof pinElement>>(null);
-  useEffect(() => {
-    const p = pinElement(map, el, first);
-    pin.current = p;
-    return () => p.remove();
-  }, [map, el, first]);
-  useEffect(() => { pin.current?.move({ lat: at.lat, lng: at.lng }); }, [at.lat, at.lng]);
-  return createPortal(children, el);
-}
+import { useMap } from './use-map';
 
 /** จุดคนส่ง บ้านของลูกค้า และเส้นทางถ้ามี old คือสัญญาณขาดช่วง */
 export function RiderMap({ rider, home, path, old }: { rider: Spot; home: Spot | null; path: Path | null; old: boolean }) {

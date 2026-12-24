@@ -11,11 +11,14 @@ import { Icon } from '../../ui/Icon';
 import { CancelDialog } from '../queue/CancelDialog';
 import { moveToRound, setDelivery } from './actions';
 import { MapDialog } from './MapDialog';
+import { RiderView, wasRiding } from './RiderView';
 import { RoundPanel } from './RoundPanel';
 import { RoundPicker } from './RoundPicker';
 import { RoundsDialog } from './RoundsDialog';
 import { itemsOf, StopCard } from './StopCard';
 import { blockOf, type Rounds, useRounds } from './use-rounds';
+
+const isNarrow = () => window.matchMedia?.('(max-width: 1023px)').matches ?? false;
 
 type Props = { header?: ReactNode; onSell: () => void };
 export function DeliveryScreen({ header, onSell }: Props) {
@@ -41,10 +44,14 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
   const [pickedDepart, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<boolean | null>(null);
   const [dialog, setDialog] = useState<'rules' | 'add' | 'map' | null>(null);
+  const [riding, setRiding] = useState<boolean | null>(null);
+  const [resume] = useState(wasRiding);
   const [moving, setMoving] = useState<Stop | null>(null);
   const [cancelling, setCancelling] = useState<Stop | null>(null);
   const picked = r.rounds.find((x) => x.depart === pickedDepart) ?? nextRound(r);
   const open = opened ?? picked?.state === 'out';
+  // บนมือถือที่กำลังส่ง เปิดหน้าคนส่งให้เลย
+  const ride = riding ?? (picked?.state === 'out' && (resume || isNarrow()));
   const show = (depart: string) => { setPicked(depart); setOpened(true); };
   const returned = new Set(r.rounds.filter((x) => x.state === 'back').map((x) => x.depart));
   const problems = orders.filter(isStop).filter(({ delivery: d }) => d.status === 'failed' || (d.status === 'pending' && (d.day < r.day || (d.day === r.day && returned.has(d.depart)))));
@@ -80,9 +87,11 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
       </div>
       {picked && (
         <section aria-label="จุดส่งของรอบ" className={`side-panel side-width flex shrink-0 flex-col max-lg:fixed max-lg:inset-0 max-lg:z-10 max-lg:w-full max-lg:border-0 lg:rounded-[2rem] ${open ? '' : 'max-lg:hidden'}`}>
-          <RoundPanel key={picked.depart} round={picked} day={r.day} onMove={setMoving} onSell={onSell} onBack={() => setOpened(false)} />
+          <RoundPanel key={picked.depart} round={picked} day={r.day} onMove={setMoving} onSell={onSell} onBack={() => setOpened(false)}
+            onRide={() => { setPicked(picked.depart); setRiding(true); }} onLeft={() => { if (isNarrow()) setRiding(true); }} />
         </section>
       )}
+      {ride && picked && picked.stops.length > 0 && picked.state !== 'back' && <RiderView key={`rider ${picked.depart}`} round={picked} day={r.day} shop={catalog.settings.map?.shop ?? null} onClose={() => { setRiding(false); if (picked.state === 'out') setPicked(null); }} />}
       {dialog === 'rules' && <RoundsDialog rules={r.rules} onClose={() => setDialog(null)} />}
       {dialog === 'map' && <MapDialog map={catalog.settings.map ?? { shop: null }} onClose={() => setDialog(null)} />}
       {dialog === 'add' && <Dialog title="เพิ่มรอบวันนี้" onClose={() => setDialog(null)}><RoundPicker addOnly rounds={r} value="" onChange={(depart) => { setPicked(depart); setDialog(null); }} /></Dialog>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getBackend } from './backend';
 import { AuthGate } from './features/auth/AuthGate';
 import { DeliveryScreen } from './features/delivery/DeliveryScreen';
+import { wasRiding } from './features/delivery/RiderView';
 import { MembersScreen } from './features/members/MembersScreen';
 import { MenuScreen } from './features/menu/MenuScreen';
 import { QueueScreen } from './features/queue/QueueScreen';
@@ -20,7 +21,7 @@ export function App() {
 }
 
 function Shell() {
-  const [tab, setTab] = useState<TabId>('sell');
+  const [tab, setTab] = useState<TabId>(() => (wasRiding() ? 'delivery' : 'sell'));
   const update = useAppUpdate();
   useEffect(() => startSync(getBackend()), []);
   const header = <PageHeader tab={tab} update={update} />;

@@ -2,12 +2,20 @@ import type { Spot } from './delivery';
 
 /** ลำดับ [ลองจิจูด, ละติจูด] แบบเดียวกับ GeoJSON */
 export type Path = [number, number][];
+/** ทางหนึ่งช่วงระหว่างสองจุด */
+export type Leg = { path: Path; seconds: number; meters: number };
 /** ส่วนที่เหลือจากคนส่งถึงบ้าน */
 export type RouteLeft = { path: Path; meters: number; seconds: number; /** คิดจากเส้นตรง ไม่มีเส้นทางให้วาด */ rough?: boolean };
 
 const M = 111_320;
 /** ระยะใกล้ ๆ ถือว่าพื้นราบ คลาดน้อยมากในเมืองเดียวกัน */
 const flat = ([x, y]: readonly [number, number], lat: number): [number, number] => [x * M * Math.cos((lat * Math.PI) / 180), y * M];
+
+/** ระยะเส้นตรงเป็นเมตร */
+export function metersBetween(from: Spot, to: Spot): number {
+  const [a, b] = [flat([from.lng, from.lat], from.lat), flat([to.lng, to.lat], from.lat)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+}
 
 /** ตัดเส้นทางที่ผ่านแล้วออก off คือระยะห่างจากเส้นทางเป็นเมตร */
 export function routeLeft(path: Path, seconds: number, at: Spot): RouteLeft & { off: number } {
@@ -37,8 +45,7 @@ const DETOUR = 1.4;
 const METERS_PER_SECOND = 25 / 3.6;
 /** ตัวสำรองเมื่อไม่มีเส้นทางจริง */
 export function roughLeft(from: Spot, to: Spot): RouteLeft {
-  const [a, b] = [flat([from.lng, from.lat], from.lat), flat([to.lng, to.lat], from.lat)];
-  const meters = Math.hypot(a[0] - b[0], a[1] - b[1]) * DETOUR;
+  const meters = metersBetween(from, to) * DETOUR;
   return { path: [], meters: Math.round(meters), seconds: Math.round(meters / METERS_PER_SECOND), rough: true };
 }
 

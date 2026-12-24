@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { positionAbove, type Round, type RoundState, type Stop } from '../../domain/delivery';
-import { Dialog } from '../../ui/Dialog';
-import { ReasonForm } from '../../ui/ReasonForm';
+import { Icon } from '../../ui/Icon';
 import { moveStop, removeRound, setDelivery, setRound } from './actions';
+import { keepMyOrder } from './auto-order';
+import { FailDialog } from './FailDialog';
 import { RiderSignal } from './RiderSignal';
 import { clock, StopCard } from './StopCard';
 
-type Props = { round: Round; day: string; onMove: (s: Stop) => void; onSell: () => void; onBack: () => void };
+type Props = { round: Round; day: string; onMove: (s: Stop) => void; onSell: () => void; onBack: () => void; /** เปิดหน้าคนส่ง */ onRide: () => void; /** ออกส่งแล้ว */ onLeft: () => void };
 
 /** จุดส่งของรอบที่เลือก และขั้นถัดไปของรอบเพียงปุ่มเดียว */
-export function RoundPanel({ round, day, onMove, onSell, onBack }: Props) {
+export function RoundPanel({ round, day, onMove, onSell, onBack, onRide, onLeft }: Props) {
   const [failing, setFailing] = useState<Stop | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,11 @@ export function RoundPanel({ round, day, onMove, onSell, onBack }: Props) {
     setError(await work());
     setBusy(false);
   };
-  const go = (next: RoundState) => void run(() => setRound(day, depart, next));
+  const go = (next: RoundState) => void run(async () => {
+    const problem = await setRound(day, depart, next);
+    if (!problem && next === 'out') onLeft();
+    return problem;
+  });
   return (
     <>
       <div className="flex min-h-16 items-center gap-3 bg-brand px-5 max-lg:px-3">
@@ -36,9 +41,10 @@ export function RoundPanel({ round, day, onMove, onSell, onBack }: Props) {
             {state === 'open' && <button className="btn-soft" onClick={onSell}>ไปหน้าขาย</button>}
           </div>
         )}
+        {stops.length > 0 && state !== 'back' && <button className="btn-dark min-h-14 w-full text-lg" onClick={onRide}><Icon name="scooter" />{state === 'out' ? 'เปิดหน้าคนส่ง' : 'ดูทุกจุดบนแผนที่'}</button>}
         {stops.map((s, i) => (
           <StopCard key={s.id} stop={s} number={i + 1}
-            onUp={i > 0 && s.delivery.status === 'pending' && state !== 'back' ? () => void moveStop(s.id, positionAbove(stops, i)) : undefined}
+            onUp={i > 0 && s.delivery.status === 'pending' && state !== 'back' ? () => { keepMyOrder(day, depart); void moveStop(s.id, positionAbove(stops, i)); } : undefined}
             onMove={state === 'open' ? () => onMove(s) : undefined}
             onFailed={state === 'out' && s.delivery.status === 'pending' ? () => setFailing(s) : undefined}
             onDelivered={state === 'out' && s.delivery.status === 'pending' ? () => void setDelivery(s.id, 'delivered') : undefined}
@@ -66,11 +72,7 @@ export function RoundPanel({ round, day, onMove, onSell, onBack }: Props) {
         )}
         {state === 'back' && <p className="text-center font-semibold">กลับถึงร้าน {clock(round.returnedAt!)}</p>}
       </div>
-      {failing && (
-        <Dialog title={`ส่ง ${failing.queueNo} ไม่ได้`} onClose={() => setFailing(null)}>
-          <ReasonForm legend="เพราะอะไร" reasons={['โทรไม่ติด', 'หาที่อยู่ไม่เจอ', 'ลูกค้าขอเลื่อน']} submit="บันทึกว่าส่งไม่ได้" onSubmit={(r) => { void setDelivery(failing.id, 'failed', r); setFailing(null); }} />
-        </Dialog>
-      )}
+      {failing && <FailDialog stop={failing} onClose={() => setFailing(null)} />}
     </>
   );
 }

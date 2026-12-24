@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { type Spot } from '../src/domain/delivery';
-import { type Path, roughLeft, type RouteLeft, routeLeft } from '../src/domain/route';
+import { type Leg, type Path, roughLeft, type RouteLeft, routeLeft } from '../src/domain/route';
 import type { Env } from './env';
+import { spotSchema } from './settings';
 
 const API = 'https://api.geoapify.com/v1/routing';
 /** แผนฟรีให้ 3,000 ครั้งต่อวัน หยุดก่อนถึง */
@@ -15,23 +16,52 @@ const OLD_MS = 90_000;
 
 const point = z.tuple([z.number(), z.number()]).rest(z.number());
 const answer = z.object({ features: z.array(z.object({
-  properties: z.object({ time: z.number().positive() }),
+  properties: z.object({ time: z.number().nonnegative(), legs: z.array(z.object({ time: z.number().nonnegative(), distance: z.number().nonnegative() })).optional() }),
   geometry: z.union([z.object({ type: z.literal('MultiLineString'), coordinates: z.array(z.array(point)) }), z.object({ type: z.literal('LineString'), coordinates: z.array(point) })]),
 })).min(1) });
 
+const short = (line: z.infer<typeof point>[]): Path => line.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]);
+
 /** ไม่เผื่อรถติด เพราะแบบเผื่อให้เวลานานเกินจริงสำหรับมอเตอร์ไซค์ */
+async function ask(env: Env, points: Spot[]) {
+  const query = new URLSearchParams({ waypoints: points.map((p) => `${p.lat},${p.lng}`).join('|'), mode: 'scooter', apiKey: env.GEOAPIFY_KEY! });
+  const res = await fetch(`${env.ROUTE_URL ?? API}?${query}`, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error(String(res.status));
+  const { geometry: g, properties } = answer.parse(await res.json()).features[0]!;
+  return { lines: (g.type === 'LineString' ? [g.coordinates] : g.coordinates).map(short), properties };
+}
+const failed = (e: unknown) => {
+  console.error('route', e instanceof Error ? e.message.slice(0, 80).replace(/apiKey=\S+/g, '') : 'failed'); // ห้ามพิมพ์คีย์ลง log
+  return null;
+};
+
 async function askRoute(env: Env, from: Spot, to: Spot): Promise<{ seconds: number; path: Path } | null> {
-  const query = new URLSearchParams({ waypoints: `${from.lat},${from.lng}|${to.lat},${to.lng}`, mode: 'scooter', apiKey: env.GEOAPIFY_KEY! });
   try {
-    const res = await fetch(`${env.ROUTE_URL ?? API}?${query}`, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) throw new Error(String(res.status));
-    const { geometry: g, properties } = answer.parse(await res.json()).features[0]!;
-    const path = (g.type === 'LineString' ? g.coordinates : g.coordinates.flat()).map(([x, y]): [number, number] => [+x.toFixed(5), +y.toFixed(5)]);
+    const { lines, properties } = await ask(env, [from, to]);
+    const path = lines.flat();
     if (path.length < 2 || routeLeft(path, 1, from).off > 1000) throw new Error('SHAPE');
     return { seconds: properties.time, path };
   } catch (e) {
-    console.error('route', e instanceof Error ? e.message.slice(0, 80).replace(/apiKey=\S+/g, '') : 'failed'); // ห้ามพิมพ์คีย์ลง log
-    return null;
+    return failed(e);
+  }
+}
+
+const roundSchema = z.object({ points: z.array(spotSchema).min(2).max(100) });
+/** ทางผ่านทุกจุดตามลำดับ ให้เจ้าของดูทั้งรอบ คิดโควตาตามจำนวนช่วง legs เป็น null เมื่อขอไม่ได้ */
+export async function roundWay(db: D1Database, args: unknown, env: Env): Promise<{ legs: Leg[] | null }> {
+  const { points } = roundSchema.parse(args);
+  const need = points.length - 1;
+  if (!env.GEOAPIFY_KEY) return { legs: null };
+  const booked = await db.prepare('UPDATE route_usage SET n = CASE WHEN day = ?1 THEN n + ?2 ELSE ?2 END, day = ?1 WHERE id = 1 AND (day <> ?1 OR n + ?2 <= ?3)')
+    .bind(new Date().toISOString().slice(0, 10), need, DAILY_CAP).run();
+  if (!booked.meta.changes) return { legs: null };
+  try {
+    const { lines, properties: { legs } } = await ask(env, points);
+    if (legs?.length !== need || lines.length !== need || lines.some((l) => l.length === 0)) throw new Error('SHAPE');
+    // บ้านติดกันอาจได้จุดเดียว เส้นต้องมีสองจุดขึ้นไป
+    return { legs: lines.map((path, i) => ({ path: path.length > 1 ? path : [path[0]!, path[0]!], seconds: legs[i]!.time, meters: Math.round(legs[i]!.distance) })) };
+  } catch (e) {
+    return { legs: failed(e) };
   }
 }
 

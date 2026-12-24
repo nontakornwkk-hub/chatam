@@ -8,11 +8,11 @@ import { deleteMember, findMember, listMembers, memberOrders, saveMember } from 
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
 import { forgetRider, renewRiderKey, riderPoint, riderStatus } from './rider';
-import { forgetRoutes } from './route';
+import { forgetRoutes, roundWay } from './route';
 import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
 
-const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
+const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => Promise<unknown>>([
   ['get_bootstrap', getBootstrap],
   ['apply_op', applyOp],
   ['get_queue_version', getQueueVersion],
@@ -36,6 +36,7 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['remove_round', removeRound],
   ['set_pin', setPin],
   ['save_map', saveMap],
+  ['round_way', roundWay],
   ['rider_status', riderStatus],
   ['renew_rider_key', renewRiderKey],
   ['set_qr_open', setQrOpen],

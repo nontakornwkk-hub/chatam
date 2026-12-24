@@ -1,0 +1,69 @@
+import { z } from 'zod';
+import type { Device, Settings } from '../src/domain/api';
+import { isPromptPayId } from '../src/domain/promptpay';
+import { Refused } from './env';
+
+const settingsSchema = z
+  .object({
+    shopName: z.string().trim().min(1).max(80),
+    promptpayId: z.string().trim().refine((v) => v === '' || isPromptPayId(v)),
+    dayCutoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    warnMin: z.number().int().min(1).max(240),
+    lateMin: z.number().int().min(1).max(240),
+  })
+  .refine((s) => s.warnMin < s.lateMin);
+const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().trim().min(1).max(60) });
+
+type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
+  points_on: number; points_earn_per: number; points_redeem: number; points_value: number };
+
+export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
+export const toSettings = (r: SettingsRow): Settings => ({
+  shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
+  points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
+});
+export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
+
+export async function saveSettings(db: D1Database, args: unknown) {
+  const s = settingsSchema.parse(args);
+  await db
+    .prepare('UPDATE settings SET shop_name = ?, promptpay_id = ?, day_cutoff = ?, warn_min = ?, late_min = ?, catalog_version = catalog_version + 1 WHERE id = 1')
+    .bind(s.shopName, s.promptpayId, s.dayCutoff, s.warnMin, s.lateMin)
+    .run();
+  return { ok: true };
+}
+
+const rulesSchema = z.object({
+  on: z.boolean(), earnPer: z.number().int().min(100).max(1_000_000), redeemPoints: z.number().int().min(1).max(100_000), redeemValue: z.number().int().min(100).max(1_000_000),
+});
+export async function savePointRules(db: D1Database, args: unknown) {
+  const r = rulesSchema.parse(args);
+  await db.prepare('UPDATE settings SET points_on = ?, points_earn_per = ?, points_redeem = ?, points_value = ?, catalog_version = catalog_version + 1 WHERE id = 1')
+    .bind(+r.on, r.earnPer, r.redeemPoints, r.redeemValue).run();
+  return { ok: true };
+}
+
+/** เครื่องแรกที่ลงทะเบียนเป็นเครื่องหลักทันที */
+export async function registerDevice(db: D1Database, args: unknown) {
+  const d = deviceSchema.parse(args);
+  await db.batch([
+    db
+      .prepare(`INSERT INTO devices (id, name, is_main) VALUES (?1, ?2, NOT EXISTS (SELECT 1 FROM devices WHERE is_main = 1))
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name`)
+      .bind(d.id, d.name),
+    db.prepare('UPDATE settings SET catalog_version = catalog_version + 1 WHERE id = 1'),
+  ]);
+  return { ok: true };
+}
+
+export async function setMainDevice(db: D1Database, args: unknown) {
+  const { id } = deviceSchema.pick({ id: true }).parse(args);
+  const known = 'EXISTS (SELECT 1 FROM devices WHERE id = ?1)';
+  const [, set] = await db.batch([
+    db.prepare(`UPDATE devices SET is_main = 0 WHERE is_main = 1 AND ${known}`).bind(id),
+    db.prepare('UPDATE devices SET is_main = 1 WHERE id = ?1').bind(id),
+    db.prepare('UPDATE settings SET catalog_version = catalog_version + 1 WHERE id = 1'),
+  ]);
+  if (!set?.meta.changes) throw new Refused('DEVICE_NOT_FOUND');
+  return { ok: true };
+}

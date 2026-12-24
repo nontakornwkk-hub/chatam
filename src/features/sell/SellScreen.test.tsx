@@ -49,7 +49,7 @@ describe('selling', () => {
     expect((await db.orders.toArray())[0]).toMatchObject({ queueNo: 'A001', total: 4500, received: 4500, status: 'waiting' });
     expect((await db.counters.toArray())[0]!.last).toBe(1);
     await user.click(button('บิลใหม่'));
-    expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
+    expect(screen.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeTruthy();
   });
   it('gives change for typed cash and refuses too little', async () => {
     await open();
@@ -149,7 +149,7 @@ describe('paying on a slow connection', () => {
     await user.click(button(/^เงินสด/));
     await user.click(await screen.findByRole('button', { name: 'พอดี' }));
     expect(await screen.findByText(/บันทึกบิลแล้ว/)).toBeTruthy();
-    expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
+    expect(screen.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeTruthy();
     await user.click(button('ปิด'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await db.orders.count()).toBe(1);
@@ -191,7 +191,7 @@ it('survives a drink leaving the menu while its options are open', async () => {
   await act(() => db.setMeta('catalog', gone));
   expect(await screen.findByText('เมนูนี้เลิกขายแล้ว')).toBeTruthy();
   await user.click(button('ปิด'));
-  expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
+  expect(screen.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeTruthy();
 });
 
 describe('members', () => {
@@ -203,7 +203,7 @@ describe('members', () => {
   async function pick(action: string) {
     await addThai();
     await user.click(await screen.findByRole('button', { name: 'อีกชิ้น ชาไทย' }));
-    await user.click(button('สมาชิก'));
+    await user.click(button('เลือกสมาชิก'));
     await user.type(await screen.findByLabelText('เบอร์โทรลูกค้า'), '081-234-5678{Enter}');
     await user.click(await screen.findByRole('button', { name: action }));
   }
@@ -250,7 +250,7 @@ describe('members', () => {
     expect(screen.getByText('สมาชิก 5678 · 0 แต้ม')).toBeTruthy();
     await user.click(button('เอา สมาชิก 5678 ออกจากบิล'));
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-    await user.click(button('สมาชิก'));
+    await user.click(button('เลือกสมาชิก'));
     await user.type(await screen.findByLabelText('เบอร์โทรลูกค้า'), '0812345678{Enter}');
     await user.click(await screen.findByRole('button', { name: 'สะสมแต้มให้เบอร์นี้' }));
     expect(screen.queryByRole('button', { name: /^ใช้ 100/ })).toBeNull();
@@ -261,6 +261,6 @@ describe('members', () => {
   it('hides members while points are off', async () => {
     await open({ change: (c) => { c.settings.points.on = false; } });
     await addThai();
-    expect(screen.queryByRole('button', { name: 'สมาชิก' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'เลือกสมาชิก' })).toBeNull();
   });
 });

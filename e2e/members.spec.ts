@@ -6,7 +6,7 @@ async function sellTo(page: Page, phone: string, action: string, name?: string) 
   await page.getByRole('button', { name: /^ชาไทย/ }).click();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: 'อีกชิ้น ชาไทย' }).click();
-  await page.getByRole('button', { name: 'สมาชิก', exact: true }).click();
+  await page.getByRole('button', { name: 'เลือกสมาชิก' }).click();
   await expect(page.getByLabel('เบอร์โทรลูกค้า')).toBeFocused();
   await page.keyboard.type(phone);
   await page.keyboard.press('Enter');
@@ -21,6 +21,7 @@ async function payCash(page: Page) {
 test('a customer joins, collects, redeems, and gets points back on a refund', async ({ page, url }) => {
   await openApp(page, url);
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
+  await page.getByRole('button', { name: 'สมาชิกและแต้ม' }).click();
   await page.getByLabel('แลกครั้งละ (แต้ม)').fill('5');
   await page.getByLabel('ลดให้ (บาท)').fill('20');
   await expect(page.getByText('ซื้อครบ 50 บาท ได้ลด 20 บาท')).toBeVisible();
@@ -49,7 +50,6 @@ test('a customer joins, collects, redeems, and gets points back on a refund', as
   await page.getByRole('tab', { name: 'สมาชิก' }).click();
   await page.getByRole('button', { name: 'ดู เมย์ 9 แต้ม' }).click();
   await expect(page.getByText('ยกเลิกแล้ว ไม่นับแต้ม')).toBeVisible();
-  await page.getByRole('button', { name: 'ปิด' }).click();
   await page.getByRole('tab', { name: 'ยอดขาย' }).click();
   await expect(page.getByRole('group', { name: 'สมัครใหม่' })).toContainText('1 คน');
   await expect(page.getByRole('group', { name: 'ยอดจากสมาชิก' })).toContainText('90');
@@ -68,6 +68,7 @@ test('adds, finds and deletes a member', async ({ page, url }) => {
   await page.getByLabel('ค้นหาสมาชิก').fill('9999');
   await expect(page.getByRole('button', { name: /^ดู/ })).toHaveCount(1);
   await page.getByRole('button', { name: /^ดู บอย/ }).click();
+  await page.getByRole('button', { name: 'แก้ไข', exact: true }).click();
   await page.getByLabel('เบอร์โทร').fill('0812345678');
   await page.getByRole('button', { name: 'บันทึก' }).click();
   await expect(page.getByText('เบอร์นี้เป็นของสมาชิกคนอื่นแล้ว')).toBeVisible();
@@ -76,4 +77,17 @@ test('adds, finds and deletes a member', async ({ page, url }) => {
   await expect(page.getByText('ไม่พบสมาชิกที่ค้นหา')).toBeVisible();
   await page.getByLabel('ค้นหาสมาชิก').fill('');
   await expect(page.getByRole('button', { name: /^ดู/ })).toHaveCount(1);
+  // จอมือถือ ข้อมูลเปิดทับรายชื่อ และหายไปเองเมื่อคนนั้นถูกลบ
+  await page.setViewportSize({ width: 390, height: 844 });
+  const detail = page.getByRole('region', { name: 'ข้อมูลสมาชิก' });
+  await expect(detail).toBeHidden();
+  await page.getByRole('button', { name: /^ดู เมย์/ }).click();
+  await expect(detail).toContainText('081-234-5678');
+  await detail.getByRole('button', { name: 'กลับ' }).click();
+  await expect(detail).toBeHidden();
+  await page.getByRole('button', { name: /^ดู เมย์/ }).click();
+  await detail.getByRole('button', { name: 'แก้ไข' }).click();
+  await page.getByRole('button', { name: 'ลบสมาชิก' }).click();
+  await page.getByRole('button', { name: 'ยืนยันลบสมาชิก' }).click();
+  await expect(page.getByText('ยังไม่มีสมาชิก')).toBeVisible();
 });

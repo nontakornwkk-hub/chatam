@@ -41,7 +41,7 @@ test('a held bill survives a reload', async ({ page, url }) => {
   await page.getByRole('button', { name: /^ลาเต้/ }).click();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: 'พักบิล', exact: true }).click();
-  await expect(page.getByText('ยังไม่มีรายการ')).toBeVisible();
+  await expect(page.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: /^บิลที่พักไว้/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /ลาเต้ x1/ }).click();

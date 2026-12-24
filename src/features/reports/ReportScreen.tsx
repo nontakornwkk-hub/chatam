@@ -9,7 +9,8 @@ import { fillHours, type Preset, presetRange, previousRange, type Range } from '
 import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
 import { db } from '../../local/db';
-import { Icon, type IconName } from '../../ui/Icon';
+import { Icon } from '../../ui/Icon';
+import { Tile } from '../../ui/Tile';
 import { Avatar } from '../members/parts';
 import { reportCsv } from './csv';
 
@@ -61,7 +62,7 @@ function Report({ settings }: { settings: Settings }) {
             <label>ถึง <input type="date" className="field w-auto" value={range.to} max={today} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
           </div>
         )}
-        {unsent > 0 && <p role="status" className="rounded-xl bg-amber-200 p-3 font-semibold">ยังไม่รวม {unsent} บิลที่รอส่ง</p>}
+        {unsent > 0 && <p role="status" className="rounded-2xl bg-amber-200 p-3 font-semibold">ยังไม่รวม {unsent} บิลที่รอส่ง</p>}
         {badRange ? <p role="alert" className="p-6 text-center">เลือกวันเริ่มให้มาก่อนวันสิ้นสุด</p>
           : problem ? <p role="status" className="p-6 text-center text-lg">{problem}</p>
           : current ? <Figures report={current.report} range={range} versus={current.versus} cutoff={settings.dayCutoff} /> : <p role="status" className="p-6 text-center">กำลังรวมยอด…</p>}
@@ -92,21 +93,21 @@ function Figures({ report: r, range, versus, cutoff }: FiguresProps) {
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-[2fr_3fr]">
-        <div role="group" aria-label="ยอดสุทธิ" className="flex flex-col justify-between gap-3 rounded-3xl bg-brand p-6">
+        <div role="group" aria-label="ยอดสุทธิ" className="flex flex-col justify-between gap-3 rounded-[1.75rem] bg-brand p-6">
           <p className="flex justify-between gap-2 font-semibold"><span>ยอดสุทธิ</span><span>{shortDay(range.from)}{range.to !== range.from && ` - ${shortDay(range.to)}`}</span></p>
           <p className="text-6xl leading-none font-bold tabular-nums">{formatBaht(r.net)}<span className="ml-2 text-xl">บาท</span></p>
           {r.previousNet !== null && <Versus net={r.net} previous={r.previousNet} label={versus} />}
         </div>
         <div className={`grid gap-3 ${r.discounts !== 0 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-3'}`}>
-          <Figure icon="receipt" name="บิลที่ขาย" value={String(r.bills)} unit="บิล" />
-          <Figure icon="reports" name="เฉลี่ยต่อบิล" value={r.bills > 0 ? formatBaht(Math.round(gross / r.bills / 100) * 100) : '-'} unit={r.bills > 0 ? 'บาท' : ''} />
-          {r.discounts !== 0 && <Figure icon="tag" name="ส่วนลด" value={formatBaht(r.discounts)} unit="บาท" />}
-          <Figure icon="refund" name="คืนเงิน" value={formatBaht(r.refunds)} unit={r.refundBills > 0 ? `บาท · ${r.refundBills} บิล` : 'บาท'} />
+          <Tile tone="mint" name="บิลที่ขาย" value={String(r.bills)} note="บิล" />
+          <Tile tone="sky" name="เฉลี่ยต่อบิล" value={r.bills > 0 ? formatBaht(Math.round(gross / r.bills / 100) * 100) : '-'} note={r.bills > 0 ? 'บาท' : undefined} />
+          {r.discounts !== 0 && <Tile tone="butter" name="ส่วนลด" value={formatBaht(r.discounts)} note="บาท" />}
+          <Tile tone="orange" name="คืนเงิน" value={formatBaht(r.refunds)} note={r.refundBills > 0 ? `บาท · ${r.refundBills} บิล` : 'บาท'} />
         </div>
       </div>
       {empty && (
         <div className="card flex flex-col items-center gap-3 p-10 text-center">
-          <span className="grid size-20 place-items-center rounded-full bg-brand-soft text-brand-press"><Icon name="reports" className="size-10" /></span>
+          <span className="grid size-20 place-items-center rounded-full bg-white text-brand-press"><Icon name="reports" className="size-10" /></span>
           <p className="text-lg font-semibold">ไม่มียอดขายในช่วงนี้</p>
         </div>
       )}
@@ -140,8 +141,8 @@ function Card({ title, note, badge, wide, children }: { title: string; note?: st
   return (
     <section aria-label={title} className={`card relative flex min-w-0 basis-80 flex-col p-5 ${wide ? 'grow-[2]' : 'grow'}`}>
       <div className="mb-4 flex items-start justify-between gap-3">
-        <div><h2 className="text-xl font-bold">{title}</h2>{note && <p className="text-sm text-stone-600">{note}</p>}</div>
-        {badge && <span className="shrink-0 rounded-full bg-brand-tint px-3 py-1 text-sm font-bold">{badge}</span>}
+        <div><h2 className="text-xl font-semibold">{title}</h2>{note && <p className="text-sm text-stone-600">{note}</p>}</div>
+        {badge && <span className="shrink-0 rounded-xl bg-brand-tint px-3 py-1 text-sm font-semibold">{badge}</span>}
       </div>
       {children}
     </section>
@@ -192,19 +193,19 @@ function Members({ members: m }: { members: SalesReport['members'] }) {
   return (
     <Card title="สมาชิก" note="ลูกค้าที่มาบ่อยสุดในช่วงนี้">
       <div className="mb-3 grid grid-cols-2 gap-2">
-        {([['สมัครใหม่', `${m.joined} คน`], ['ยอดจากสมาชิก', formatBaht(m.net)]] as const).map(([name, value]) => <div key={name} role="group" aria-label={name} className="rounded-2xl bg-brand-soft p-3"><p className="text-sm text-stone-600">{name}</p><p className="text-xl font-bold tabular-nums">{value}</p></div>)}
+        {([['สมัครใหม่', `${m.joined} คน`], ['ยอดจากสมาชิก', formatBaht(m.net)]] as const).map(([name, value]) => <div key={name} role="group" aria-label={name} className="rounded-2xl bg-white p-3"><p className="text-sm text-stone-600">{name}</p><p className="text-xl font-bold tabular-nums">{value}</p></div>)}
       </div>
       {m.top.length > 0 ? (
         <ul>
           {m.top.map((x) => (
             <li key={x.id} className="flex items-center gap-3 py-2">
-              <Avatar name={x.name} className="size-10 text-lg" />
+              <Avatar name={x.name} className="size-10 bg-brand-tint text-lg" />
               <span className="min-w-0 flex-1"><span className="block truncate text-lg leading-tight">{memberName(x)}</span><span className="text-sm text-stone-600">{x.bills} บิล</span></span>
               <span className="text-lg font-semibold tabular-nums">{formatBaht(x.amount)}</span>
             </li>
           ))}
         </ul>
-      ) : <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center text-stone-600"><span className="grid size-14 place-items-center rounded-full bg-brand-soft text-brand-press"><Icon name="members" className="size-7" /></span>ยังไม่มีสมาชิกซื้อในช่วงนี้</div>}
+      ) : <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center text-stone-600"><span className="grid size-14 place-items-center rounded-full bg-white text-brand-press"><Icon name="members" className="size-7" /></span>ยังไม่มีสมาชิกซื้อในช่วงนี้</div>}
     </Card>
   );
 }
@@ -220,7 +221,7 @@ function Ranking({ title, note, rows }: { title: string; note: string; rows: { k
         <tbody>
           {(all ? rows : rows.slice(0, SHORT)).map((p, i) => (
             <tr key={p.key}>
-              <td className="w-11 py-2"><span className={`grid size-8 place-items-center rounded-xl text-base font-bold ${i === 0 ? 'bg-brand' : 'bg-brand-soft'}`}>{i + 1}</span></td>
+              <td className="w-11 py-2"><span className={`grid size-8 place-items-center rounded-xl text-base font-bold ${i === 0 ? 'bg-brand' : 'bg-white'}`}>{i + 1}</span></td>
               <td className="py-2">
                 <span className="leading-tight">{p.name}{p.detail && <span className="text-sm text-stone-600"> {p.detail}</span>}</span>
                 <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-brand" style={{ width: `${(Math.max(0, p.amount) / top) * 100}%` }} />
@@ -233,14 +234,5 @@ function Ranking({ title, note, rows }: { title: string; note: string; rows: { k
       </table>
       {rows.length > SHORT && <div className="mt-auto pt-3"><button className="btn-soft w-full" onClick={() => setAll(!all)}>{all ? 'ย่อ' : `ดูทั้งหมด ${rows.length}`}</button></div>}
     </Card>
-  );
-}
-
-function Figure({ icon, name, value, unit }: { icon: IconName; name: string; value: string; unit: string }) {
-  return (
-    <div role="group" aria-label={name} className="card flex flex-col justify-between gap-3 p-4 sm:p-5">
-      <span className="grid size-11 place-items-center rounded-full bg-brand-soft text-brand-press"><Icon name={icon} /></span>
-      <div><p className="text-stone-600 max-sm:text-sm">{name}</p><p className="text-3xl leading-tight font-bold tabular-nums max-sm:text-2xl">{value}</p><p className="text-sm text-stone-600">{unit}</p></div>
-    </div>
   );
 }

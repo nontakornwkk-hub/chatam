@@ -91,7 +91,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
               className="chip">{c.name}</button>
           ))}
         </div>
-        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-3 overflow-y-auto rounded-[1.75rem]">
+        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(max(9.25rem,11.5vw),1fr))] gap-3 overflow-y-auto rounded-[1.75rem]">
           {catalog.products.length === 0 && <p className="col-span-full p-8 text-center text-stone-600">ยังไม่มีเมนู เพิ่มได้ที่แท็บเมนู</p>}
           {wanted && products.length === 0 && catalog.products.length > 0 && <p className="col-span-full p-8 text-center text-stone-600">ไม่พบเมนูที่ค้นหา</p>}
           {products.map((p) => (
@@ -116,7 +116,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
           <span>ดูบิล {cups} ชิ้น</span><span>{formatBaht(total)} บาท</span>
         </button>
       </div>
-      <div className={`w-80 shrink-0 lg:w-88 min-[1600px]:w-md max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
+      <div className={`side-width shrink-0 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
         <CartPanel catalog={catalog} cart={cart} price={price} rules={rules} busy={checking} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProductId(null)} onAdd={(line) => { cart.add(line); setProductId(null); }} />}

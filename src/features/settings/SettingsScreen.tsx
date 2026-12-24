@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { getBackend } from '../../backend';
 import type { Catalog } from '../../domain/api';
 import { isPromptPayId } from '../../domain/promptpay';
@@ -13,13 +13,25 @@ export function SettingsScreen() {
   const catalog = useCatalog();
   const deviceId = useDeviceId();
   if (!catalog || !deviceId) return null;
+  return <Sections catalog={catalog} deviceId={deviceId} />;
+}
+
+/** ทุกหมวดอยู่ในหน้าตลอด แค่ซ่อนไว้ สลับหมวดแล้วสิ่งที่พิมพ์ค้างจึงไม่หาย */
+function Sections({ catalog, deviceId }: { catalog: Catalog; deviceId: string }) {
+  const { points } = catalog.settings;
+  const sections: [string, ReactNode][] = [
+    ['ร้านและคิว', <ShopForm catalog={catalog} />],
+    ...(points ? [['สมาชิกและแต้ม', <PointsForm rules={points} />] as [string, ReactNode]] : []),
+    ['เครื่องนี้', <><DeviceForm catalog={catalog} deviceId={deviceId} /><SignOut /></>],
+  ];
+  const [picked, setPicked] = useState('ร้านและคิว');
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        <ShopForm catalog={catalog} />
-        {catalog.settings.points && <PointsForm rules={catalog.settings.points} />}
-        <DeviceForm catalog={catalog} deviceId={deviceId} />
-        <SignOut />
+    <div className="flex h-full flex-col gap-3 lg:flex-row lg:items-start">
+      <div role="group" aria-label="หมวดการตั้งค่า" className="flex shrink-0 gap-2 overflow-x-auto lg:w-60 lg:flex-col lg:rounded-[1.75rem] lg:bg-panel lg:p-2">
+        {sections.map(([name]) => <button key={name} className="chip lg:min-h-14 lg:justify-start" aria-pressed={picked === name} onClick={() => setPicked(name)}>{name}</button>)}
+      </div>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:h-full">
+        {sections.map(([name, content]) => <div key={name} hidden={picked !== name} className="max-w-3xl space-y-3">{content}</div>)}
       </div>
     </div>
   );
@@ -54,7 +66,7 @@ function ShopForm({ catalog }: { catalog: Catalog }) {
   };
   return (
     <form onSubmit={save} className="card space-y-4 p-5" noValidate>
-      <h2 className="text-xl font-bold">ร้าน</h2>
+      <h2 className="text-xl font-semibold">ร้านและคิว</h2>
       {field('shopName', 'ชื่อร้าน', { maxLength: 80 })}
       {field('promptpayId', 'หมายเลขพร้อมเพย์', { inputMode: 'tel', autoComplete: 'off' })}
       {field('dayCutoff', 'เริ่มนับวันใหม่เวลา', { type: 'time', required: true })}
@@ -62,8 +74,8 @@ function ShopForm({ catalog }: { catalog: Catalog }) {
         {field('warnMin', 'คิวเป็นสีเหลืองที่ (นาที)', { inputMode: 'numeric' })}
         {field('lateMin', 'คิวเป็นสีแดงที่ (นาที)', { inputMode: 'numeric' })}
       </div>
-      {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-xl p-3 font-semibold ${message.ok ? 'bg-brand-soft' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
-      <button className="btn-main w-full" disabled={busy}>บันทึกการตั้งค่า</button>
+      {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-2xl p-3 font-semibold ${message.ok ? 'bg-mint' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
+      <button className="btn-main min-h-14 w-full text-lg" disabled={busy}>บันทึกการตั้งค่า</button>
     </form>
   );
 }
@@ -75,13 +87,13 @@ function DeviceForm({ catalog, deviceId }: { catalog: Catalog; deviceId: string 
   const run = async (fn: string, args: Record<string, unknown>) => setError(await saveAndRefresh(() => getBackend().call(fn, args)));
   return (
     <section className="card space-y-4 p-5">
-      <h2 className="text-xl font-bold">เครื่องนี้</h2>
+      <h2 className="text-xl font-semibold">เครื่องนี้</h2>
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run('register_device', { id: deviceId, name: name.trim() }); }}>
         <label className="flex-1"><span className="mb-1 block font-semibold">ชื่อเครื่อง</span><input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
         <button className="btn-soft" disabled={!name.trim() || name.trim() === me?.name}>เปลี่ยนชื่อ</button>
       </form>
       {me?.isMain ? (
-        <p className="rounded-xl bg-brand-soft p-3"><strong>เครื่องนี้เป็นเครื่องหลัก</strong><br />ขายเงินสดได้แม้ไม่มีเน็ต</p>
+        <p className="rounded-2xl bg-white p-4"><strong>เครื่องนี้เป็นเครื่องหลัก</strong><br />ขายเงินสดได้แม้ไม่มีเน็ต</p>
       ) : (
         <>
           <p>เครื่องหลักตอนนี้คือ {catalog.devices.find((d) => d.isMain)?.name ?? 'ยังไม่มี'} เฉพาะเครื่องหลักที่ขายได้ตอนไม่มีเน็ต ก่อนเปลี่ยน ให้เครื่องหลักเดิมต่อเน็ตและส่งบิลให้ครบ</p>

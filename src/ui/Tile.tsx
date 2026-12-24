@@ -6,7 +6,7 @@ export function Tile({ name, value, note, tone }: { name: string; value: string;
   return (
     <div role="group" aria-label={name} className={`flex min-w-0 flex-col rounded-[1.6rem] px-4 py-3.5 ${TONES[tone]}`}>
       <span className="text-sm text-stone-700">{name}</span>
-      <span className="text-2xl leading-tight font-bold tabular-nums sm:text-3xl">{value}</span>
+      <span className="mt-auto pt-0.5 text-2xl leading-tight font-bold tabular-nums sm:text-3xl">{value}</span>
       {note && <span className="text-sm text-stone-700">{note}</span>}
     </div>
   );

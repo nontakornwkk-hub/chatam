@@ -12,7 +12,7 @@ import { setStatus } from './actions';
 import { CancelDialog } from './CancelDialog';
 
 const STATUS = {
-  waiting: { label: 'รอทำ', style: 'bg-brand-tint' },
+  waiting: { label: 'รอทำ', style: 'bg-white' },
   done: { label: 'เสร็จแล้ว', style: 'bg-emerald-100 text-emerald-900' },
   cancelled: { label: 'ยกเลิกแล้ว', style: 'bg-red-100 text-red-800' },
 };
@@ -82,11 +82,14 @@ export function OrderHistory({ settings }: { settings: Settings }) {
         )}
       </div>
       {picked && (
-        <section aria-label="รายละเอียดบิล" className={`flex w-80 shrink-0 flex-col gap-3 bg-panel p-3 max-lg:fixed max-lg:inset-0 max-lg:z-10 max-lg:w-full lg:rounded-[2rem] xl:w-96 ${open ? '' : 'max-lg:hidden'}`}>
-          <button className="btn-soft self-start lg:hidden" onClick={() => setOpen(false)}>กลับ</button>
-          <div className="min-h-0 flex-1 overflow-y-auto"><Receipt order={picked} shopName={settings.shopName} /></div>
+        <section aria-label="รายละเอียดบิล" className={`side-panel side-width flex shrink-0 flex-col max-lg:fixed max-lg:inset-0 max-lg:z-10 max-lg:w-full max-lg:border-0 lg:rounded-[2rem] ${open ? '' : 'max-lg:hidden'}`}>
+          <div className="flex min-h-16 items-center gap-3 bg-brand px-5 max-lg:px-3">
+            <button className="btn-soft lg:hidden" onClick={() => setOpen(false)}>กลับ</button>
+            <h2 className="text-xl font-semibold">รายละเอียดบิล</h2>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3"><Receipt order={picked} shopName={settings.shopName} /></div>
           {picked.status !== 'cancelled' && (
-            <div className="flex gap-2">
+            <div className="flex gap-2 p-3 pt-0">
               <button className="btn-soft min-h-14 flex-1 px-2 text-red-700" onClick={() => setCancelling(picked)}>ยกเลิกบิล</button>
               {picked.status === 'done' && <button className="btn-dark min-h-14 flex-1 px-2" onClick={() => void setStatus(picked, 'waiting').then(load)}>กลับเข้าคิว</button>}
             </div>

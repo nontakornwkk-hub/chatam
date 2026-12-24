@@ -1,6 +1,7 @@
 import { getBackend } from '../../backend';
 import type { Catalog } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
+import type { DeliveryDraft } from '../../domain/delivery';
 import type { SalePrice } from '../../domain/member';
 import type { Satang } from '../../domain/money';
 import type { Order, PayMethod } from '../../domain/order';
@@ -13,8 +14,8 @@ import type { Cart } from './use-cart';
 
 export type SaleInput = {
   orderId: string;
-  cart: Pick<Cart, 'lines' | 'service' | 'note' | 'table'>;
-  /** ยอดที่ลูกค้าเห็นตอนจ่าย */
+  cart: Pick<Cart, 'lines' | 'service' | 'note' | 'table'> & { delivery?: DeliveryDraft | null };
+  /** ยอดที่ลูกค้าเห็นตอนจ่าย รวมค่าส่งแล้ว */
   price: SalePrice;
   payMethod: PayMethod;
   received: Satang | null;
@@ -38,11 +39,12 @@ async function sell({ orderId, cart, price, payMethod, received, onSaved }: Sale
   const now = new Date();
   const day = businessDay(now, catalog.settings.dayCutoff);
   const isMain = catalog.devices.find((d) => d.id === device)?.isMain ?? false;
-  const { lines, service, note, table } = cart;
+  const { lines, service, note, table, delivery } = cart;
   const order: Order = {
     id: orderId, queueNo: isMain ? await nextQueueNo(day, await serverLast(day)) : '', businessDay: day, source: 'counter', service,
     status: 'waiting', lines, note: note.trim(), ...price, payMethod, received, createdAt: now.toISOString(),
     doneAt: null, cancelReason: null, table,
+    ...(service === 'delivery' && delivery && { delivery: { ...delivery, status: 'pending' as const, reason: null, settledAt: null, position: now.getTime() } }),
   };
   await enqueue({ opId: crypto.randomUUID(), at: order.createdAt, kind: 'create_order', order, deviceId: device });
   onSaved?.();

@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useEffect, useState } from 'react';
-import type { Order } from '../../domain/order';
+import { type ReactNode, useState } from 'react';
+import { dueTime, type Order } from '../../domain/order';
 import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { Icon } from '../../ui/Icon';
 import { TablesView } from '../tables/TablesView';
+import { useNow } from '../../ui/use-now';
 import { setStatus, setTable } from './actions';
 import { CancelDialog } from './CancelDialog';
 import { OrderCard } from './OrderCard';
@@ -15,14 +16,6 @@ import { PrepPanel } from './PrepPanel';
 const UNDO_MS = 30 * 60000;
 const UNDO_COUNT = 3;
 
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 5000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** จอกว้างแบ่งสองฝั่งเหมือนหน้าขาย จอแคบเรียงเป็น ต้องทำรวม การ์ด แล้วเสร็จล่าสุด */
 export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: () => void }) {
@@ -36,7 +29,8 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
   const [moving, setMoving] = useState<Order | null>(null);
   if (!orders || !settings) return header;
 
-  const waiting = orders.filter((o) => o.status === 'waiting');
+  const cutoff = settings.dayCutoff;
+  const waiting = orders.filter((o) => o.status === 'waiting').sort((a, b) => dueTime(a, cutoff) - dueTime(b, cutoff));
   const recent = orders
     .filter((o) => o.status === 'done' && o.doneAt && now.getTime() - Date.parse(o.doneAt) < UNDO_MS)
     .sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
@@ -57,7 +51,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
               {waiting.length === 0 ? <Empty onSell={onSell} /> : (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2.5 rounded-[1.75rem] bg-panel p-2.5">
                   {waiting.map((o) => (
-                    <OrderCard key={o.id} order={o} now={now} warnMin={settings.warnMin} lateMin={settings.lateMin} onDone={() => void setStatus(o, 'done')} onCancel={() => setCancelling(o)} onTable={catalog.tables?.length ? () => setMoving(o) : undefined} />
+                    <OrderCard key={o.id} order={o} now={now} warnMin={settings.warnMin} lateMin={settings.lateMin} cutoff={cutoff} onDone={() => void setStatus(o, 'done')} onCancel={() => setCancelling(o)} onTable={catalog.tables?.length ? () => setMoving(o) : undefined} />
                   ))}
                 </div>
               )}

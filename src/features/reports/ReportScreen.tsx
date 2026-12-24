@@ -5,6 +5,7 @@ import type { SalesReport, Settings } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
 import { memberName } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
+import { SERVICE_NAMES, type ServiceType } from '../../domain/order';
 import { fillHours, type Preset, presetRange, previousRange, type Range } from '../../domain/report-range';
 import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
@@ -79,7 +80,6 @@ function download(r: SalesReport, range: Range) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
-const SERVICES = { takeaway: 'กลับบ้าน', dine_in: 'ทานที่ร้าน' };
 
 const shortDay = (day: string) => new Date(day).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
@@ -89,7 +89,8 @@ function Figures({ report: r, range, versus, cutoff }: FiguresProps) {
   const hours = fillHours(r.hours, cutoff);
   const gross = r.net + r.refunds;
   const empty = r.bills === 0 && r.refunds === 0;
-  const service = (s: 'takeaway' | 'dine_in') => ({ name: SERVICES[s], value: r.services.find((x) => x.service === s)?.amount ?? 0 });
+  const service = (s: ServiceType) => ({ name: SERVICE_NAMES[s], value: r.services.find((x) => x.service === s)?.amount ?? 0 });
+  const delivery = service('delivery');
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-[2fr_3fr]">
@@ -117,7 +118,7 @@ function Figures({ report: r, range, versus, cutoff }: FiguresProps) {
           <Card title="เงินเข้า" note="หักเงินคืนแล้ว">
             <div className="space-y-6">
               <Split parts={[{ name: 'เงินสด', value: r.cash }, { name: 'พร้อมเพย์', value: r.promptpay }]} />
-              <Split parts={[service('takeaway'), service('dine_in')]} />
+              <Split parts={[service('takeaway'), service('dine_in'), ...(delivery.value !== 0 ? [delivery] : [])]} />
             </div>
           </Card>
         </div>
@@ -171,7 +172,7 @@ function Hours({ hours }: { hours: { hour: number; amount: number }[] }) {
 /** สองส่วนที่รวมกันเป็นยอดสุทธิ ส่วนที่ติดลบเพราะคืนเงินของวันก่อนจะไม่มีแถบ */
 function Split({ parts }: { parts: { name: string; value: number }[] }) {
   const sum = parts.reduce((s, p) => s + Math.max(0, p.value), 0);
-  const COLORS = ['bg-brand', 'bg-rail'];
+  const COLORS = ['bg-brand', 'bg-rail', 'bg-stone-400'];
   return (
     <div>
       <div aria-hidden className="flex h-4 gap-0.5 overflow-hidden rounded-full bg-stone-200">

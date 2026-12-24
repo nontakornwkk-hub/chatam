@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getBackend } from './backend';
 import { AuthGate } from './features/auth/AuthGate';
+import { DeliveryScreen } from './features/delivery/DeliveryScreen';
 import { MembersScreen } from './features/members/MembersScreen';
 import { MenuScreen } from './features/menu/MenuScreen';
 import { QueueScreen } from './features/queue/QueueScreen';
@@ -31,7 +32,8 @@ function Shell() {
           <SellScreen header={tab === 'sell' && header} />
         </div>
         {tab === 'queue' && <QueueScreen header={header} onSell={() => setTab('sell')} />}
-        {tab !== 'sell' && tab !== 'queue' && (
+        {tab === 'delivery' && <DeliveryScreen header={header} onSell={() => setTab('sell')} />}
+        {tab !== 'sell' && tab !== 'queue' && tab !== 'delivery' && (
           <div className="flex h-full flex-col gap-3">
             {header}
             <div className="min-h-0 flex-1">

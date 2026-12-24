@@ -21,6 +21,7 @@ export function reportCsv(r: SalesReport, fromDay: string, toDay: string): strin
     ['คืนเงิน', amount(r.refunds)],
     ['กลับบ้าน', amount(service('takeaway'))],
     ['ทานที่ร้าน', amount(service('dine_in'))],
+    ['จัดส่ง (รวมค่าส่ง)', amount(service('delivery'))],
     ['สมาชิกใหม่', String(r.members.joined)],
     ['ยอดจากสมาชิก', amount(r.members.net)],
     [],

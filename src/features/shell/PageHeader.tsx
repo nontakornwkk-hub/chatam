@@ -3,7 +3,7 @@ import type { TabId } from './NavRail';
 import { SyncBadge } from './SyncBadge';
 import { UpdatePrompt } from './UpdatePrompt';
 
-const TITLES: Record<TabId, string> = { sell: 'หน้าขาย', queue: 'คิวออเดอร์', tables: 'โต๊ะ', menu: 'จัดการเมนู', members: 'สมาชิก', reports: 'สรุปยอดขาย', settings: 'ตั้งค่าร้าน' };
+const TITLES: Record<TabId, string> = { sell: 'หน้าขาย', queue: 'คิวออเดอร์', tables: 'โต๊ะ', delivery: 'จัดส่ง', menu: 'จัดการเมนู', members: 'สมาชิก', reports: 'สรุปยอดขาย', settings: 'ตั้งค่าร้าน' };
 
 export function PageHeader({ tab, update }: { tab: TabId; update: ServiceWorker | null }) {
   const catalog = useCatalog();

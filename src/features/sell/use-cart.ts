@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import type { CartLine, Discount } from '../../domain/cart';
+import type { DeliveryDraft } from '../../domain/delivery';
 import type { BillMember } from '../../domain/member';
 import type { Satang } from '../../domain/money';
 import type { ServiceType } from '../../domain/order';
@@ -8,8 +9,8 @@ import type { OrderTable } from '../../domain/table';
 import { db } from '../../local/db';
 
 export type CartIssue = { lineId: string } & ({ kind: 'sold_out' } | { kind: 'price_changed'; oldPrice: Satang; newPrice: Satang });
-type Bill = { lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member: BillMember | null; usePoints: boolean; table: OrderTable | null };
-const EMPTY: Bill = { lines: [], discount: null, service: 'takeaway', note: '', member: null, usePoints: false, table: null };
+type Bill = { lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member: BillMember | null; usePoints: boolean; table: OrderTable | null; delivery: DeliveryDraft | null };
+const EMPTY: Bill = { lines: [], discount: null, service: 'takeaway', note: '', member: null, usePoints: false, table: null, delivery: null };
 
 const cupPrice = (l: CartLine) => l.unitPrice + l.options.reduce((s, o) => s + o.priceDelta, 0);
 const sameDrink = (a: CartLine, b: CartLine) =>
@@ -58,6 +59,7 @@ export function useCart(catalog: Catalog) {
     setDiscount: (discount: Discount) => update({ discount }),
     setService: (service: ServiceType) => update((b) => ({ service, table: service === 'dine_in' ? b.table : null })),
     setTable: (table: OrderTable | null) => update({ service: 'dine_in', table }),
+    setDelivery: (delivery: DeliveryDraft) => update({ service: 'delivery', delivery, table: null }),
     setNote: (note: string) => update({ note }),
     setMember: (member: BillMember | null) => update({ member, usePoints: false }),
     setUsePoints: (usePoints: boolean) => update({ usePoints }),
@@ -89,7 +91,7 @@ export function useCart(catalog: Catalog) {
         return row;
       });
       if (!held) return;
-      setBill({ lines: held.lines, discount: held.discount, service: held.service, note: held.note, member: held.member ?? null, usePoints: false, table: held.table ?? null });
+      setBill({ lines: held.lines, discount: held.discount, service: held.service, note: held.note, member: held.member ?? null, usePoints: false, table: held.table ?? null, delivery: held.delivery ?? null });
       setAccepted({});
     },
   };

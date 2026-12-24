@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import type { Catalog } from '../../domain/api';
+import type { DeliveryDraft } from '../../domain/delivery';
 import { priceSale } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
@@ -7,6 +8,7 @@ import { isPromptPayId } from '../../domain/promptpay';
 import { useCatalog, useIsMainDevice } from '../../local/catalog';
 import { lookUp } from '../members/lookup';
 import { useConnection } from '../../local/connection';
+import { blockOf, type Rounds, useRounds } from '../delivery/use-rounds';
 import { CartPanel, type PayBlocks } from './CartPanel';
 import { OptionSheet } from './OptionSheet';
 import { PaymentSheet } from './PaymentSheet';
@@ -21,12 +23,22 @@ export function SellScreen({ header }: { header?: ReactNode }) {
   return catalog ? <Sell catalog={catalog} header={header} /> : null;
 }
 
-function payBlocks(input: { online: boolean; isMain: boolean; total: number; promptpayId: string }): PayBlocks {
+/** รอบอาจเต็มหรือออกไปแล้วระหว่างคีย์บิลหรือพักบิลไว้ */
+function deliveryProblem(draft: DeliveryDraft | null, r: Rounds): string | null {
+  if (!draft) return 'ใส่ที่อยู่และรอบส่งก่อน';
+  const round = r.rounds.find((x) => x.depart === draft.depart);
+  return draft.day === r.day && round && blockOf(r, round) === null ? null : `รอบ ${draft.depart} รับเพิ่มไม่ได้แล้ว เลือกรอบใหม่`;
+}
+
+/** delivery เป็น undefined เมื่อไม่ใช่บิลจัดส่ง */
+function payBlocks(input: { online: boolean; isMain: boolean; total: number; promptpayId: string; delivery: string | null | undefined }): PayBlocks {
+  const wait = input.delivery === undefined ? null : !input.online ? 'รับออเดอร์จัดส่งไม่ได้ตอนไม่มีเน็ต' : input.delivery;
+  if (wait) return { cash: wait, promptpay: wait };
   if (!input.online && !input.isMain) return { cash: 'ขายออฟไลน์ได้เฉพาะเครื่องหลัก', promptpay: 'ขายออฟไลน์ได้เฉพาะเครื่องหลัก' };
   const promptpay = !input.online ? 'พร้อมเพย์ใช้ไม่ได้ตอนไม่มีเน็ต'
     : !isPromptPayId(input.promptpayId) ? 'ยังไม่ได้ใส่หมายเลขพร้อมเพย์ในหน้าตั้งค่า'
     : input.total === 0 ? 'บิลนี้ไม่มียอดให้โอน กดเงินสดเพื่อบันทึก' : null;
-  return { cash: null, promptpay };
+  return { cash: input.delivery !== undefined && input.total > 0 ? 'บิลจัดส่งรับเฉพาะพร้อมเพย์' : null, promptpay };
 }
 
 const BEST = 'best';
@@ -54,7 +66,11 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const products = wanted ? byCategory.filter((p) => p.name.toLocaleLowerCase().includes(wanted))
     : active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
   const rules = catalog.settings.points ?? POINTS_OFF;
-  const price = priceSale(cart, rules);
+  const rounds = useRounds(catalog);
+  const delivering = cart.service === 'delivery';
+  const goods = priceSale(cart, rules);
+  // ส่วนลดและแต้มไม่คิดจากค่าส่ง
+  const price = { ...goods, total: goods.total + (delivering ? cart.delivery?.fee ?? 0 : 0) };
   const { total } = price;
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,13 +133,13 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
         </button>
       </div>
       <div className={`side-width shrink-0 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
-        <CartPanel catalog={catalog} cart={cart} price={price} rules={rules} busy={checking} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
+        <CartPanel catalog={catalog} cart={cart} price={price} rules={rules} rounds={rounds} busy={checking} blocks={payBlocks({ delivery: delivering ? deliveryProblem(cart.delivery, rounds) : undefined, online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProductId(null)} onAdd={(line) => { cart.add(line); setProductId(null); }} />}
       {productId && !product && <Dialog title="เพิ่มไม่ได้" onClose={() => setProductId(null)}><p>เมนูนี้เลิกขายแล้ว</p></Dialog>}
       {notice && <Dialog title="ยังแลกแต้มไม่ได้" onClose={() => setNotice(null)}><p>{notice}</p></Dialog>}
       {method && (
-        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member, table: cart.table }} price={price} method={method} settings={catalog.settings}
+        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member, table: cart.table, delivery: cart.delivery }} price={price} method={method} settings={catalog.settings}
           onSold={cart.clear} onClose={() => { setMethod(null); setCartOpen(false); }} />
       )}
     </div>

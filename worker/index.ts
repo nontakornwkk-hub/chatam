@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
+import { clearOldContacts, removeRound, saveDeliveryRules, setRound } from './delivery';
 import { type Env, Refused } from './env';
 import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
@@ -27,6 +28,9 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['member_orders', memberOrders],
   ['save_member', saveMember],
   ['delete_member', deleteMember],
+  ['save_delivery_rules', saveDeliveryRules],
+  ['set_round', setRound],
+  ['remove_round', removeRound],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();
@@ -65,4 +69,7 @@ app.onError((e, c) => {
   return c.json({ code: 'UNAVAILABLE' }, 503);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: (_event, env) => clearOldContacts(env.DB),
+} satisfies ExportedHandler<Env>;

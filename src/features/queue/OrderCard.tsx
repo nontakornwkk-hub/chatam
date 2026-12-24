@@ -1,15 +1,15 @@
 import { formatBaht } from '../../domain/money';
-import { type Order, waitLevel } from '../../domain/order';
+import { dueLevel, type Order, SERVICE_NAMES } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
 import { Icon } from '../../ui/Icon';
 
 const EDGE = { ok: 'border-white', warn: 'border-amber-400', late: 'border-red-700' };
 const TIME = { ok: 'bg-panel', warn: 'bg-amber-300 text-amber-950', late: 'bg-red-700 text-white' };
 
-type Props = { order: Order; now: Date; warnMin: number; lateMin: number; onDone: () => void; onCancel: () => void; /** มีเมื่อร้านตั้งโต๊ะไว้ */ onTable?: () => void };
+type Props = { order: Order; now: Date; warnMin: number; lateMin: number; cutoff: string; onDone: () => void; onCancel: () => void; /** มีเมื่อร้านตั้งโต๊ะไว้ */ onTable?: () => void };
 
-export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel, onTable }: Props) {
-  const level = waitLevel(order.createdAt, now, warnMin, lateMin);
+export function OrderCard({ order, now, warnMin, lateMin, cutoff, onDone, onCancel, onTable }: Props) {
+  const level = dueLevel(order, now, warnMin, lateMin, cutoff);
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(order.createdAt)) / 60000));
   const pieces = order.lines.reduce((s, l) => s + l.qty, 0);
   const showTable = order.table || (onTable && order.service === 'dine_in');
@@ -18,7 +18,7 @@ export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel, onTa
       <header>
         <div className="flex items-center justify-between gap-2">
           <span className="text-3xl font-bold">{order.queueNo || 'รอเลขคิว'}</span>
-          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{minutes} นาที{level === 'late' && ' ช้าแล้ว'}</span>
+          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{order.delivery ? `ออก ${order.delivery.depart}` : `${minutes} นาที`}{level === 'late' && ' ช้าแล้ว'}</span>
         </div>
         {showTable && (
           <button className="btn mt-2 min-h-12 w-full justify-between bg-ink px-4 text-white active:bg-stone-700 disabled:opacity-100" disabled={!onTable} onClick={onTable}
@@ -27,7 +27,7 @@ export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel, onTa
           </button>
         )}
         <p className="mt-1 flex items-center gap-2">
-          {!showTable && <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</span>}
+          {!showTable && <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{SERVICE_NAMES[order.service]}</span>}
           <span className="text-stone-600">{pieces} ชิ้น</span>
           <span className="ml-auto font-semibold tabular-nums">฿{formatBaht(order.total)}</span>
         </p>

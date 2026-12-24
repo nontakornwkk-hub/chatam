@@ -11,6 +11,6 @@
     "run_worker_first": ["/api/*", "/auth/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "chatam", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "chatam", "database_id": "cb653887-0a85-42df-82f1-ff6f8382b001", "preview_database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ]
 }

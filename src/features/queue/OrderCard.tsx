@@ -1,16 +1,18 @@
 import { formatBaht } from '../../domain/money';
 import { type Order, waitLevel } from '../../domain/order';
+import { tableLabel } from '../../domain/table';
 import { Icon } from '../../ui/Icon';
 
 const EDGE = { ok: 'border-white', warn: 'border-amber-400', late: 'border-red-700' };
 const TIME = { ok: 'bg-panel', warn: 'bg-amber-300 text-amber-950', late: 'bg-red-700 text-white' };
 
-type Props = { order: Order; now: Date; warnMin: number; lateMin: number; onDone: () => void; onCancel: () => void };
+type Props = { order: Order; now: Date; warnMin: number; lateMin: number; onDone: () => void; onCancel: () => void; /** มีเมื่อร้านตั้งโต๊ะไว้ */ onTable?: () => void };
 
-export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel }: Props) {
+export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel, onTable }: Props) {
   const level = waitLevel(order.createdAt, now, warnMin, lateMin);
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(order.createdAt)) / 60000));
   const pieces = order.lines.reduce((s, l) => s + l.qty, 0);
+  const showTable = order.table || (onTable && order.service === 'dine_in');
   return (
     <article aria-label={`คิว ${order.queueNo || 'รอเลข'}`} data-level={level} className={`flex flex-col rounded-[1.4rem] border-2 bg-white p-3.5 ${EDGE[level]}`}>
       <header>
@@ -18,8 +20,14 @@ export function OrderCard({ order, now, warnMin, lateMin, onDone, onCancel }: Pr
           <span className="text-3xl font-bold">{order.queueNo || 'รอเลขคิว'}</span>
           <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{minutes} นาที{level === 'late' && ' ช้าแล้ว'}</span>
         </div>
+        {showTable && (
+          <button className="btn mt-2 min-h-12 w-full justify-between bg-ink px-4 text-white active:bg-stone-700 disabled:opacity-100" disabled={!onTable} onClick={onTable}
+            aria-label={order.table ? `${tableLabel(order.table)} แตะเพื่อเปลี่ยน` : 'ใส่เลขโต๊ะ'}>
+            <span className="truncate text-2xl">{order.table ? tableLabel(order.table) : 'ทานที่ร้าน'}</span>{onTable && <span className="shrink-0 text-sm font-medium">{order.table ? 'เปลี่ยน' : 'ใส่โต๊ะ'}</span>}
+          </button>
+        )}
         <p className="mt-1 flex items-center gap-2">
-          <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</span>
+          {!showTable && <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</span>}
           <span className="text-stone-600">{pieces} ชิ้น</span>
           <span className="ml-auto font-semibold tabular-nums">฿{formatBaht(order.total)}</span>
         </p>

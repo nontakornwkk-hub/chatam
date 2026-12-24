@@ -71,7 +71,7 @@ test('shows a refused bill and can send it again', async ({ page, url, context }
   await context.unroute('**/api/rpc/apply_op');
   await page.getByRole('button', { name: 'ส่งอีกครั้ง' }).click();
   await expect(page.getByText(/ส่งไม่ผ่าน/)).toHaveCount(0);
-  expect(await rpc<Order[]>(page, url, 'get_queue')).toHaveLength(1);
+  await expect.poll(() => rpc<Order[]>(page, url, 'get_queue')).toHaveLength(1);
 });
 
 test('can be installed', async ({ page, url }) => {

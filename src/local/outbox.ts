@@ -19,6 +19,8 @@ export async function enqueue(op: Op): Promise<void> {
       await db.orders.add(op.order);
     } else if (op.kind === 'set_status') {
       await db.orders.update(orderId, { status: op.status, doneAt: op.status === 'done' ? op.at : null });
+    } else if (op.kind === 'set_table') {
+      await db.orders.update(orderId, { table: op.table });
     } else {
       await db.orders.update(orderId, { status: 'cancelled', cancelReason: op.reason });
     }

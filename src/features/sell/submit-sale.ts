@@ -13,7 +13,7 @@ import type { Cart } from './use-cart';
 
 export type SaleInput = {
   orderId: string;
-  cart: Pick<Cart, 'lines' | 'service' | 'note'>;
+  cart: Pick<Cart, 'lines' | 'service' | 'note' | 'table'>;
   /** ยอดที่ลูกค้าเห็นตอนจ่าย */
   price: SalePrice;
   payMethod: PayMethod;
@@ -38,11 +38,11 @@ async function sell({ orderId, cart, price, payMethod, received, onSaved }: Sale
   const now = new Date();
   const day = businessDay(now, catalog.settings.dayCutoff);
   const isMain = catalog.devices.find((d) => d.id === device)?.isMain ?? false;
-  const { lines, service, note } = cart;
+  const { lines, service, note, table } = cart;
   const order: Order = {
     id: orderId, queueNo: isMain ? await nextQueueNo(day, await serverLast(day)) : '', businessDay: day, source: 'counter', service,
     status: 'waiting', lines, note: note.trim(), ...price, payMethod, received, createdAt: now.toISOString(),
-    doneAt: null, cancelReason: null,
+    doneAt: null, cancelReason: null, table,
   };
   await enqueue({ opId: crypto.randomUUID(), at: order.createdAt, kind: 'create_order', order, deviceId: device });
   onSaved?.();

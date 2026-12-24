@@ -4,6 +4,7 @@ import type { Settings } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
 import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
+import { tableLabel } from '../../domain/table';
 import { db } from '../../local/db';
 import { flush } from '../../local/sync';
 import { Tile } from '../../ui/Tile';
@@ -71,7 +72,7 @@ export function OrderHistory({ settings }: { settings: Settings }) {
                   <button aria-label={`ดูบิล ${o.queueNo || 'รอเลขคิว'} ${formatBaht(o.total)} บาท ${STATUS[o.status].label}`} aria-current={o === picked} onClick={() => { setPickedId(o.id); setOpen(true); }}
                     className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left -outline-offset-2 active:bg-stone-200 lg:aria-current:bg-brand-tint">
                     <span className="w-18 shrink-0 text-lg font-bold">{o.queueNo || 'รอเลข'}</span>
-                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {PAY[o.payMethod]}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
+                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {PAY[o.payMethod]}{o.table && ` · ${tableLabel(o.table)}`}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
                     <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-sm font-semibold ${STATUS[o.status].style}`}>{STATUS[o.status].label}</span>
                     <span className={`w-18 shrink-0 text-right text-lg font-semibold tabular-nums ${o.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>{formatBaht(o.total)}</span>
                   </button>

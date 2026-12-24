@@ -34,7 +34,7 @@ export function order(over: Partial<Order> = {}): Order {
     lines: [{ id: crypto.randomUUID(), productId: 'p1', name: 'ชาไทย', unitPrice: 4500, qty: 1, note: 'ไม่ใส่หลอด',
       options: [{ optionId: 'o1', groupName: 'ท็อปปิ้ง', name: 'ไข่มุก', priceDelta: 1000 }] }],
     note: '', subtotal: 5500, discount: 0, total: 5500, payMethod: 'cash', received: 10000,
-    createdAt: new Date().toISOString(), doneAt: null, cancelReason: null, member: null, ...over,
+    createdAt: new Date().toISOString(), doneAt: null, cancelReason: null, member: null, table: null, ...over,
   };
 }
 export const createOp = (o: Order, at = new Date().toISOString()): Op =>

@@ -2,7 +2,7 @@ import { expect, openApp, test } from './fixtures';
 
 test('the owner sees every tab', async ({ page, url }) => {
   await openApp(page, url);
-  await expect(page.getByRole('tab')).toHaveText(['ขาย', 'คิว', 'เมนู', 'สมาชิก', 'ยอดขาย', 'ตั้งค่า']);
+  await expect(page.getByRole('tab')).toHaveText(['ขาย', 'คิว', 'โต๊ะ', 'เมนู', 'สมาชิก', 'ยอดขาย', 'ตั้งค่า']);
 });
 
 test.describe('without a login', () => {

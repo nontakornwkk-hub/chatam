@@ -5,7 +5,8 @@ import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { Icon } from '../../ui/Icon';
-import { setStatus } from './actions';
+import { TablesView } from '../tables/TablesView';
+import { setStatus, setTable } from './actions';
 import { CancelDialog } from './CancelDialog';
 import { OrderCard } from './OrderCard';
 import { OrderHistory } from './OrderHistory';
@@ -25,12 +26,14 @@ function useNow(): Date {
 
 /** จอกว้างแบ่งสองฝั่งเหมือนหน้าขาย จอแคบเรียงเป็น ต้องทำรวม การ์ด แล้วเสร็จล่าสุด */
 export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: () => void }) {
-  const settings = useCatalog()?.settings;
+  const catalog = useCatalog();
+  const settings = catalog?.settings;
   const connection = useConnection();
   const orders = useLiveQuery(() => db.orders.orderBy('createdAt').toArray());
   const now = useNow();
   const [view, setView] = useState<'waiting' | 'day'>('waiting');
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [moving, setMoving] = useState<Order | null>(null);
   if (!orders || !settings) return header;
 
   const waiting = orders.filter((o) => o.status === 'waiting');
@@ -54,7 +57,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
               {waiting.length === 0 ? <Empty onSell={onSell} /> : (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2.5 rounded-[1.75rem] bg-panel p-2.5">
                   {waiting.map((o) => (
-                    <OrderCard key={o.id} order={o} now={now} warnMin={settings.warnMin} lateMin={settings.lateMin} onDone={() => void setStatus(o, 'done')} onCancel={() => setCancelling(o)} />
+                    <OrderCard key={o.id} order={o} now={now} warnMin={settings.warnMin} lateMin={settings.lateMin} onDone={() => void setStatus(o, 'done')} onCancel={() => setCancelling(o)} onTable={catalog.tables?.length ? () => setMoving(o) : undefined} />
                   ))}
                 </div>
               )}
@@ -63,6 +66,7 @@ export function QueueScreen({ header, onSell }: { header?: ReactNode; onSell: ()
         )}
       </div>
       {view === 'waiting' && <PrepPanel waiting={waiting} recent={recent} now={now} onUndo={(o) => void setStatus(o, 'waiting')} />}
+      {moving && <TablesView catalog={catalog} pick={{ title: `โต๊ะของคิว ${moving.queueNo || 'รอเลข'}`, current: moving.table ?? null, onPick: (t) => { void setTable(moving, t); setMoving(null); } }} onClose={() => setMoving(null)} />}
       {cancelling && <CancelDialog order={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   );

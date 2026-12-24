@@ -1,6 +1,7 @@
 import type { PointRules } from './member';
 import type { Satang } from './money';
 import type { ServiceType } from './order';
+import type { ShopTable } from './table';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
 export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules };
@@ -34,13 +35,16 @@ export type Catalog = {
   optionGroups: OptionGroup[];
   options: Option[];
   bestSellers: string[];
+  /** ข้อมูลร้านที่เก็บไว้จากรุ่นก่อนไม่มีช่องนี้ */
+  tables?: ShopTable[];
 };
 export type Bootstrap = Catalog & { serverNow: string };
 export type CatalogRow =
   | { entity: 'category'; row: Category & { archived?: boolean } }
   | { entity: 'product'; row: Product & { archived?: boolean } }
   | { entity: 'optionGroup'; row: OptionGroup & { archived?: boolean } }
-  | { entity: 'option'; row: Option & { archived?: boolean } };
+  | { entity: 'option'; row: Option & { archived?: boolean } }
+  | { entity: 'table'; row: ShopTable & { archived?: boolean } };
 
 export type OpResult = { applied: boolean; duplicate: boolean; queueNo: string; businessDay: string };
 export type QueueVersion = { version: number; catalogVersion: number };

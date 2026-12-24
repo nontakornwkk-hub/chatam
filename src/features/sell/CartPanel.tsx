@@ -5,6 +5,7 @@ import { type Discount, lineTotal } from '../../domain/cart';
 import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
+import { tableLabel } from '../../domain/table';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
@@ -12,13 +13,14 @@ import { pastelOf } from '../../ui/pastel';
 import { ProductPhoto } from '../../ui/ProductPhoto';
 import { MemberDialog } from '../members/MemberDialog';
 import { Avatar, PointsBar } from '../members/parts';
+import { TablesView } from '../tables/TablesView';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
 type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
 
 export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, onBack }: Props) {
-  const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | null>(null);
+  const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | 'table' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
   const { subtotal, discount, total } = price;
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
@@ -70,8 +72,8 @@ export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, on
         <div className="flex gap-2">
           <div role="group" aria-label="รับแบบไหน" className="flex min-w-0 flex-1 rounded-[1.25rem] border border-brand-tint">
             {([['takeaway', 'กลับบ้าน'], ['dine_in', 'ทานที่ร้าน']] as const).map(([id, label]) => (
-              <button key={id} aria-pressed={cart.service === id} onClick={() => cart.setService(id)}
-                className="min-h-12 flex-1 rounded-[1.2rem] font-medium whitespace-nowrap aria-pressed:bg-ink aria-pressed:text-white">{label}</button>
+              <button key={id} aria-pressed={cart.service === id} onClick={() => { cart.setService(id); if (id === 'dine_in' && catalog.tables?.length) setDialog('table'); }}
+                className="min-h-12 min-w-0 flex-1 truncate rounded-[1.2rem] px-1 font-medium aria-pressed:bg-ink aria-pressed:text-white">{id === 'dine_in' && cart.table ? tableLabel(cart.table) : label}</button>
             ))}
           </div>
           <button className="btn border border-brand-tint bg-white px-4 font-medium active:bg-brand-soft" disabled={empty} onClick={() => setDialog('discount')}><Icon name="tag" className="size-5 text-brand-press" />ส่วนลด</button>
@@ -92,6 +94,7 @@ export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, on
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'member' && <MemberDialog rules={rules} onPick={(m) => { cart.setMember(m); setDialog(null); }} onClose={() => setDialog(null)} />}
+      {dialog === 'table' && <TablesView catalog={catalog} pick={{ title: 'เลือกโต๊ะ', current: cart.table, onPick: (t) => { cart.setTable(t); setDialog(null); } }} onClose={() => setDialog(null)} />}
       {dialog === 'held' && <HeldDialog onPick={(id) => { void cart.resume(id); setDialog(null); }} onClose={() => setDialog(null)} />}
     </section>
   );
@@ -199,7 +202,7 @@ function HeldDialog({ onPick, onClose }: { onPick: (id: string) => void; onClose
         {bills.map((b) => (
           <li key={b.id}>
             <button className="btn-soft w-full justify-between py-2 text-left" onClick={() => onPick(b.id)}>
-              <span>{b.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}{b.note && ` · ${b.note}`}</span>
+              <span>{b.table && `${tableLabel(b.table)} · `}{b.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}{b.note && ` · ${b.note}`}</span>
               <span>{new Date(b.heldAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
             </button>
           </li>

@@ -2,6 +2,7 @@ import { lineTotal } from '../../domain/cart';
 import { memberName } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
+import { tableLabel } from '../../domain/table';
 
 export function Receipt({ order, shopName }: { order: Order; shopName: string }) {
   const cancelled = order.status === 'cancelled';
@@ -13,6 +14,7 @@ export function Receipt({ order, shopName }: { order: Order; shopName: string })
         <div className="my-3 rounded-2xl bg-brand-tint p-3">
           <p className={`text-3xl leading-tight font-bold ${cancelled ? 'line-through' : ''}`}>{order.queueNo || 'รอเลขคิว'}</p>
           <p className="text-sm">{new Date(order.createdAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })} · {order.service === 'dine_in' ? 'ทานที่ร้าน' : 'กลับบ้าน'}</p>
+          {order.table && <p className="mt-1 text-xl font-bold">{tableLabel(order.table)}</p>}
         </div>
         {cancelled && <p className="mb-3 rounded-2xl bg-red-100 p-2 font-semibold text-red-800">ยกเลิกแล้ว: {order.cancelReason}</p>}
       </header>

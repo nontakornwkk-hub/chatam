@@ -123,7 +123,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
       {productId && !product && <Dialog title="เพิ่มไม่ได้" onClose={() => setProductId(null)}><p>เมนูนี้เลิกขายแล้ว</p></Dialog>}
       {notice && <Dialog title="ยังแลกแต้มไม่ได้" onClose={() => setNotice(null)}><p>{notice}</p></Dialog>}
       {method && (
-        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member }} price={price} method={method} settings={catalog.settings}
+        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member, table: cart.table }} price={price} method={method} settings={catalog.settings}
           onSold={cart.clear} onClose={() => { setMethod(null); setCartOpen(false); }} />
       )}
     </div>

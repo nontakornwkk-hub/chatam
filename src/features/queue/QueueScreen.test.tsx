@@ -99,3 +99,12 @@ it('leads back to selling when nothing is waiting', async () => {
   await user.click(await screen.findByRole('button', { name: 'ไปหน้าขาย' }));
   expect(onSell).toHaveBeenCalledOnce();
 });
+it('shows the table and moves the order to another one', async () => {
+  await db.setMeta('catalog', { ...testCatalog(), tables: [{ id: 't1', name: '1', kind: 'camp', seats: 4, sort: 0 }, { id: 't2', name: '2', kind: 'bar', seats: 2, sort: 1 }] });
+  await db.orders.add(order('A001', 1, { table: { id: 't1', name: '1' } }));
+  render(<QueueScreen onSell={() => {}} />);
+  await user.click(await screen.findByRole('button', { name: 'โต๊ะ 1 แตะเพื่อเปลี่ยน' }));
+  await user.click(await screen.findByRole('button', { name: 'โต๊ะ 2' }));
+  await screen.findByRole('button', { name: 'โต๊ะ 2 แตะเพื่อเปลี่ยน' });
+  expect((await db.outbox.toArray())[0]?.op).toMatchObject({ kind: 'set_table', orderId: 'A001', table: { id: 't2', name: '2' } });
+});

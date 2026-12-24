@@ -3,9 +3,10 @@ import type { Catalog } from '../domain/api';
 import type { CartLine, Discount } from '../domain/cart';
 import type { BillMember } from '../domain/member';
 import type { Op, Order, ServiceType } from '../domain/order';
+import type { OrderTable } from '../domain/table';
 
 export type OutboxRow = { seq: number; opId: string; orderId: string; op: Op; failed: string | null };
-export type HeldBill = { id: string; heldAt: string; lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member?: BillMember | null };
+export type HeldBill = { id: string; heldAt: string; lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member?: BillMember | null; table?: OrderTable | null };
 type Meta = { catalog: Catalog; signedIn: boolean; deviceId: string };
 
 export class LocalDb extends Dexie {

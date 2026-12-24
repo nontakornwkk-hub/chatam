@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Bootstrap } from '../src/domain/api';
 import { businessDay } from '../src/domain/business-day';
+import { type ShopTable, TABLE_KINDS, type TableKind } from '../src/domain/table';
 import { Refused } from './env';
 import { settingsQuery, toDevice, toSettings } from './settings';
 
@@ -22,6 +23,11 @@ const saveSchema = z.discriminatedUnion('entity', [
     row: z.object({ id, name, required: z.boolean(), maxSelect: z.number().int().min(1).max(20), defaultOptionIds: z.array(id).max(20), sort, archived }),
   }),
   z.object({ entity: z.literal('option'), row: z.object({ id, groupId: id, name, priceDelta: money, soldOut: z.boolean(), sort, archived }) }),
+  z.object({
+    entity: z.literal('table'),
+    row: z.object({ id, name: z.string().trim().min(1).max(20), kind: z.enum(Object.keys(TABLE_KINDS) as [TableKind, ...TableKind[]]), seats: z.number().int().min(1), sort, archived })
+      .refine((t) => t.seats <= TABLE_KINDS[t.kind].max),
+  }),
 ]);
 
 function upsert(db: D1Database, table: string, row: Record<string, string | number | null>) {
@@ -37,6 +43,8 @@ export async function saveCatalog(db: D1Database, args: unknown) {
   const statements: D1PreparedStatement[] = [];
   if (entity === 'category') {
     statements.push(upsert(db, 'categories', { id: row.id, name: row.name, sort: row.sort, archived: +row.archived }));
+  } else if (entity === 'table') {
+    statements.push(upsert(db, 'shop_tables', { id: row.id, name: row.name, kind: row.kind, seats: row.seats, sort: row.sort, archived: +row.archived }));
   } else if (entity === 'option') {
     statements.push(upsert(db, 'options', {
       id: row.id, group_id: row.groupId, name: row.name, price_delta: row.priceDelta, sold_out: +row.soldOut, sort: row.sort, archived: +row.archived,
@@ -72,7 +80,7 @@ const rows = <T>(r: D1Result | undefined) => r!.results as T[];
 export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
   const now = new Date();
   const since = businessDay(new Date(now.getTime() - 30 * 86400000), '00:00');
-  const [settings, devices, categories, products, links, groups, options, best] = await db.batch([
+  const [settings, devices, categories, products, links, groups, options, best, tables] = await db.batch([
     settingsQuery(db),
     db.prepare('SELECT * FROM devices ORDER BY name'),
     db.prepare('SELECT * FROM categories WHERE archived = 0 ORDER BY sort, name'),
@@ -85,6 +93,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
                 WHERE o.business_day >= ? AND o.status <> 'cancelled'
                 GROUP BY i.product_id ORDER BY SUM(i.qty) DESC, i.product_id LIMIT 12`)
       .bind(since),
+    db.prepare('SELECT id, name, kind, seats, sort FROM shop_tables WHERE archived = 0 ORDER BY sort, id'),
   ]);
   const groupIds = new Map<string, string[]>();
   for (const l of rows<{ product_id: string; group_id: string }>(links)) groupIds.set(l.product_id, [...(groupIds.get(l.product_id) ?? []), l.group_id]);
@@ -103,6 +112,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
       id: r.id, groupId: r.group_id, name: r.name, priceDelta: r.price_delta, soldOut: r.sold_out === 1, sort: r.sort,
     })),
     bestSellers: rows<{ product_id: string }>(best).map((r) => r.product_id),
+    tables: rows<ShopTable>(tables),
     serverNow: now.toISOString(),
   };
 }

@@ -10,6 +10,7 @@ import { SettingsScreen } from './features/settings/SettingsScreen';
 import { NavRail, type TabId } from './features/shell/NavRail';
 import { PageHeader } from './features/shell/PageHeader';
 import { useAppUpdate } from './features/shell/UpdatePrompt';
+import { TablesScreen } from './features/tables/TablesScreen';
 import { startSync } from './local/sync';
 
 export function App() {
@@ -34,6 +35,7 @@ function Shell() {
           <div className="flex h-full flex-col gap-3">
             {header}
             <div className="min-h-0 flex-1">
+              {tab === 'tables' && <TablesScreen />}
               {tab === 'menu' && <MenuScreen />}
               {tab === 'members' && <MembersScreen />}
               {tab === 'reports' && <ReportScreen />}

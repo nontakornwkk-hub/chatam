@@ -1,6 +1,7 @@
 import type { CartLine } from './cart';
 import type { OrderMember } from './member';
 import type { Satang } from './money';
+import type { OrderTable } from './table';
 
 export type OrderStatus = 'waiting' | 'done' | 'cancelled';
 export type PayMethod = 'cash' | 'promptpay';
@@ -23,12 +24,15 @@ export type Order = {
   doneAt: string | null;
   cancelReason: string | null;
   member: OrderMember | null;
+  /** บิลที่เก็บในเครื่องจากรุ่นก่อนไม่มีช่องนี้ */
+  table?: OrderTable | null;
 };
 
 export type Op = { opId: string; at: string } & (
   | { kind: 'create_order'; order: Order; deviceId: string }
   | { kind: 'set_status'; orderId: string; status: 'waiting' | 'done' }
   | { kind: 'cancel_order'; orderId: string; reason: string }
+  | { kind: 'set_table'; orderId: string; table: OrderTable | null }
 );
 
 const moves: Record<OrderStatus, OrderStatus[]> = {

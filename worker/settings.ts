@@ -12,18 +12,23 @@ const settingsSchema = z
     lateMin: z.number().int().min(1).max(240),
   })
   .refine((s) => s.warnMin < s.lateMin);
+/** กรอบคร่าว ๆ ของประเทศไทย กันตำแหน่งเพี้ยนและการปักผิดที่ */
+export const spotSchema = z.object({ lat: z.number().min(5.5).max(20.6), lng: z.number().min(97.2).max(105.8) });
+const mapSchema = z.object({ key: z.string().trim().max(100).regex(/^[\w-]*$/), shop: spotSchema.nullable() });
 const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().trim().min(1).max(60) });
 
-type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
+export type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
   points_on: number; points_earn_per: number; points_redeem: number; points_value: number;
-  qr_open: number; delivery_times: string; delivery_capacity: number; delivery_fee: number };
+  qr_open: number; delivery_times: string; delivery_capacity: number; delivery_fee: number; delivery_phone: string;
+  maps_key: string; shop_lat: number | null; shop_lng: number | null };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
 export const toSettings = (r: SettingsRow): Settings => ({
   shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
   points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
   qrOpen: r.qr_open === 1,
-  delivery: { times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee },
+  delivery: { times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee, phone: r.delivery_phone },
+  map: { key: r.maps_key, shop: r.shop_lat === null || r.shop_lng === null ? null : { lat: r.shop_lat, lng: r.shop_lng } },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
 
@@ -33,6 +38,13 @@ export async function saveSettings(db: D1Database, args: unknown) {
     .prepare('UPDATE settings SET shop_name = ?, promptpay_id = ?, day_cutoff = ?, warn_min = ?, late_min = ?, catalog_version = catalog_version + 1 WHERE id = 1')
     .bind(s.shopName, s.promptpayId, s.dayCutoff, s.warnMin, s.lateMin)
     .run();
+  return { ok: true };
+}
+
+export async function saveMap(db: D1Database, args: unknown) {
+  const m = mapSchema.parse(args);
+  await db.prepare('UPDATE settings SET maps_key = ?, shop_lat = ?, shop_lng = ?, catalog_version = catalog_version + 1 WHERE id = 1')
+    .bind(m.key, m.shop?.lat ?? null, m.shop?.lng ?? null).run();
   return { ok: true };
 }
 

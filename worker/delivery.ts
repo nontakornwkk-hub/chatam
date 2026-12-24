@@ -1,16 +1,20 @@
 import { z } from 'zod';
+import { businessDay } from '../src/domain/business-day';
+import { departAt, type DeliveryStatus, type DeliveryView, type Spot, type TrackState } from '../src/domain/delivery';
 import { Refused } from './env';
-import { day, depart } from './orders';
+import { day, depart, phone, selectOrders } from './orders';
+import { forgetRider } from './rider';
+import { settingsQuery, spotSchema, toSettings, type SettingsRow } from './settings';
 
-const rulesSchema = z.object({ times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee: z.number().int().min(0).max(1_000_000) });
+const rulesSchema = z.object({ times: z.array(depart).max(24), capacity: z.number().int().min(1).max(99), fee: z.number().int().min(0).max(1_000_000), phone: phone.or(z.literal('')).optional() });
 const roundKey = z.object({ day, depart });
 /** รอบส่งไปกับข้อมูลร้าน เครื่องอื่นจึงเห็นเมื่อเลขรุ่นเปลี่ยน */
 const bump = (db: D1Database) => db.prepare('UPDATE settings SET catalog_version = catalog_version + 1 WHERE id = 1');
 
 export async function saveDeliveryRules(db: D1Database, args: unknown) {
   const r = rulesSchema.parse(args);
-  await db.prepare('UPDATE settings SET delivery_times = ?, delivery_capacity = ?, delivery_fee = ?, catalog_version = catalog_version + 1 WHERE id = 1')
-    .bind(JSON.stringify([...new Set(r.times)].sort()), r.capacity, r.fee).run();
+  await db.prepare('UPDATE settings SET delivery_times = ?, delivery_capacity = ?, delivery_fee = ?, delivery_phone = COALESCE(?, delivery_phone), catalog_version = catalog_version + 1 WHERE id = 1')
+    .bind(JSON.stringify([...new Set(r.times)].sort()), r.capacity, r.fee, r.phone ?? null).run();
   return { ok: true };
 }
 
@@ -23,6 +27,7 @@ export async function setRound(db: D1Database, args: unknown) {
                 ON CONFLICT (day, depart) DO UPDATE SET departed_at = CASE WHEN ?3 IS NULL THEN NULL ELSE COALESCE(departed_at, ?3) END,
                   returned_at = CASE WHEN ?4 IS NULL THEN NULL ELSE COALESCE(returned_at, ?4) END`)
       .bind(r.day, r.depart, r.state === 'open' ? null : now, r.state === 'back' ? now : null),
+    forgetRider(db),
     bump(db),
   ]);
   return { ok: true };
@@ -40,5 +45,63 @@ export async function removeRound(db: D1Database, args: unknown) {
 }
 
 export async function clearOldContacts(db: D1Database): Promise<void> {
-  await db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '' WHERE day < date('now', '+7 hours', '-30 days') AND phone <> ''`).run();
+  await db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '', pin_lat = NULL, pin_lng = NULL WHERE day < date('now', '+7 hours', '-30 days') AND phone <> ''`).run();
+}
+
+const DAY_MS = 86400_000;
+const trackState = (status: DeliveryStatus, cooked: boolean, round: { departed_at: string | null; returned_at: string | null } | null): TrackState =>
+  status !== 'pending' ? status : round?.returned_at ? 'held' : round?.departed_at ? 'out' : cooked ? 'ready' : 'making';
+
+/** บิลของลิงก์นี้และสถานะตอนนี้ ลิงก์ใช้ได้ถึงหนึ่งวันหลังวันส่ง */
+async function tracked(db: D1Database, code: string) {
+  const [order] = await selectOrders(db, 'WHERE d.code = ?', code);
+  const settings = toSettings((await settingsQuery(db).first<SettingsRow>())!);
+  const d = order?.delivery;
+  if (!d || d.day < businessDay(new Date(Date.now() - DAY_MS), settings.dayCutoff)) throw new Refused('LINK_EXPIRED');
+  const round = await db.prepare('SELECT departed_at, returned_at FROM delivery_rounds WHERE day = ? AND depart = ?').bind(d.day, d.depart)
+    .first<{ departed_at: string | null; returned_at: string | null }>();
+  const state = order.status === 'cancelled' ? 'cancelled' : trackState(d.status, order.status === 'done', round);
+  // ระหว่างทางเปลี่ยนหมุดไม่ได้ เพราะคนส่งอาจกำลังไปที่หมุดเดิม แต่ปักครั้งแรกได้
+  const canPin = state === 'making' || state === 'ready' || (state === 'out' && !d.pin);
+  return { order, settings, d, state, canPin, departedAt: round?.departed_at ?? null };
+}
+
+const codeSchema = z.object({ code: z.string().min(1).max(64) });
+/** ลูกค้าเปิดจากลิงก์โดยไม่ล็อกอิน เลือกส่งทีละช่อง */
+export async function trackDelivery(db: D1Database, args: unknown): Promise<DeliveryView> {
+  const { order, settings, d, state, canPin, departedAt } = await tracked(db, codeSchema.parse(args).code);
+  const out = state === 'out';
+  const [ahead, rider] = await Promise.all([
+    out ? db.prepare(`SELECT COUNT(*) n FROM deliveries d JOIN orders o ON o.id = d.order_id
+        WHERE d.day = ? AND d.depart = ? AND d.status = 'pending' AND o.status <> 'cancelled' AND d.position < ?`).bind(d.day, d.depart, d.position).first<number>('n') : null,
+    out ? db.prepare('SELECT lat, lng, at FROM rider WHERE at >= ?').bind(departedAt).first<Spot & { at: string }>() : null,
+  ]);
+  return {
+    shopName: settings.shopName, phone: settings.delivery?.phone ?? '', queueNo: order.queueNo, total: order.total, depart: d.depart,
+    departAt: departAt(d.day, d.depart, settings.dayCutoff).toISOString(), state, ahead,
+    settledAt: d.settledAt, items: order.lines.map((l) => ({ name: l.name, qty: l.qty, options: l.options.map((o) => o.name) })),
+    pin: d.pin ?? null, canPin, rider, now: new Date().toISOString(), map: settings.map!,
+  };
+}
+
+const savePin = (db: D1Database, orderId: string, spot: Spot | null) => db.batch([
+  db.prepare('UPDATE deliveries SET pin_lat = ?, pin_lng = ? WHERE order_id = ?').bind(spot?.lat ?? null, spot?.lng ?? null, orderId),
+  db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1'),
+]);
+
+/** ลูกค้าปักหมุดบ้านจากลิงก์ */
+export async function customerPin(db: D1Database, args: unknown): Promise<DeliveryView> {
+  const { code, ...spot } = codeSchema.extend(spotSchema.shape).parse(args);
+  const { order, canPin } = await tracked(db, code);
+  if (!canPin) throw new Refused('PIN_LOCKED');
+  await savePin(db, order.id, spot);
+  return trackDelivery(db, { code });
+}
+
+/** เจ้าของปักหรือลบหมุดแทนลูกค้าได้ตลอด */
+export async function setPin(db: D1Database, args: unknown) {
+  const { orderId, spot } = z.object({ orderId: z.string().min(1).max(64), spot: spotSchema.nullable() }).parse(args);
+  const [saved] = await savePin(db, orderId, spot);
+  if (!saved!.meta.changes) throw new Refused('ORDER_NOT_FOUND');
+  return { ok: true };
 }

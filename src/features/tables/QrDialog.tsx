@@ -8,11 +8,10 @@ import { type ShopTable, tableLabel } from '../../domain/table';
 import { refreshCatalog } from '../../local/catalog';
 import { Dialog } from '../../ui/Dialog';
 import { Switch } from '../../ui/Switch';
+import { isTrial } from '../../ui/trial';
 
 type Link = { tableId: string; code: string };
 type Qr = { table: ShopTable; url: string; src: string };
-/** QR ที่พิมพ์จากเครื่องทดลองใช้กับมือถือลูกค้าไม่ได้ */
-const isTrial = () => ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const OFFLINE = 'โหลด QR ไม่ได้ เช็กเน็ตแล้วลองอีกครั้ง';
 
 async function draw(tables: ShopTable[], links: Link[]): Promise<Qr[]> {

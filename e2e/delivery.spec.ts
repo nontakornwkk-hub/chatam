@@ -92,3 +92,70 @@ test('a phone opens the stops full screen and adds a round for today', async ({ 
   await panel.getByRole('button', { name: 'ลบรอบนี้' }).click();
   await expect(page.getByRole('button', { name: /^รอบ 12:15/ })).toHaveCount(0);
 });
+
+test('the customer follows their own bill from a link the owner sends', async ({ page, url, context, browser }) => {
+  const shots = process.env.SHOTS;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+  await morning(page);
+  await openApp(page, url);
+  await setTimes(page, '10:00');
+  await page.getByRole('button', { name: 'ตั้งรอบส่ง' }).click();
+  await page.getByLabel('เบอร์ร้าน ให้ลูกค้ากดโทรจากลิงก์ติดตาม').fill('02-123-4567');
+  if (shots) await page.screenshot({ path: `${shots}/track-rules.png` });
+  await page.getByRole('button', { name: 'บันทึก' }).click();
+  await sell(page, 'เมย์');
+  await sell(page, 'นัท');
+  await tab(page, 'จัดส่ง');
+  const panel = page.getByRole('region', { name: 'จุดส่งของรอบ' });
+  await page.clock.runFor(5000); // รหัสลิงก์มาจากเซิร์ฟเวอร์
+  await panel.getByRole('button', { name: 'ส่งลิงก์ A002' }).click();
+  await expect(panel.getByText(/^คัดลอกแล้ว/)).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/track-owner.png` });
+  if (shots) {
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      if (width === 390) await page.getByRole('button', { name: /^รอบ 10:00/ }).click();
+      await page.screenshot({ path: `${shots}/track-owner-${width}.png` });
+    }
+    await page.getByRole('button', { name: 'กลับ', exact: true }).click();
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  const message = await page.evaluate(() => navigator.clipboard.readText());
+  expect(message).toContain('บิล A002 รอบ 10:00');
+  const link = message.split('\n')[1]!;
+
+  const phone = await (await browser.newContext({ viewport: { width: 375, height: 740 }, locale: 'th-TH' })).newPage();
+  const errors: string[] = [];
+  phone.on('pageerror', (e) => errors.push(e.message));
+  const see = async (title: string | RegExp, shot: string) => {
+    // เร่งนาฬิกาแทนการรอหน้าถามสถานะเองทุก 10 วินาที
+    await expect(async () => {
+      await phone.clock.runFor(10_000);
+      await expect(phone.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+    if (shots) await phone.screenshot({ path: `${shots}/track-${shot}.png` });
+  };
+  await phone.clock.install();
+  await phone.goto(link);
+  await see('ออกส่งรอบ 10:00', 'making');
+  await expect(phone.getByRole('link', { name: 'โทรหาร้าน 02-123-4567' })).toHaveAttribute('href', 'tel:021234567');
+  await expect(phone.getByText('จ่ายแล้ว')).toBeVisible();
+  for (const secret of ['เมย์', 'นัท', 'ซอย 1']) await expect(phone.getByText(secret)).toHaveCount(0);
+  await tab(page, 'คิว');
+  for (const no of ['A001', 'A002']) await page.getByRole('button', { name: `เสร็จ ${no}` }).click();
+  await tab(page, 'จัดส่ง');
+  await panel.getByRole('button', { name: 'ออกส่ง' }).click();
+  await see('อีก 1 จุดก่อนถึงคุณ', 'ahead');
+  await panel.getByRole('button', { name: 'ส่งแล้ว A001' }).click();
+  await see('กำลังไปหาคุณ', 'next');
+  await panel.getByRole('button', { name: 'ส่งไม่ได้ A002' }).click();
+  await page.getByText('โทรไม่ติด').click();
+  await page.getByRole('button', { name: 'บันทึกว่าส่งไม่ได้' }).click();
+  await see('ส่งไม่สำเร็จ', 'failed');
+  await panel.getByRole('button', { name: 'แก้ผลการส่ง A002' }).click();
+  await panel.getByRole('button', { name: 'ส่งแล้ว A002' }).click();
+  await see(/^ส่งถึงแล้ว/, 'done');
+  await phone.goto(`${url}/t/d/nope`);
+  await expect(phone.getByText(/ลิงก์นี้ใช้ไม่ได้แล้ว/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

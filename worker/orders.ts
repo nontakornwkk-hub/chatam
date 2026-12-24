@@ -16,7 +16,7 @@ export const day = z.iso.date();
 
 const table = z.object({ id, name: z.string().trim().min(1).max(20) }).nullable();
 export const depart = z.string().refine(isDepart);
-const phone = z.string().refine((v) => parsePhone(v) === v);
+export const phone = z.string().refine((v) => parsePhone(v) === v);
 
 const line = z.object({
   id, productId: id, name: text, unitPrice: money, qty: z.number().int().min(1).max(999), note: text,
@@ -137,7 +137,7 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
     db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) VALUES (?, 'sale', ?, ?, ?, ?)`)
       .bind(o.id, o.payMethod, o.total, at, bizDay),
     ...(o.delivery ? [
-      db.prepare('INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      db.prepare('INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, lower(hex(randomblob(16))))')
         .bind(o.id, o.delivery.day, o.delivery.depart, o.delivery.name, o.delivery.phone, o.delivery.address, o.delivery.mapUrl, Date.parse(at)),
     ] : []),
     // ลูกค้าจ่ายเงินแล้ว บิลจึงต้องเข้าเสมอ แม้แต้มถูกใช้จากอีกเครื่องไปก่อน แต้มจะติดลบแทน
@@ -181,7 +181,8 @@ export async function selectOrders(db: D1Database, tail: string, ...binds: unkno
             FROM order_item_options x WHERE x.order_id = i.order_id AND x.item_position = i.position))) ORDER BY i.position)
         FROM order_items i WHERE i.order_id = o.id) AS lines, m.phone member_phone, m.name member_name, t.table_id, t.name table_name,
         CASE WHEN d.order_id IS NOT NULL THEN json_object('day', d.day, 'depart', d.depart, 'name', d.name, 'phone', d.phone, 'address', d.address,
-          'mapUrl', d.map_url, 'fee', o.delivery_fee, 'status', d.status, 'reason', d.reason, 'settledAt', d.settled_at, 'position', d.position) END AS delivery
+          'mapUrl', d.map_url, 'fee', o.delivery_fee, 'status', d.status, 'reason', d.reason, 'settledAt', d.settled_at, 'position', d.position, 'code', d.code,
+          'pin', json(CASE WHEN d.pin_lat IS NOT NULL THEN json_object('lat', d.pin_lat, 'lng', d.pin_lng) END)) END AS delivery
       FROM orders o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN order_tables t ON t.order_id = o.id LEFT JOIN deliveries d ON d.order_id = o.id ${tail}`)
     .bind(...binds)
     .all<OrderRow>();

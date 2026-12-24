@@ -1,23 +1,26 @@
 import { useState } from 'react';
 import type { DeliveryRules } from '../../domain/delivery';
+import { formatPhone, parsePhone } from '../../domain/member';
 import { parseBaht } from '../../domain/money';
 import { Icon } from '../../ui/Icon';
 import { EditDialog, Field, PRICE_PROBLEM } from '../menu/form-parts';
 import { saveRules } from './actions';
 
-/** รอบประจำทุกวัน จำนวนต่อรอบ และค่าส่ง */
+/** รอบประจำทุกวัน จำนวนต่อรอบ ค่าส่ง และเบอร์ร้าน */
 export function RoundsDialog({ rules, onClose }: { rules: DeliveryRules; onClose: () => void }) {
   const [times, setTimes] = useState(rules.times);
   const [time, setTime] = useState('');
   const [capacityText, setCapacity] = useState(String(rules.capacity));
   const [feeText, setFee] = useState(String(rules.fee / 100));
+  const [phoneText, setPhone] = useState(rules.phone ? formatPhone(rules.phone) : '');
+  const phone = phoneText.trim() === '' ? '' : parsePhone(phoneText);
   const capacity = /^\d{1,2}$/.test(capacityText.trim()) && Number(capacityText) >= 1 ? Number(capacityText) : null;
   const fee = parseBaht(feeText);
   const feeOk = fee !== null && fee <= 1_000_000;
   // เวลาที่เลือกไว้แต่ลืมกดเพิ่ม ให้นับตอนบันทึกด้วย
   const all = [...new Set(time ? [...times, time] : times)].sort();
   return (
-    <EditDialog title="ตั้งรอบส่ง" values={[all, capacityText, feeText]} valid={capacity !== null && feeOk} onSave={() => saveRules({ times: all, capacity: capacity!, fee: fee! })} onClose={onClose}>
+    <EditDialog title="ตั้งรอบส่ง" values={[all, capacityText, feeText, phoneText]} valid={capacity !== null && feeOk && phone !== null} onSave={() => saveRules({ times: all, capacity: capacity!, fee: fee!, phone: phone! })} onClose={onClose}>
       <fieldset className="space-y-2"><legend className="mb-2 font-semibold">เวลาออกส่งทุกวัน</legend>
         {times.length === 0 && <p className="text-stone-600">ยังไม่มีเวลาประจำ</p>}
         <ul className="flex flex-wrap gap-2">
@@ -36,6 +39,7 @@ export function RoundsDialog({ rules, onClose }: { rules: DeliveryRules; onClose
         <Field label="รับได้กี่ออเดอร์ต่อรอบ" value={capacityText} numeric onChange={setCapacity} problem={capacity === null && 'ใส่จำนวนเต็ม 1 ถึง 99'} />
         <Field label="ค่าส่งปกติ" value={feeText} numeric prefix="฿" onChange={setFee} problem={!feeOk && PRICE_PROBLEM} />
       </div>
+      <Field label="เบอร์ร้าน ให้ลูกค้ากดโทรจากลิงก์ติดตาม" value={phoneText} numeric onChange={setPhone} problem={phone === null && 'ใส่เบอร์ไทย 9 หรือ 10 หลัก'} />
     </EditDialog>
   );
 }

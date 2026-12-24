@@ -2,12 +2,13 @@ import { type Context, Hono } from 'hono';
 import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
-import { clearOldContacts, removeRound, saveDeliveryRules, setRound } from './delivery';
+import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Env, Refused } from './env';
 import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
-import { registerDevice, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
+import { forgetRider, renewRiderKey, riderPoint, riderStatus } from './rider';
+import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
 
 const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
@@ -32,6 +33,10 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['save_delivery_rules', saveDeliveryRules],
   ['set_round', setRound],
   ['remove_round', removeRound],
+  ['set_pin', setPin],
+  ['save_map', saveMap],
+  ['rider_status', riderStatus],
+  ['renew_rider_key', renewRiderKey],
   ['set_qr_open', setQrOpen],
   ['table_links', tableLinks],
   ['renew_table_link', renewTableLink],
@@ -40,13 +45,15 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['decline_table_order', declineTableOrder],
 ]);
 
-/** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR ต้องใช้ */
+/** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR หรือเปิดลิงก์ติดตามต้องใช้ */
 const publicFunctions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
   ['menu', shopMenu],
   ['order', sendTableOrder],
   ['orders', customerOrders],
   ['claim', claimPaid],
   ['withdraw', withdrawTableOrder],
+  ['delivery', trackDelivery],
+  ['pin', customerPin],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();
@@ -64,11 +71,16 @@ async function call(c: Context<{ Bindings: Env }>, fn: ((db: D1Database, args: u
   return c.json((await fn(c.env.DB, args)) as object);
 }
 
-// สองเส้นทางนี้ต้องอยู่ก่อนด่านเจ้าของร้าน เส้นทางอื่นใต้ /api ทั้งหมดต้องเป็นเจ้าของ
+// เส้นทางใต้ /api/shop ต้องอยู่ก่อนด่านเจ้าของร้าน เส้นทางอื่นใต้ /api ทั้งหมดต้องเป็นเจ้าของ
 app.post('/api/shop/:fn', async (c) => {
   if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
   c.header('cache-control', 'no-store');
   return call(c, publicFunctions.get(c.req.param('fn')));
+});
+// มือถือคนส่งส่งตำแหน่งมาที่นี่ รหัสสุ่มใน URL ใช้แทนการล็อกอิน
+app.post('/api/shop/gps/:key', async (c) => {
+  if (Number(c.req.header('content-length') ?? 0) <= 2000) await riderPoint(c.env.DB, c.req.param('key'), await c.req.text());
+  return c.json({ ok: true });
 });
 app.get('/api/shop/images/:id', async (c) => (await shopImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 
@@ -101,6 +113,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
+    await forgetRider(env.DB).run();
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

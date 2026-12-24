@@ -1,6 +1,8 @@
 import { navigateUrl, type Stop } from '../../domain/delivery';
 import { formatPhone } from '../../domain/member';
 import { Icon } from '../../ui/Icon';
+import { PinButton } from './PinButton';
+import { SendLink } from './SendLink';
 
 export const clock = (at: string) => new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 export const itemsOf = (o: Stop) => o.lines.map((l) => `${l.name} x${l.qty}`).join(', ');
@@ -14,12 +16,12 @@ function StatusChip({ stop }: { stop: Stop }) {
 }
 
 type Props = {
-  stop: Stop; number?: number; note?: string;
+  stop: Stop; number?: number; note?: string; /** ลิงก์ของวันก่อน ๆ หมดอายุแล้ว */ noLink?: boolean;
   onUp?: () => void; onDelivered?: () => void; onFailed?: () => void; onUndo?: () => void; onMove?: () => void; onCancel?: () => void;
 };
 
 /** จุดส่งหนึ่งจุด โชว์เฉพาะปุ่มที่ใช้ได้ตอนนั้น */
-export function StopCard({ stop, number, note, onUp, onDelivered, onFailed, onUndo, onMove, onCancel }: Props) {
+export function StopCard({ stop, number, note, noLink, onUp, onDelivered, onFailed, onUndo, onMove, onCancel }: Props) {
   const d = stop.delivery;
   const name = stop.queueNo || 'รอเลขคิว';
   const settled = d.status === 'delivered';
@@ -32,14 +34,16 @@ export function StopCard({ stop, number, note, onUp, onDelivered, onFailed, onUn
           <p className="wrap-break-word">{d.address}</p>
           <p className="mt-0.5 text-sm text-stone-600">{itemsOf(stop)}</p>
           {stop.note && <p className="mt-1 rounded-xl bg-amber-100 px-2 py-1 font-semibold text-amber-950">{stop.note}</p>}
-          <p className="mt-1.5 flex flex-wrap items-center gap-2"><StatusChip stop={stop} />{note && <span className="text-sm text-stone-600">{note}</span>}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2"><StatusChip stop={stop} />{d.pin && !settled && <span className="rounded-lg bg-mint px-2.5 py-0.5 text-sm font-semibold">ปักหมุดแล้ว</span>}{note && <span className="text-sm text-stone-600">{note}</span>}</p>
         </div>
         {onUp && <button className="btn-soft shrink-0 px-3" aria-label={`เลื่อน ${name} ขึ้น`} onClick={onUp}><Icon name="up" className="size-5" /></button>}
       </div>
       {!settled && d.phone && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <a className="btn-soft px-2" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name}`}><Icon name="navigate" className="size-5" />นำทาง</a>
-          <a className="btn-soft px-2" href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" className="size-5" />โทร</a>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a className="btn-soft basis-[45%] grow px-2 whitespace-nowrap" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name}`}><Icon name="navigate" className="size-5" />นำทาง</a>
+          <a className="btn-soft basis-[45%] grow px-2 whitespace-nowrap" href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" className="size-5" />โทร</a>
+          {d.code && !noLink && <SendLink code={d.code} name={name} depart={d.depart} />}
+          {d.code && <PinButton stop={stop} name={name} />}
         </div>
       )}
       {(onDelivered || onFailed || onUndo || onMove || onCancel) && (

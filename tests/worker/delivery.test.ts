@@ -1,10 +1,10 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import type { Bootstrap, OpResult, SalesReport } from '../../src/domain/api';
-import type { DeliveryDraft } from '../../src/domain/delivery';
+import type { DeliveryDraft, DeliveryView } from '../../src/domain/delivery';
 import type { Op, Order } from '../../src/domain/order';
 import worker from '../../worker/index';
-import { asOwner, cancelOp, createOp, order, post, rpc, statusOp } from './helpers';
+import { asOwner, cancelOp, createOp, order, post, rpc, send, statusOp } from './helpers';
 
 const TODAY = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10); // ตัดวันตี 4 เวลาไทย
 const draft = { day: TODAY, depart: '11:30', name: 'เมย์', phone: '0812345678', address: 'ซอย 1', mapUrl: 'https://maps.app.goo.gl/x', fee: 2000 };
@@ -63,7 +63,7 @@ it('sends rules and rounds with the shop data', async () => {
   const round = { day: TODAY, depart: '12:15' };
   const state = async () => (await rpc<Bootstrap>('get_bootstrap')).rounds!.find((r) => r.depart === '12:15');
   await rpc('set_round', { ...round, state: 'open' });
-  expect((await rpc<Bootstrap>('get_bootstrap')).settings.delivery).toEqual({ times: ['10:00', '13:00'], capacity: 8, fee: 2000 });
+  expect((await rpc<Bootstrap>('get_bootstrap')).settings.delivery).toEqual({ times: ['10:00', '13:00'], capacity: 8, fee: 2000, phone: '' });
   expect(await state()).toEqual({ ...round, departedAt: null, returnedAt: null });
   await rpc('set_round', { ...round, state: 'out' });
   const left = (await state())!.departedAt;
@@ -89,4 +89,57 @@ it('forgets contact details after 30 days and keeps the sale', async () => {
   await worker.scheduled({} as ScheduledController, asOwner);
   expect(await get(old.id)).toMatchObject({ total: 7500, delivery: { name: '', phone: '', address: '', mapUrl: '' } });
   expect((await get(fresh.id)).delivery).toMatchObject(draft);
+});
+
+const track = async (code: string) => {
+  const res = await send('/api/shop/delivery', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }, { DB: env.DB });
+  return { status: res.status, body: (await res.json()) as DeliveryView & { code?: string } };
+};
+const codeOf = async (o: Order) => (await get(o.id)).delivery!.code!;
+
+it('follows a bill from making to delivered through its own link', async () => {
+  await rpc('save_delivery_rules', { times: ['11:30'], capacity: 8, fee: 2000, phone: '021234567' });
+  const [first, second] = [delivery({ name: 'คนแรก', address: 'บ้านลับ' }), delivery({}, { queueNo: 'A002' })];
+  for (const o of [first, second]) await apply(createOp(o));
+  await env.DB.prepare('UPDATE deliveries SET position = CASE order_id WHEN ? THEN 1 ELSE 2 END').bind(first.id).run();
+  const code = await codeOf(second);
+  expect(code).toMatch(/^[0-9a-f]{32}$/);
+  expect(code).not.toBe(await codeOf(first));
+  const see = async () => (await track(code)).body;
+  expect(await see()).toMatchObject({ state: 'making', ahead: null, depart: '11:30', queueNo: 'A002', total: 7500, phone: '021234567' });
+  for (const o of [first, second]) await apply(statusOp(o.id, 'done'));
+  expect(await see()).toMatchObject({ state: 'ready', ahead: null });
+  await rpc('set_round', { day: TODAY, depart: '11:30', state: 'out' });
+  expect(await see()).toMatchObject({ state: 'out', ahead: 1 });
+  await apply(settle(first.id, { status: 'delivered' }));
+  expect(await see()).toMatchObject({ state: 'out', ahead: 0 });
+  await apply(settle(second.id, { status: 'delivered' }));
+  expect(await see()).toMatchObject({ state: 'delivered', ahead: null, settledAt: expect.any(String) });
+});
+it('tells the customer when a delivery fails, waits for a new round or is cancelled', async () => {
+  const o = delivery();
+  await apply(createOp(o));
+  const code = await codeOf(o);
+  await apply(settle(o.id, { status: 'failed', reason: 'เหตุผลภายในร้าน' }));
+  const failed = await track(code);
+  expect(failed.body.state).toBe('failed');
+  expect(JSON.stringify(failed.body)).not.toContain('เหตุผลภายในร้าน');
+  await apply(settle(o.id, { status: 'pending' }));
+  await rpc('set_round', { day: TODAY, depart: '11:30', state: 'back' });
+  expect((await track(code)).body.state).toBe('held');
+  await apply(cancelOp(o.id));
+  expect((await track(code)).body.state).toBe('cancelled');
+});
+it('keeps contacts out of the public answer and closes old or unknown links', async () => {
+  const [o, old] = [delivery({ name: 'ชื่อลับ', address: 'บ้านลับ' }), delivery({ day: '2020-01-01' }, { queueNo: 'A002' })];
+  for (const x of [o, old]) await apply(createOp(x));
+  const text = JSON.stringify((await track(await codeOf(o))).body);
+  for (const secret of ['ชื่อลับ', 'บ้านลับ', '0812345678', 'maps.app.goo.gl', o.id]) expect(text).not.toContain(secret);
+  for (const code of [await codeOf(old), 'nope', o.id]) expect(await track(code)).toMatchObject({ status: 409, body: { code: 'LINK_EXPIRED' } });
+});
+it('keeps the shop phone when an older screen saves the rounds', async () => {
+  await rpc('save_delivery_rules', { times: [], capacity: 8, fee: 0, phone: '0812345678' });
+  await rpc('save_delivery_rules', { times: [], capacity: 9, fee: 0 });
+  expect((await rpc<Bootstrap>('get_bootstrap')).settings.delivery).toMatchObject({ capacity: 9, phone: '0812345678' });
+  expect((await post('save_delivery_rules', { times: [], capacity: 9, fee: 0, phone: '12' })).status).toBe(400);
 });

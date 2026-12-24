@@ -10,6 +10,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { CancelDialog } from '../queue/CancelDialog';
 import { moveToRound, setDelivery } from './actions';
+import { MapDialog } from './MapDialog';
 import { RoundPanel } from './RoundPanel';
 import { RoundPicker } from './RoundPicker';
 import { RoundsDialog } from './RoundsDialog';
@@ -39,7 +40,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
   const orders = useLiveQuery(() => db.orders.toArray()) ?? [];
   const [pickedDepart, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<boolean | null>(null);
-  const [dialog, setDialog] = useState<'rules' | 'add' | null>(null);
+  const [dialog, setDialog] = useState<'rules' | 'add' | 'map' | null>(null);
   const [moving, setMoving] = useState<Stop | null>(null);
   const [cancelling, setCancelling] = useState<Stop | null>(null);
   const picked = r.rounds.find((x) => x.depart === pickedDepart) ?? nextRound(r);
@@ -55,6 +56,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
         <div className="flex shrink-0 gap-2">
           <button className="btn-dark" onClick={() => setDialog('add')}><Icon name="plus" className="size-5" />เพิ่มรอบวันนี้</button>
           <button className="btn-soft" onClick={() => setDialog('rules')}>ตั้งรอบส่ง</button>
+          <button className="btn-soft" onClick={() => setDialog('map')}>แผนที่</button>
         </div>
         {offline && <p role="status" className="shrink-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ไม่มีเน็ต ยังกดส่งแล้วหรือส่งไม่ได้ได้ ระบบจะส่งข้อมูลเองเมื่อเน็ตกลับมา</p>}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
@@ -63,7 +65,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
               <h2 className="px-1 text-lg font-semibold">ต้องจัดการ {problems.length} บิล</h2>
               <div className="grid gap-2.5 xl:grid-cols-2">
                 {problems.map((s) => (
-                  <StopCard key={s.id} stop={s} note={`รอบ ${s.delivery.depart}${s.delivery.day < r.day ? ` วันที่ ${new Date(s.delivery.day).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}`}
+                  <StopCard key={s.id} stop={s} noLink={s.delivery.day < r.day} note={`รอบ ${s.delivery.depart}${s.delivery.day < r.day ? ` วันที่ ${new Date(s.delivery.day).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}`}
                     onCancel={() => setCancelling(s)} onMove={() => setMoving(s)} onDelivered={() => void setDelivery(s.id, 'delivered')} />
                 ))}
               </div>
@@ -82,6 +84,7 @@ function Delivery({ catalog, header, onSell }: Props & { catalog: Catalog }) {
         </section>
       )}
       {dialog === 'rules' && <RoundsDialog rules={r.rules} onClose={() => setDialog(null)} />}
+      {dialog === 'map' && <MapDialog map={catalog.settings.map ?? { key: '', shop: null }} onClose={() => setDialog(null)} />}
       {dialog === 'add' && <Dialog title="เพิ่มรอบวันนี้" onClose={() => setDialog(null)}><RoundPicker addOnly rounds={r} value="" onChange={(depart) => { setPicked(depart); setDialog(null); }} /></Dialog>}
       {moving && (
         <Dialog title={`ย้าย ${moving.queueNo} ไปรอบไหน`} onClose={() => setMoving(null)}>

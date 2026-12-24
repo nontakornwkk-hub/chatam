@@ -3,6 +3,7 @@ import { positionAbove, type Round, type RoundState, type Stop } from '../../dom
 import { Dialog } from '../../ui/Dialog';
 import { ReasonForm } from '../../ui/ReasonForm';
 import { moveStop, removeRound, setDelivery, setRound } from './actions';
+import { RiderSignal } from './RiderSignal';
 import { clock, StopCard } from './StopCard';
 
 type Props = { round: Round; day: string; onMove: (s: Stop) => void; onSell: () => void; onBack: () => void };
@@ -46,6 +47,7 @@ export function RoundPanel({ round, day, onMove, onSell, onBack }: Props) {
       </div>
       <div className="m-3 mt-0 space-y-2 rounded-[1.6rem] bg-brand-soft p-3 empty:hidden">
         {error && <p role="alert" className="font-semibold text-red-800">{error}</p>}
+        {state !== 'open' && <RiderSignal state={state} />}
         {state === 'open' && stops.length > 0 && (
           <>
             {cooking > 0 && <p className="text-sm font-semibold text-amber-900">ยังทำไม่เสร็จ {cooking} บิล กดเสร็จในหน้าคิวก่อนออกส่ง</p>}

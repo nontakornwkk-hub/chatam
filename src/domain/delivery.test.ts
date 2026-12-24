@@ -48,6 +48,7 @@ it('moves a stop up one place', () => {
   expect(positionAbove(stops, 2)).toBe(150);
 });
 it('navigates by the shared link first, then by address', () => {
+  expect(navigateUrl({ pin: { lat: 13.75, lng: 100.5 }, mapUrl: 'https://maps.app.goo.gl/x', address: 'ซอย 1' })).toContain('destination=13.75,100.5');
   expect(navigateUrl({ mapUrl: 'https://maps.app.goo.gl/x', address: 'ซอย 1' })).toBe('https://maps.app.goo.gl/x');
   expect(navigateUrl({ mapUrl: '', address: 'ซอย 1 & 2' })).toContain(encodeURIComponent('ซอย 1 & 2'));
 });

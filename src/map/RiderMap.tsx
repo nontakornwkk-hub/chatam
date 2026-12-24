@@ -10,7 +10,7 @@ import { useMap } from './use-map';
 
 /** จุดคนส่ง บ้านของลูกค้า และเส้นทางถ้ามี old คือสัญญาณขาดช่วง */
 export function RiderMap({ rider, home, path, old }: { rider: Spot; home: Spot | null; path: Path | null; old: boolean }) {
-  const { ref, map, failed } = useMap({ center: rider, zoom: 14 });
+  const { ref, map, failed } = useMap({ center: rider, zoom: 14, quiet: true });
   const [follow, setFollow] = useState(true);
   const fitted = useRef(false);
   useEffect(() => {

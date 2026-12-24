@@ -1,17 +1,22 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 import { navigateUrl, positionAbove, type Round, type RoundState, type Spot, type Stop } from '../../domain/delivery';
 import { formatPhone } from '../../domain/member';
-import { distanceText, etaText, type Leg, roughLeft } from '../../domain/route';
+import { formatBaht } from '../../domain/money';
+import { distanceText, type Leg, roughLeft } from '../../domain/route';
 import { alongTheWay, goFirst, newPositions } from '../../domain/stop-order';
+import { headingOf, type Turn, turnDistance, turnsAhead, turnText } from '../../domain/turn';
 import { Dialog } from '../../ui/Dialog';
-import { Icon } from '../../ui/Icon';
+import { Icon, type IconName } from '../../ui/Icon';
 import { SlideButton } from '../../ui/SlideButton';
+import { TurnIcon } from '../../ui/TurnIcon';
+import { useAwake } from '../../ui/use-awake';
+import { useNow } from '../../ui/use-now';
 import { moveStop, setDelivery, setRound } from './actions';
 import { applyOrder, keepMyOrder, orderOnce } from './auto-order';
 import { FailDialog } from './FailDialog';
 import { PinButton } from './PinButton';
 import { RiderSignal } from './RiderSignal';
-import { itemsOf } from './StopCard';
+import { clock, itemsOf } from './StopCard';
 import { useMe } from './use-me';
 import { useRoundWay } from './use-round-way';
 
@@ -32,6 +37,8 @@ export function RiderView({ round, day, shop, onClose }: Props) {
   const left = stops.filter((s) => s.delivery.status === 'pending');
   const next = out ? left[0] ?? null : null;
   const { me, denied } = useMe(out && left.length > 0);
+  useAwake(out && left.length > 0);
+  const [small, setSmall] = useState(false);
   const [listing, setListing] = useState(false);
   const [failing, setFailing] = useState<Stop | null>(null);
   const [settled, setSettled] = useState<{ id: string; text: string } | null>(null);
@@ -59,6 +66,11 @@ export function RiderView({ round, day, shop, onClose }: Props) {
   const rough = legs === null;
   const parts: Leg[] = legs ?? (from ? homes.map((h, i) => roughLeft(i ? homes[i - 1]! : from, h)) : []);
   const toNext = next?.delivery.pin && parts[0] ? { ...parts[0], rough } : null;
+
+  // ทิศและจุดเลี้ยวมีเฉพาะตอนรู้ตำแหน่งตัวเองและมีเส้นทางจริงไปบ้านถัดไป
+  const riding = next?.delivery.pin && me && legs ? legs[0]! : null;
+  const heading = riding ? headingOf(riding.path) : null;
+  const turns = riding ? turnsAhead(riding) : [];
 
   const run = async (to: RoundState) => {
     setBusy(true);
@@ -101,10 +113,10 @@ export function RiderView({ round, day, shop, onClose }: Props) {
     <Dialog full bleed title={`หน้าคนส่ง รอบ ${depart}`} onClose={onClose}>
       <div className="flex h-full flex-col md:flex-row">
         <div className="relative min-h-0 flex-1">
-          <Suspense><RoundMap shop={shop} me={me} stops={pinned} nextId={next?.id ?? null} paths={paths} frame={frame} /></Suspense>
-          <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-2">
+          <Suspense><RoundMap shop={shop} me={me} stops={pinned} nextId={next?.id ?? null} paths={paths} frame={frame} heading={heading} turn={turns[0] ?? null} /></Suspense>
+          <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start gap-2">
             <button className="btn-soft pointer-events-auto shrink-0 px-3 shadow-md" aria-label="ปิดหน้าคนส่ง" onClick={onClose}><Icon name="close" className="size-5" /></button>
-            <p className="rounded-[1.25rem] bg-ink px-4 py-2.5 font-semibold text-white shadow-md">รอบ {depart}</p>
+            {riding && next ? <Banner turns={turns} meters={riding.meters} name={nameOf(next)} /> : <p className="rounded-[1.25rem] bg-ink px-4 py-3 font-semibold text-white shadow-md">รอบ {depart}</p>}
           </div>
         </div>
         <section aria-label="งานส่ง" className="relative z-10 -mt-6 flex max-h-[62dvh] shrink-0 flex-col rounded-t-[2rem] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(0_0_0/0.14)] md:side-width md:mt-0 md:max-h-none md:rounded-none">
@@ -115,7 +127,7 @@ export function RiderView({ round, day, shop, onClose }: Props) {
           )}
           <p role="status" className="empty:hidden">{settled && <span className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-2xl bg-mint py-1 pr-1 pl-4 font-semibold">{settled.text}<button className="btn-soft px-4" onClick={() => undo(settled.id)}>ย้อนกลับ</button></span>}</p>
           {state === 'open' && <Before stops={stops} from={from} parts={parts} rough={rough} onSort={sort} />}
-          {next && !listing && <NextStop stop={next} number={stops.indexOf(next) + 1} total={stops.length} left={toNext} denied={denied} />}
+          {next && !listing && <NextStop stop={next} number={stops.indexOf(next) + 1} total={stops.length} left={toNext} denied={denied} small={small} onSmall={() => setSmall(!small)} />}
           {next && listing && (
             <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1"><h2 className="text-xl font-bold">เหลือ {left.length} จุด</h2>{homes.length > 1 && <button className="btn-soft px-4" onClick={sort}>เรียงใหม่จากตรงนี้</button>}</div>
           )}
@@ -128,7 +140,7 @@ export function RiderView({ round, day, shop, onClose }: Props) {
             {next && !listing && (
               <>
                 <SlideButton key={next.id} label={`ส่งแล้ว ${nameOf(next)}`} onDone={() => { void setDelivery(next.id, 'delivered'); settle(next, 'ส่งแล้ว'); }}>เลื่อนเมื่อส่งแล้ว</SlideButton>
-                <div className="flex gap-2">
+                <div className="flex gap-2" hidden={small}>
                   <button className="btn-soft flex-1 px-2 text-red-700" aria-label={`ส่งไม่ได้ ${nameOf(next)}`} onClick={() => setFailing(next)}>ส่งไม่ได้</button>
                   <button className="btn-soft flex-1 px-2" onClick={() => setListing(true)}>ดูทุกจุด</button>
                 </div>
@@ -174,24 +186,52 @@ function Before({ stops, from, parts, rough, onSort }: { stops: Stop[]; from: Sp
   );
 }
 
-function NextStop({ stop, number, total, left, denied }: { stop: Stop; number: number; total: number; left: (Leg & { rough: boolean }) | null; denied: boolean }) {
+/** บอกเลี้ยวถัดไป และเลี้ยวที่ตามมา */
+function Banner({ turns: [now, then], meters, name }: { turns: (Turn & { meters: number })[]; meters: number; name: string }) {
+  return (
+    <div role="status" aria-label="ทางข้างหน้า" className="min-w-0 flex-1 rounded-[1.5rem] bg-brand p-3.5 shadow-md md:max-w-md">
+      <div className="flex items-center gap-3">
+        {now ? <TurnIcon kind={now.kind} className="size-9" /> : <Icon name="up" className="size-9" />}
+        <div className="min-w-0 leading-snug"><p className="text-sm font-semibold">{turnDistance(now ? now.meters : meters)}</p><p className="line-clamp-2 text-lg font-bold">{now ? turnText(now) : `ตรงไปจนถึง ${name}`}</p></div>
+      </div>
+      {then && <p className="mt-2 truncate border-t border-ink/20 pt-2 text-sm">จากนั้น{turnText(then)}</p>}
+    </div>
+  );
+}
+
+function Fact({ icon, children, strong }: { icon: IconName; children: ReactNode; strong?: boolean }) {
+  return <li className={`flex items-start gap-3 ${strong ? 'font-semibold' : ''}`}><Icon name={icon} className="mt-0.5 size-5" /><span className="min-w-0 flex-1 wrap-break-word">{children}</span></li>;
+}
+
+type NextProps = { stop: Stop; number: number; total: number; left: (Leg & { rough: boolean }) | null; denied: boolean; /** ย่อให้เห็นแผนที่มากขึ้น */ small: boolean; onSmall: () => void };
+function NextStop({ stop, number, total, left, denied, small, onSmall }: NextProps) {
+  const now = useNow().getTime();
   const d = stop.delivery;
   const name = nameOf(stop);
+  const minutes = left && (left.rough ? Math.ceil(left.seconds / 300) * 5 : Math.max(1, Math.ceil(left.seconds / 60)));
+  const place = `จุดที่ ${number} จาก ${total}`;
   return (
     <article aria-label={`จุดถัดไป ${name}`} className="min-h-0 space-y-3 overflow-y-auto px-5 pt-3">
-      <div className="flex items-baseline justify-between gap-3"><p className="font-semibold text-stone-600">จุดที่ {number} จาก {total}</p>{left && <p className="text-right font-semibold">{etaText(left)}</p>}</div>
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1 leading-snug">
-          <h2 className="text-2xl font-bold wrap-break-word">{name} · {d.name || 'ลบข้อมูลลูกค้าแล้ว'}</h2>
-          <p className="text-lg wrap-break-word">{d.address}</p>
-          <p className="text-stone-600">{itemsOf(stop)}{left && ` · ${distanceText(left.meters)}`}</p>
+          <h2 className="text-2xl font-bold">{!left ? place : left.meters < 100 ? 'ใกล้ถึงแล้ว' : `${left.rough ? 'ราว ' : ''}${minutes} นาที`}</h2>
+          <p className="text-stone-600">{left ? `${distanceText(left.meters)} · ถึง ${clock(new Date(now + minutes! * 60_000).toISOString())}` : 'ไม่มีหมุด จึงไม่รู้เวลาถึง'}</p>
         </div>
-        {d.phone && <a className="btn-soft size-14 shrink-0 rounded-full px-0" href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" /></a>}
+        {d.phone && <a className="btn-soft size-12 shrink-0 rounded-full px-0" href={`tel:${d.phone}`} aria-label={`โทรหา ${name} ${formatPhone(d.phone)}`}><Icon name="phone" className="size-5" /></a>}
+        <a className="btn-dark size-12 shrink-0 rounded-full px-0" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name} ด้วย Google Maps`}><Icon name="navigate" className="size-5" /></a>
+        <button className="btn-soft size-12 shrink-0 rounded-full px-0" aria-label={small ? 'ดูรายละเอียดจุดส่ง' : 'ย่อรายละเอียด'} aria-expanded={!small} onClick={onSmall}><Icon name="down" className={`size-5 ${small ? 'rotate-180' : ''}`} /></button>
       </div>
+      {!small && (
+        <ul className="space-y-1.5">
+          <Fact icon="members" strong>ไปส่ง {name} · {d.name || 'ลบข้อมูลลูกค้าแล้ว'}{left && <span className="font-normal text-stone-600"> ({place})</span>}</Fact>
+          <Fact icon="navigate">{d.address}</Fact>
+          <Fact icon="receipt">{itemsOf(stop)}</Fact>
+          <Fact icon="check">จ่ายแล้ว {formatBaht(stop.total)} บาท</Fact>
+        </ul>
+      )}
       {stop.note && <p className="rounded-2xl bg-amber-100 px-3 py-2 font-semibold text-amber-950">{stop.note}</p>}
       {!d.pin && <div className="flex items-center gap-3 rounded-2xl bg-butter p-2 pl-3"><p className="flex-1 text-sm font-semibold">ยังไม่มีหมุด นำทางจากที่อยู่แทน</p><PinButton stop={stop} name={name} /></div>}
-      {denied && <p className="text-sm text-stone-600">เปิดสิทธิ์ตำแหน่งของเว็บนี้ เพื่อเห็นตัวคุณบนแผนที่</p>}
-      <a className="btn-dark min-h-14 w-full text-lg" href={navigateUrl(d)} target="_blank" rel="noopener noreferrer" aria-label={`นำทางไป ${name}`}><Icon name="navigate" className="size-5" />นำทาง</a>
+      {denied && <p className="text-sm text-stone-600">เปิดสิทธิ์ตำแหน่งของเว็บนี้ เพื่อเห็นตัวคุณและทางเลี้ยวบนแผนที่</p>}
     </article>
   );
 }

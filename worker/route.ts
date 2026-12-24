@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type Spot } from '../src/domain/delivery';
 import { type Leg, type Path, roughLeft, type RouteLeft, routeLeft } from '../src/domain/route';
+import { type Turn, turnKind } from '../src/domain/turn';
 import type { Env } from './env';
 import { spotSchema } from './settings';
 
@@ -15,21 +16,26 @@ const OFF_M = 150;
 const OLD_MS = 90_000;
 
 const point = z.tuple([z.number(), z.number()]).rest(z.number());
+const step = z.object({ from_index: z.number().int().nonnegative(), instruction: z.object({ type: z.string(), streets: z.array(z.string()).catch([]) }) });
 const answer = z.object({ features: z.array(z.object({
-  properties: z.object({ time: z.number().nonnegative(), legs: z.array(z.object({ time: z.number().nonnegative(), distance: z.number().nonnegative() })).optional() }),
+  properties: z.object({ time: z.number().nonnegative(), legs: z.array(z.object({ time: z.number().nonnegative(), distance: z.number().nonnegative(), steps: z.array(step).catch([]) })).optional() }),
   geometry: z.union([z.object({ type: z.literal('MultiLineString'), coordinates: z.array(z.array(point)) }), z.object({ type: z.literal('LineString'), coordinates: z.array(point) })]),
 })).min(1) });
 
 const short = (line: z.infer<typeof point>[]): Path => line.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]);
 
 /** ไม่เผื่อรถติด เพราะแบบเผื่อให้เวลานานเกินจริงสำหรับมอเตอร์ไซค์ */
-async function ask(env: Env, points: Spot[]) {
-  const query = new URLSearchParams({ waypoints: points.map((p) => `${p.lat},${p.lng}`).join('|'), mode: 'scooter', apiKey: env.GEOAPIFY_KEY! });
+async function ask(env: Env, points: Spot[], turns = false) {
+  const query = new URLSearchParams({ waypoints: points.map((p) => `${p.lat},${p.lng}`).join('|'), mode: 'scooter', ...(turns && { details: 'instruction_details' }), apiKey: env.GEOAPIFY_KEY! });
   const res = await fetch(`${env.ROUTE_URL ?? API}?${query}`, { signal: AbortSignal.timeout(4000) });
   if (!res.ok) throw new Error(String(res.status));
   const { geometry: g, properties } = answer.parse(await res.json()).features[0]!;
   return { lines: (g.type === 'LineString' ? [g.coordinates] : g.coordinates).map(short), properties };
 }
+const turnsOf = (steps: z.infer<typeof step>[]): Turn[] => steps.flatMap((s) => {
+  const kind = turnKind(s.instruction.type);
+  return kind ? [{ at: s.from_index, kind, street: s.instruction.streets[0]?.slice(0, 80) ?? '' }] : [];
+});
 const failed = (e: unknown) => {
   console.error('route', e instanceof Error ? e.message.slice(0, 80).replace(/apiKey=\S+/g, '') : 'failed'); // ห้ามพิมพ์คีย์ลง log
   return null;
@@ -56,10 +62,10 @@ export async function roundWay(db: D1Database, args: unknown, env: Env): Promise
     .bind(new Date().toISOString().slice(0, 10), need, DAILY_CAP).run();
   if (!booked.meta.changes) return { legs: null };
   try {
-    const { lines, properties: { legs } } = await ask(env, points);
+    const { lines, properties: { legs } } = await ask(env, points, true);
     if (legs?.length !== need || lines.length !== need || lines.some((l) => l.length === 0)) throw new Error('SHAPE');
     // บ้านติดกันอาจได้จุดเดียว เส้นต้องมีสองจุดขึ้นไป
-    return { legs: lines.map((path, i) => ({ path: path.length > 1 ? path : [path[0]!, path[0]!], seconds: legs[i]!.time, meters: Math.round(legs[i]!.distance) })) };
+    return { legs: lines.map((path, i) => ({ path: path.length > 1 ? path : [path[0]!, path[0]!], seconds: legs[i]!.time, meters: Math.round(legs[i]!.distance), turns: turnsOf(legs[i]!.steps) })) };
   } catch (e) {
     return { legs: failed(e) };
   }

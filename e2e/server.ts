@@ -26,7 +26,7 @@ async function routeServer() {
     const points = new URL(req.url!, 'http://x').searchParams.get('waypoints')!.split('|').map((p) => p.split(',').map(Number) as [number, number]);
     const legs = points.slice(1).map((b, i) => ({ from: points[i]!, b }));
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { time: 600 * legs.length, legs: legs.map(() => ({ time: 600, distance: 2000 })) }, geometry: { type: 'MultiLineString', coordinates: legs.map(({ from: a, b }) => [[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]) } }] }));
+    res.end(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { time: 600 * legs.length, legs: legs.map(() => ({ time: 600, distance: 2000, steps: [{ from_index: 1, instruction: { type: 'Left', streets: ['ถนนทดลอง'] } }] })) }, geometry: { type: 'MultiLineString', coordinates: legs.map(({ from: a, b }) => [[a[1], a[0]], [b[1], a[0]], [b[1], b[0]]]) } }] }));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, stop: () => server.close() };

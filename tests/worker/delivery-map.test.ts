@@ -183,13 +183,14 @@ describe('the way through a whole round', () => {
   };
   const used = () => env.DB.prepare('SELECT n FROM route_usage').first('n');
   const answer = (legs: number) => vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ features: [{
-    properties: { time: 900, legs: Array.from({ length: legs }, () => ({ time: 450, distance: 1800.4 })) },
+    properties: { time: 900, legs: Array.from({ length: legs }, () => ({ time: 450, distance: 1800.4, steps: [
+      { from_index: 0, instruction: { type: 'StartAt', streets: ['ถนนพระราม 1'] } }, { from_index: 1, instruction: { type: 'SharpLeft', streets: ['ถนนพญาไท', '1'] } }] })) },
     geometry: { type: 'MultiLineString', coordinates: Array.from({ length: legs }, () => [[100.49, 13.74], [100.5, 13.75]]) } }] })));
 
   it('gives one leg per stop and counts each one', async () => {
     const asked = answer(2);
     const { body } = await ask([START, HOME, FAR]);
-    expect(body.legs).toEqual(Array(2).fill({ path: [[100.49, 13.74], [100.5, 13.75]], seconds: 450, meters: 1800 }));
+    expect(body.legs).toEqual(Array(2).fill({ path: [[100.49, 13.74], [100.5, 13.75]], seconds: 450, meters: 1800, turns: [{ at: 1, kind: 'left', street: 'ถนนพญาไท' }] }));
     expect(new URL(String(asked.mock.calls[0]![0])).searchParams.get('waypoints')).toBe('13.74,100.49|13.7563,100.5018|13.77,100.52');
     expect(await used()).toBe(2);
   });

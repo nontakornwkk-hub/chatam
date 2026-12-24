@@ -36,5 +36,7 @@ export function useRoundWay(from: Spot | null, homes: Spot[], moving: boolean): 
     return () => { gone = true; clearTimeout(timer); };
   }, [key, has, missing, stray, tries]);
   if (!legs || !first) return legs;
-  return [{ path: first.path, seconds: first.seconds, meters: first.meters }, ...legs.slice(1)];
+  // ออกนอกทางแล้ว จุดเลี้ยวเดิมใช้ไม่ได้
+  const turns = stray ? [] : (legs[0]!.turns ?? []).filter((t) => t.at > first.passed).map((t) => ({ ...t, at: t.at - first.passed }));
+  return [{ path: first.path, seconds: first.seconds, meters: first.meters, turns }, ...legs.slice(1)];
 }

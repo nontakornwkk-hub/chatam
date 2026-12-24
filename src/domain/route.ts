@@ -1,9 +1,10 @@
 import type { Spot } from './delivery';
+import type { Turn } from './turn';
 
 /** ลำดับ [ลองจิจูด, ละติจูด] แบบเดียวกับ GeoJSON */
 export type Path = [number, number][];
 /** ทางหนึ่งช่วงระหว่างสองจุด */
-export type Leg = { path: Path; seconds: number; meters: number };
+export type Leg = { path: Path; seconds: number; meters: number; turns?: Turn[] };
 /** ส่วนที่เหลือจากคนส่งถึงบ้าน */
 export type RouteLeft = { path: Path; meters: number; seconds: number; /** คิดจากเส้นตรง ไม่มีเส้นทางให้วาด */ rough?: boolean };
 
@@ -17,8 +18,8 @@ export function metersBetween(from: Spot, to: Spot): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
-/** ตัดเส้นทางที่ผ่านแล้วออก off คือระยะห่างจากเส้นทางเป็นเมตร */
-export function routeLeft(path: Path, seconds: number, at: Spot): RouteLeft & { off: number } {
+/** ตัดเส้นทางที่ผ่านแล้วออก off คือระยะห่างจากเส้นทางเป็นเมตร passed คือจำนวนช่วงเส้นที่ผ่านแล้ว */
+export function routeLeft(path: Path, seconds: number, at: Spot): RouteLeft & { off: number; passed: number } {
   const p = flat([at.lng, at.lat], at.lat);
   const pts = path.map((c) => flat(c, at.lat));
   let best = { off: Infinity, i: 0, k: 0 };
@@ -37,7 +38,7 @@ export function routeLeft(path: Path, seconds: number, at: Spot): RouteLeft & { 
   const [a, b] = [path[best.i]!, path[best.i + 1]!];
   const from: [number, number] = [a[0] + (b[0] - a[0]) * best.k, a[1] + (b[1] - a[1]) * best.k];
   const meters = lengths.slice(best.i + 1).reduce((s, n) => s + n, lengths[best.i]! * (1 - best.k));
-  return { path: [from, ...path.slice(best.i + 1)], meters: Math.round(meters), seconds: Math.round(total ? (seconds * meters) / total : 0), off: best.off };
+  return { path: [from, ...path.slice(best.i + 1)], meters: Math.round(meters), seconds: Math.round(total ? (seconds * meters) / total : 0), off: best.off, passed: best.i };
 }
 
 /** ถนนอ้อมกว่าเส้นตรงราว 1.4 เท่า และมอเตอร์ไซค์ในเมืองวิ่งเฉลี่ยราว 25 กม./ชม. */

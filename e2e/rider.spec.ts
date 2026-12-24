@@ -81,12 +81,21 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
   const next = (name: string) => view.getByRole('article', { name: `จุดถัดไป ${name}` });
   await expect(next('A003')).toContainText('จุดที่ 1 จาก 4');
   await expect(next('A003')).toContainText('ถึงแล้วโทรหา');
-  await expect(next('A003').getByText('ถึงในราว 10 นาที')).toBeVisible();
-  await expect(next('A003').getByRole('link', { name: 'นำทางไป A003' })).toHaveAttribute('href', /destination=13\.7486/);
+  await expect(next('A003').getByRole('heading', { name: '10 นาที', exact: true })).toBeVisible();
+  await expect(next('A003').getByRole('link', { name: /^นำทางไป A003/ })).toHaveAttribute('href', /destination=13\.7486/);
   await expect(view.getByRole('img', { name: 'ตำแหน่งของคุณ' })).toBeVisible();
   await context.setGeolocation({ latitude: SHOP.lat, longitude: SHOP.lng + 0.003 });
-  await expect(next('A003').getByText('ถึงในราว 6 นาที')).toBeVisible();
+  await expect(next('A003').getByRole('heading', { name: '6 นาที', exact: true })).toBeVisible();
+  const ahead = view.getByRole('status', { name: 'ทางข้างหน้า' });
+  await expect(ahead).toContainText('เลี้ยวซ้าย เข้า ถนนทดลอง');
+  await expect(ahead).toContainText('อีก 220 เมตร');
   await snap(page, '2-next');
+  await view.getByRole('button', { name: 'ดูทั้งทาง' }).click();
+  await view.getByRole('button', { name: 'ย่อรายละเอียด' }).click();
+  await expect(next('A003').getByText('จ่ายแล้ว 45 บาท')).toHaveCount(0);
+  await snap(page, '2-whole');
+  await view.getByRole('button', { name: 'ดูรายละเอียดจุดส่ง' }).click();
+  await view.getByRole('button', { name: 'ตามตัวฉัน' }).click();
 
   // แตะหรือเลื่อนไม่สุดยังไม่นับว่าส่งแล้ว
   await slide(page, 'ส่งแล้ว A003', 0);

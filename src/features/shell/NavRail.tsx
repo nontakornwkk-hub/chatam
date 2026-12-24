@@ -14,10 +14,10 @@ export function NavRail({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void 
       <div role="tablist" className="flex gap-1 p-1 md:flex-col md:p-0">
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
-            className="relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium text-stone-200 focus-visible:outline-white aria-selected:bg-brand aria-selected:text-ink md:min-h-16">
+            className="relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[1.25rem] text-sm font-medium text-stone-300 focus-visible:outline-white aria-selected:bg-brand aria-selected:text-ink md:min-h-16">
             <Icon name={id} />
             {label}
-            {id === 'queue' && waiting > 0 && <span aria-hidden className="absolute top-1 left-1/2 ml-2 min-w-5 rounded-full bg-red-700 px-1 text-xs leading-5 font-bold text-white">{waiting}</span>}
+            {id === 'queue' && waiting > 0 && <span aria-hidden className="absolute top-1 left-1/2 ml-2 min-w-5 rounded-full border-2 border-rail bg-white px-1 text-xs leading-4 font-bold text-ink">{waiting}</span>}
           </button>
         ))}
       </div>

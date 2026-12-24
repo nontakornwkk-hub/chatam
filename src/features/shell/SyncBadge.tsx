@@ -17,7 +17,7 @@ export function SyncBadge() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {online
-        ? <span className={`${pill} gap-2 bg-white`}><span aria-hidden className="size-2.5 rounded-full bg-emerald-600" />ออนไลน์</span>
+        ? <span className={`${pill} gap-2 bg-panel`}><span aria-hidden className="size-2.5 rounded-full bg-emerald-600" />ออนไลน์</span>
         : <span role="status" className={`${pill} bg-amber-300 text-amber-950`}>ไม่มีเน็ต</span>}
       {pendingBills > 0 && <span role="status" className={`${pill} bg-rail text-white`}>รอส่ง {pendingBills} บิล</span>}
       {failed > 0 && <button className={`${pill} min-h-12 bg-red-700 text-white`} onClick={() => setOpen(true)}>ส่งไม่ผ่าน {failed} รายการ</button>}

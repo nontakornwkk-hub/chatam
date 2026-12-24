@@ -1,15 +1,29 @@
 @import "tailwindcss";
-@import "@fontsource-variable/noto-sans-thai";
+@import "@fontsource/prompt/thai-400.css";
+@import "@fontsource/prompt/thai-500.css";
+@import "@fontsource/prompt/thai-600.css";
+@import "@fontsource/prompt/thai-700.css";
+@import "@fontsource/prompt/latin-400.css";
+@import "@fontsource/prompt/latin-500.css";
+@import "@fontsource/prompt/latin-600.css";
+@import "@fontsource/prompt/latin-700.css";
 
 @theme {
-  --font-sans: "Noto Sans Thai Variable", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
-  --color-brand: #f48f3c;
-  --color-brand-press: #dd7721;
-  --color-brand-tint: #fcdcbd;
+  --font-sans: "Prompt", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  --color-brand: #f28a3c;
+  --color-brand-press: #d9742a;
+  --color-brand-tint: #fbd9bc;
   --color-brand-soft: #fdeee1;
-  --color-rail: #121212;
-  --color-canvas: #ececea;
-  --color-ink: #1d1a17;
+  --color-rail: #111111;
+  --color-rail-raised: #1e1e1e;
+  --color-rail-control: #2a2a2a;
+  --color-canvas: #ffffff;
+  --color-panel: #f4f4f2;
+  --color-ink: #111111;
+  /* ช่องสรุปตัวเลข */
+  --color-mint: #d3eedc;
+  --color-sky: #d5e8f7;
+  --color-butter: #f6ebb5;
 }
 
 @layer base {
@@ -19,15 +33,19 @@
   * { scrollbar-width: thin; scrollbar-color: #c4bfb9 transparent; }
   [hidden] { display: none !important; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ink; }
+  /* แผงดำใช้กรอบโฟกัสขาว ยกเว้นกล่องขาวและหน้าต่างที่ซ้อนอยู่ข้างใน */
+  [data-dark] :focus-visible { @apply outline-white; }
+  [data-dark] :is([data-light], dialog) :focus-visible { @apply outline-ink; }
 }
 
-@utility btn { @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-colors disabled:opacity-50; }
+@utility btn { @apply inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-[1.25rem] px-5 font-semibold transition-colors disabled:opacity-50; }
 @utility btn-main { @apply btn bg-brand text-ink active:bg-brand-press; }
 @utility btn-dark { @apply btn bg-rail text-white active:bg-stone-700; }
-@utility btn-soft { @apply btn border border-stone-200 bg-white active:bg-stone-100; }
+@utility btn-soft { @apply btn border border-stone-300 bg-white text-ink active:bg-stone-100; }
+@utility btn-ghost { @apply btn bg-rail-control text-white active:bg-stone-600; }
 @utility btn-danger { @apply btn bg-red-700 text-white active:bg-red-900; }
-@utility chip { @apply btn shrink-0 bg-white active:bg-brand-soft aria-pressed:bg-brand; }
+@utility chip { @apply btn shrink-0 bg-panel font-medium active:bg-stone-300 aria-pressed:bg-ink aria-pressed:text-white; }
 /* ปุ่มเลือกที่มี input ใสทับอยู่ข้างใน */
-@utility pick { @apply relative flex min-h-14 cursor-pointer items-center rounded-full border border-stone-300 bg-white px-5 text-lg has-checked:border-brand has-checked:bg-brand has-checked:font-semibold has-disabled:cursor-not-allowed has-disabled:opacity-45 has-focus-visible:outline-2; }
+@utility pick { @apply relative flex min-h-14 cursor-pointer items-center rounded-[1.25rem] border border-stone-300 bg-white px-5 text-lg has-checked:border-brand has-checked:bg-brand has-checked:font-semibold has-disabled:cursor-not-allowed has-disabled:opacity-45 has-focus-visible:outline-2; }
 @utility field { @apply min-h-12 w-full rounded-2xl border border-stone-300 bg-white px-4; }
-@utility card { @apply rounded-3xl bg-white; }
+@utility card { @apply rounded-[1.75rem] bg-panel; }

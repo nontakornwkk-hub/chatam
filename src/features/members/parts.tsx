@@ -14,7 +14,7 @@ export function PointsBar({ points, rules, dark }: { points: number; rules: Poin
   const ready = share === 1;
   return (
     <span className="block">
-      <span aria-hidden className={`block h-2 overflow-hidden rounded-full ${dark ? 'bg-white/20' : 'bg-brand-tint'}`}><span className="block h-full rounded-full bg-brand" style={{ width: `${share * 100}%` }} /></span>
+      <span aria-hidden className={`block h-2 overflow-hidden rounded-full ${dark ? 'bg-rail-control' : 'bg-brand-tint'}`}><span className="block h-full rounded-full bg-brand" style={{ width: `${share * 100}%` }} /></span>
       <span className={`mt-1.5 block text-sm ${ready ? 'font-semibold' : dark ? 'text-stone-300' : 'text-stone-600'}`}>{ready ? `แลกลด ${formatBaht(rules.redeemValue)} บาทได้แล้ว` : `อีก ${rules.redeemPoints - points} แต้ม แลกลด ${formatBaht(rules.redeemValue)} บาท`}</span>
     </span>
   );
@@ -23,7 +23,7 @@ export function PointsBar({ points, rules, dark }: { points: number; rules: Poin
 type CardProps = { member: BillMember & { balance: number }; rules: PointRules | undefined; stats?: [string, string][] };
 export function MemberCard({ member, rules, stats }: CardProps) {
   return (
-    <div className="space-y-4 rounded-3xl bg-rail p-5 text-white">
+    <div className="space-y-4 rounded-[1.75rem] bg-rail p-5 text-white">
       <div className="flex items-center gap-3">
         <Avatar name={member.name} className="size-14 bg-brand text-2xl text-ink" />
         <div className="min-w-0 flex-1"><p className="truncate text-xl font-bold">{memberName(member)}</p><p className="text-stone-300 tabular-nums">{formatPhone(member.phone)}</p></div>

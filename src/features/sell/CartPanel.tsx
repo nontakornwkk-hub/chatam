@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type FormEvent, useState } from 'react';
+import type { Catalog } from '../../domain/api';
 import { type Discount, lineTotal } from '../../domain/cart';
 import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
@@ -7,14 +8,16 @@ import type { PayMethod } from '../../domain/order';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
+import { pastelOf } from '../../ui/pastel';
+import { ProductPhoto } from '../../ui/ProductPhoto';
 import { MemberDialog } from '../members/MemberDialog';
 import { Avatar, PointsBar } from '../members/parts';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
-type Props = { cart: Cart; price: SalePrice; rules: PointRules; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
+type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
 
-export function CartPanel({ cart, price, rules, busy, blocks, onPay, onBack }: Props) {
+export function CartPanel({ catalog, cart, price, rules, busy, blocks, onPay, onBack }: Props) {
   const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
   const { subtotal, discount, total } = price;
@@ -24,57 +27,63 @@ export function CartPanel({ cart, price, rules, busy, blocks, onPay, onBack }: P
   const reasons = empty ? [] : unsettled ? ['ตรวจรายการที่เปลี่ยนก่อนรับเงิน'] : [...new Set([blocks.cash, blocks.promptpay].filter((r) => r !== null))];
 
   return (
-    <section aria-label="บิลนี้" className="flex h-full flex-col overflow-hidden bg-white md:rounded-[2rem]">
-      <div className="space-y-2 bg-brand p-3">
+    <section aria-label="บิลนี้" data-dark className="flex h-full flex-col overflow-hidden bg-rail text-white md:rounded-[2rem]">
+      <div className="space-y-2 p-3">
         <div className="flex items-center gap-1">
-          <button className="btn-soft px-4 md:hidden" onClick={onBack}>กลับ</button>
-          <h2 className="mr-auto pl-1 text-xl font-bold">บิลใหม่</h2>
-          <button className="btn px-2 active:bg-brand-press" disabled={empty} onClick={() => void cart.hold()}><Icon name="pause" className="size-5" />พักบิล</button>
-          <button className="btn px-2 active:bg-brand-press" aria-label={`บิลที่พักไว้ ${heldCount}`} disabled={heldCount === 0} onClick={() => setDialog('held')}><Icon name="recall" className="size-5" />พักไว้ {heldCount}</button>
+          <button className="btn-ghost px-4 md:hidden" onClick={onBack}>กลับ</button>
+          <h2 className="mr-auto pl-2 text-xl font-semibold">บิลใหม่</h2>
+          <button className="btn px-2 active:bg-rail-control" disabled={empty} onClick={() => void cart.hold()}><Icon name="pause" className="size-5" />พักบิล</button>
+          <button className="btn px-2 active:bg-rail-control" aria-label={`บิลที่พักไว้ ${heldCount}`} disabled={heldCount === 0} onClick={() => setDialog('held')}><Icon name="recall" className="size-5" />พักไว้ {heldCount}</button>
         </div>
-        <div role="group" aria-label="รับแบบไหน" className="flex rounded-full bg-brand-soft p-1">
+        <div role="group" aria-label="รับแบบไหน" className="flex gap-1 rounded-[1.25rem] bg-rail-control p-1">
           {([['takeaway', 'กลับบ้าน'], ['dine_in', 'ทานที่ร้าน']] as const).map(([id, label]) => (
             <button key={id} aria-pressed={cart.service === id} onClick={() => cart.setService(id)}
-              className="min-h-12 flex-1 rounded-full font-semibold aria-pressed:bg-rail aria-pressed:text-white">{label}</button>
+              className="min-h-12 flex-1 rounded-2xl font-medium text-stone-300 aria-pressed:bg-white aria-pressed:text-ink">{label}</button>
           ))}
         </div>
       </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto">
-        {empty && <li className="p-8 text-center text-stone-600">ยังไม่มีรายการ</li>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3">
+      {rules.on && cart.member && <MemberRow cart={cart} price={price} rules={rules} />}
+      <ul>
+        {empty && <li className="p-8 text-center text-stone-300">ยังไม่มีรายการ</li>}
         {cart.lines.map((l) => (
-          <li key={l.id} className="border-b border-stone-100 px-4 py-3">
-            <div className="flex justify-between gap-2 text-lg font-semibold"><span>{l.name}</span><span>{formatBaht(lineTotal(l))}</span></div>
-            <p className="text-stone-600">{l.options.map((o) => o.name).join(', ')}{l.note && ` · ${l.note}`}</p>
-            <div className="mt-1 flex items-center gap-2">
-              <button className="btn-soft text-xl" aria-label={`ลด ${l.name}`} onClick={() => cart.setQty(l.id, l.qty - 1)}>−</button>
+          <li key={l.id} className="border-b border-rail-control px-1 py-3 last:border-0">
+            <div className="flex items-start gap-3">
+              <Thumb catalog={catalog} productId={l.productId} />
+              <div className="min-w-0 flex-1"><p className="text-lg leading-snug font-semibold">{l.name}</p>
+                <p className="text-sm text-stone-300">{l.options.map((o) => o.name).join(', ')}{l.note && ` · ${l.note}`}</p></div>
+              <span className="shrink-0 rounded-xl bg-white px-3 py-1 font-semibold text-ink tabular-nums">฿{formatBaht(lineTotal(l))}</span>
+            </div>
+            <div className="mt-1 flex items-center gap-2 pl-17">
+              <button className="btn-ghost px-0 text-xl" aria-label={`ลด ${l.name}`} onClick={() => cart.setQty(l.id, l.qty - 1)}>−</button>
               <span className="min-w-8 text-center text-lg font-bold">{l.qty}</span>
-              <button className="btn-soft text-xl" aria-label={`อีกชิ้น ${l.name}`} disabled={l.qty >= 99} onClick={() => cart.setQty(l.id, l.qty + 1)}>+</button>
+              <button className="btn px-0 bg-white text-xl text-ink active:bg-stone-300" aria-label={`อีกชิ้น ${l.name}`} disabled={l.qty >= 99} onClick={() => cart.setQty(l.id, l.qty + 1)}>+</button>
             </div>
             {cart.issues.filter((i) => i.lineId === l.id).map((i) => <Issue key={i.kind} issue={i} cart={cart} />)}
           </li>
         ))}
       </ul>
-      <div className="m-3 space-y-2 rounded-3xl bg-brand-soft p-3">
+      </div>
+      <div data-light className="m-3 space-y-2 rounded-[1.6rem] bg-white p-3 text-ink">
         {!empty && (
           <input className="field" aria-label="หมายเหตุของบิล" placeholder="หมายเหตุของบิล" value={cart.note} maxLength={200} onChange={(e) => cart.setNote(e.target.value)} />
         )}
         <div className="flex items-center justify-between gap-2">
-          <span>ยอดสินค้า <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-bold">{cups} ชิ้น</span></span>
+          <span className="text-stone-600">ยอดสินค้า <span className="ml-1 rounded-lg bg-brand-tint px-2 py-0.5 font-semibold text-ink">{cups} ชิ้น</span></span>
           <span>฿{formatBaht(subtotal)}</span>
         </div>
-        <div className="flex items-center justify-between gap-2 border-b border-dashed border-brand pb-2">
+        <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
           <div className="flex gap-1">
             <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('discount')}>ส่วนลด</button>
             {rules.on && !cart.member && <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('member')}>สมาชิก</button>}
           </div>
           {discount > 0 && <span>ลด ฿{formatBaht(discount)}</span>}
         </div>
-        {rules.on && cart.member && <MemberRow cart={cart} price={price} rules={rules} />}
-        <p className="flex items-baseline justify-between"><span>ยอดสุทธิ</span><span className="text-4xl font-bold">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
+        <p className="flex items-baseline justify-between"><span className="text-stone-600">ยอดสุทธิ</span><span className="text-4xl font-bold">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
         {reasons.map((r) => <p key={r} className="text-sm font-semibold text-amber-900">{r}</p>)}
         <div className="grid grid-cols-2 gap-2">
           <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || busy || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>
-          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || busy || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
+          <button className="btn-dark min-h-14 px-2 text-lg" disabled={empty || unsettled || busy || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
         </div>
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
@@ -84,28 +93,38 @@ export function CartPanel({ cart, price, rules, busy, blocks, onPay, onBack }: P
   );
 }
 
+/** เมนูที่เลิกขายไปแล้วระหว่างคีย์บิลจะไม่มีรูปให้โชว์ */
+function Thumb({ catalog, productId }: { catalog: Catalog; productId: string }) {
+  const product = catalog.products.find((p) => p.id === productId);
+  return (
+    <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ backgroundColor: pastelOf(productId) }}>
+      {product && <ProductPhoto catalog={catalog} product={{ ...product, soldOut: false }} className={product.imageId ? 'size-full' : 'size-10'} />}
+    </span>
+  );
+}
+
 function MemberRow({ cart, price, rules }: { cart: Cart; price: SalePrice; rules: PointRules }) {
   const member = cart.member!;
   const state = canRedeem(cart, rules);
   const offer = `${rules.redeemPoints} แต้ม ลด ${formatBaht(rules.redeemValue)}`;
   return (
-    <div role="group" aria-label="สมาชิกของบิลนี้" className="space-y-2 rounded-2xl bg-white p-3">
+    <div role="group" aria-label="สมาชิกของบิลนี้" className="space-y-2 rounded-[1.4rem] bg-rail-raised p-3">
       <div className="flex items-center gap-2">
-        <Avatar name={member.name} className="size-10 text-lg" />
-        <p className="min-w-0 flex-1 leading-snug"><span className="block truncate font-semibold">{memberName(member)}{member.balance !== null && ` · ${member.balance} แต้ม`}</span><span className="text-sm text-stone-600">บิลนี้ได้ {price.member?.earned ?? 0} แต้ม</span></p>
-        <button className="btn -my-1 -mr-2 px-3 active:bg-brand-tint" aria-label={`เอา ${memberName(member)} ออกจากบิล`} onClick={() => cart.setMember(null)}><Icon name="close" className="size-5" /></button>
+        <Avatar name={member.name} className="size-10 text-lg text-ink" />
+        <p className="min-w-0 flex-1 leading-snug"><span className="block truncate font-semibold">{memberName(member)}{member.balance !== null && ` · ${member.balance} แต้ม`}</span><span className="text-sm text-stone-300">บิลนี้ได้ {price.member?.earned ?? 0} แต้ม</span></p>
+        <button className="btn -my-1 -mr-2 px-3 active:bg-rail-control" aria-label={`เอา ${memberName(member)} ออกจากบิล`} onClick={() => cart.setMember(null)}><Icon name="close" className="size-5" /></button>
       </div>
-      {state === 'points' && <PointsBar points={member.balance!} rules={rules} />}
-      {state === 'ready' && <button className="btn w-full bg-brand-tint aria-pressed:bg-rail aria-pressed:text-white" aria-pressed={cart.usePoints} onClick={() => cart.setUsePoints(!cart.usePoints)}>{cart.usePoints && <Icon name="check" className="size-5" />}{cart.usePoints ? `ใช้แล้ว ${offer}` : `ใช้ ${offer}`}</button>}
-      {state === 'offline' && <p className="text-sm text-stone-600">แต้มจะเข้าเมื่อส่งบิลแล้ว</p>}
-      {state === 'total' && <p className="text-sm text-stone-600">แลกแต้มได้เมื่อยอดครบ {formatBaht(rules.redeemValue)} บาท</p>}
+      {state === 'points' && <PointsBar points={member.balance!} rules={rules} dark />}
+      {state === 'ready' && <button className="btn w-full bg-white text-ink aria-pressed:bg-brand" aria-pressed={cart.usePoints} onClick={() => cart.setUsePoints(!cart.usePoints)}>{cart.usePoints && <Icon name="check" className="size-5" />}{cart.usePoints ? `ใช้แล้ว ${offer}` : `ใช้ ${offer}`}</button>}
+      {state === 'offline' && <p className="text-sm text-stone-300">แต้มจะเข้าเมื่อส่งบิลแล้ว</p>}
+      {state === 'total' && <p className="text-sm text-stone-300">แลกแต้มได้เมื่อยอดครบ {formatBaht(rules.redeemValue)} บาท</p>}
     </div>
   );
 }
 
 function Issue({ issue, cart }: { issue: CartIssue; cart: Cart }) {
   return (
-    <div role="alert" className="mt-2 rounded-2xl bg-amber-100 p-3">
+    <div role="alert" className="mt-2 rounded-2xl bg-amber-100 p-3 text-ink" data-light>
       {issue.kind === 'price_changed' ? (
         <>
           <p className="font-semibold">ราคาเปลี่ยนจาก {formatBaht(issue.oldPrice)} เป็น {formatBaht(issue.newPrice)} บาท</p>

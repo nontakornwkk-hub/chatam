@@ -12,7 +12,7 @@ export function PageHeader({ tab, update }: { tab: TabId; update: ServiceWorker 
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold md:text-3xl">{TITLES[tab]}</h1>
+        <h1 className="text-2xl font-semibold md:text-[1.75rem]">{TITLES[tab]}</h1>
         <p className="truncate text-sm text-stone-600">{[catalog?.settings.shopName, device].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

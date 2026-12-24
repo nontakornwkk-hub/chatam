@@ -14,11 +14,13 @@ const settingsSchema = z
   .refine((s) => s.warnMin < s.lateMin);
 const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().trim().min(1).max(60) });
 
-type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number };
+type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
+  points_on: number; points_earn_per: number; points_redeem: number; points_value: number };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
 export const toSettings = (r: SettingsRow): Settings => ({
   shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
+  points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
 
@@ -28,6 +30,16 @@ export async function saveSettings(db: D1Database, args: unknown) {
     .prepare('UPDATE settings SET shop_name = ?, promptpay_id = ?, day_cutoff = ?, warn_min = ?, late_min = ?, catalog_version = catalog_version + 1 WHERE id = 1')
     .bind(s.shopName, s.promptpayId, s.dayCutoff, s.warnMin, s.lateMin)
     .run();
+  return { ok: true };
+}
+
+const rulesSchema = z.object({
+  on: z.boolean(), earnPer: z.number().int().min(100).max(1_000_000), redeemPoints: z.number().int().min(1).max(100_000), redeemValue: z.number().int().min(100).max(1_000_000),
+});
+export async function savePointRules(db: D1Database, args: unknown) {
+  const r = rulesSchema.parse(args);
+  await db.prepare('UPDATE settings SET points_on = ?, points_earn_per = ?, points_redeem = ?, points_value = ?, catalog_version = catalog_version + 1 WHERE id = 1')
+    .bind(+r.on, r.earnPer, r.redeemPoints, r.redeemValue).run();
   return { ok: true };
 }
 

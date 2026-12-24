@@ -1,4 +1,5 @@
 import type { SalesReport } from '../../domain/api';
+import { memberName } from '../../domain/member';
 
 const amount = (v: number) => (v / 100).toFixed(2);
 
@@ -9,6 +10,7 @@ function text(v: string): string {
 }
 
 export function reportCsv(r: SalesReport, fromDay: string, toDay: string): string {
+  const service = (s: string) => r.services.find((x) => x.service === s)?.amount ?? 0;
   const rows = [
     ['ยอดขาย', fromDay, toDay],
     ['ยอดสุทธิ', amount(r.net)],
@@ -17,11 +19,21 @@ export function reportCsv(r: SalesReport, fromDay: string, toDay: string): strin
     ['พร้อมเพย์', amount(r.promptpay)],
     ['ส่วนลด', amount(r.discounts)],
     ['คืนเงิน', amount(r.refunds)],
+    ['กลับบ้าน', amount(service('takeaway'))],
+    ['ทานที่ร้าน', amount(service('dine_in'))],
+    ['สมาชิกใหม่', String(r.members.joined)],
+    ['ยอดจากสมาชิก', amount(r.members.net)],
     [],
     ['เมนู', 'จำนวน', 'ยอดก่อนส่วนลด'],
     ...r.products.map((p) => [text(p.name), String(p.qty), amount(p.amount)]),
     [],
-    ['ชั่วโมง', 'ยอด'],
+    ['ตัวเลือก', 'กลุ่ม', 'จำนวน', 'เงินที่ได้เพิ่ม'],
+    ...r.options.map((o) => [text(o.name), text(o.group), String(o.qty), amount(o.amount)]),
+    [],
+    ['สมาชิกที่มาบ่อย', 'บิล', 'ยอด'],
+    ...r.members.top.map((m) => [text(memberName(m)), String(m.bills), amount(m.amount)]),
+    [],
+    ['ชั่วโมง', 'ยอดก่อนหักเงินคืน'],
     ...r.hours.map((h) => [`${String(h.hour).padStart(2, '0')}:00`, amount(h.amount)]),
   ];
   return '\ufeff' + rows.map((row) => row.join(',')).join('\r\n');

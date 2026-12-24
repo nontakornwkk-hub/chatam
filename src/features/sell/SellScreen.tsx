@@ -1,16 +1,18 @@
 import { type ReactNode, useState } from 'react';
 import type { Catalog } from '../../domain/api';
-import { priceCart } from '../../domain/cart';
+import { priceSale } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
 import { isPromptPayId } from '../../domain/promptpay';
 import { useCatalog, useIsMainDevice } from '../../local/catalog';
+import { lookUp } from '../members/lookup';
 import { useConnection } from '../../local/connection';
 import { CartPanel, type PayBlocks } from './CartPanel';
 import { OptionSheet } from './OptionSheet';
 import { PaymentSheet } from './PaymentSheet';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
+import { ProductPhoto } from '../../ui/ProductPhoto';
 import { useCart } from './use-cart';
 
 export function SellScreen({ header }: { header?: ReactNode }) {
@@ -27,6 +29,8 @@ function payBlocks(input: { online: boolean; isMain: boolean; total: number; pro
 }
 
 const BEST = 'best';
+/** ข้อมูลร้านที่เก็บไว้จากรุ่นก่อนยังไม่มีเรื่องแต้ม */
+const POINTS_OFF = { on: false, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 };
 
 function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const cart = useCart(catalog);
@@ -46,7 +50,27 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const wanted = search.trim().toLocaleLowerCase();
   const products = wanted ? byCategory.filter((p) => p.name.toLocaleLowerCase().includes(wanted))
     : active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
-  const { total } = priceCart(cart.lines, cart.discount);
+  const rules = catalog.settings.points ?? POINTS_OFF;
+  const price = priceSale(cart, rules);
+  const { total } = price;
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** แต้มอาจถูกใช้จากบิลอื่นหลังเลือกสมาชิก จึงเช็กอีกครั้งก่อนรับเงิน */
+  const pay = async (next: PayMethod) => {
+    if (!cart.member || !price.member?.used) return setMethod(next);
+    setChecking(true);
+    try {
+      const fresh = await lookUp(cart.member.phone);
+      if ((fresh?.balance ?? 0) >= price.member.used) return setMethod(next);
+      cart.setMember({ ...cart.member, balance: fresh?.balance ?? 0 });
+      setNotice('แต้มของลูกค้าเปลี่ยนไปและไม่พอแล้ว บิลกลับเป็นราคาก่อนใช้แต้ม');
+    } catch {
+      cart.setUsePoints(false);
+      setNotice('เช็กแต้มไม่ได้ จึงยังแลกแต้มไม่ได้ บิลกลับเป็นราคาก่อนใช้แต้ม');
+    } finally {
+      setChecking(false);
+    }
+  };
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const chips = [{ id: BEST, name: best.length > 0 ? 'ขายดี' : 'ทั้งหมด' }, ...catalog.categories];
 
@@ -70,9 +94,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
           {products.map((p) => (
             <button key={p.id} disabled={p.soldOut} onClick={() => setProductId(p.id)}
               className="card relative flex flex-col overflow-hidden text-center active:bg-brand-soft disabled:text-stone-600">
-              {p.imageId
-                ? <img src={`/api/images/${p.imageId}`} alt="" loading="lazy" className={`aspect-6/5 w-full object-cover ${p.soldOut ? 'opacity-40 grayscale' : ''}`} />
-                : <span className="grid aspect-6/5 w-full place-items-center bg-stone-50 text-stone-400"><Icon name="menu" className="size-12" /></span>}
+              <ProductPhoto catalog={catalog} product={p} />
               <span className="flex min-h-14 w-full items-center justify-center px-2 py-1.5 leading-snug font-semibold">{p.name}</span>{' '}
               <span className={`absolute top-2 right-2 rounded-full px-3 py-0.5 font-bold ${p.soldOut ? 'bg-red-700 text-white' : 'bg-brand-tint'}`}>{p.soldOut ? 'หมด' : formatBaht(p.price)}</span>
             </button>
@@ -83,12 +105,13 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
         </button>
       </div>
       <div className={`w-80 shrink-0 min-[1600px]:w-md max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
-        <CartPanel cart={cart} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={setMethod} onBack={() => setCartOpen(false)} />
+        <CartPanel cart={cart} price={price} rules={rules} busy={checking} blocks={payBlocks({ online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProductId(null)} onAdd={(line) => { cart.add(line); setProductId(null); }} />}
       {productId && !product && <Dialog title="เพิ่มไม่ได้" onClose={() => setProductId(null)}><p>เมนูนี้เลิกขายแล้ว</p></Dialog>}
+      {notice && <Dialog title="ยังแลกแต้มไม่ได้" onClose={() => setNotice(null)}><p>{notice}</p></Dialog>}
       {method && (
-        <PaymentSheet cart={{ lines: cart.lines, discount: cart.discount, service: cart.service, note: cart.note }} method={method} settings={catalog.settings}
+        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member }} price={price} method={method} settings={catalog.settings}
           onSold={cart.clear} onClose={() => { setMethod(null); setCartOpen(false); }} />
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { CartLine } from './cart';
+import type { OrderMember } from './member';
 import type { Satang } from './money';
 
 export type OrderStatus = 'waiting' | 'done' | 'cancelled';
@@ -21,6 +22,7 @@ export type Order = {
   createdAt: string;
   doneAt: string | null;
   cancelReason: string | null;
+  member: OrderMember | null;
 };
 
 export type Op = { opId: string; at: string } & (
@@ -42,6 +44,17 @@ export function canMove(from: OrderStatus, to: OrderStatus): boolean {
 export function waitLevel(createdAt: string, now: Date, warnMin: number, lateMin: number): 'ok' | 'warn' | 'late' {
   const minutes = (now.getTime() - Date.parse(createdAt)) / 60000;
   return minutes >= lateMin ? 'late' : minutes >= warnMin ? 'warn' : 'ok';
+}
+
+/** รวมจำนวนแต่ละเมนูจากทุกบิล มากสุดขึ้นก่อน */
+export function prepTotals(orders: Order[]): { productId: string; name: string; qty: number }[] {
+  const totals = new Map<string, { productId: string; name: string; qty: number }>();
+  for (const { productId, name, qty } of orders.flatMap((o) => o.lines)) {
+    const seen = totals.get(productId);
+    if (seen) seen.qty += qty;
+    else totals.set(productId, { productId, name, qty });
+  }
+  return [...totals.values()].sort((a, b) => b.qty - a.qty);
 }
 
 export function formatQueueNo(prefix: 'A' | 'B', n: number): string {

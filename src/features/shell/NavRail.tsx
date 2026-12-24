@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../local/db';
 import { Icon } from '../../ui/Icon';
 
-export const TABS = [['sell', 'ขาย'], ['queue', 'คิว'], ['menu', 'เมนู'], ['reports', 'ยอดขาย'], ['settings', 'ตั้งค่า']] as const;
+export const TABS = [['sell', 'ขาย'], ['queue', 'คิว'], ['menu', 'เมนู'], ['members', 'สมาชิก'], ['reports', 'ยอดขาย'], ['settings', 'ตั้งค่า']] as const;
 export type TabId = (typeof TABS)[number][0];
 
 /** แถบซ้ายบนแท็บเล็ต และแถบล่างบนมือถือ */

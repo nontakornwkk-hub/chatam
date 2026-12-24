@@ -1,7 +1,9 @@
+import type { PointRules } from './member';
 import type { Satang } from './money';
+import type { ServiceType } from './order';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
-export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number };
+export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules };
 export type Device = { id: string; name: string; isMain: boolean };
 export type Category = { id: string; name: string; sort: number };
 export type Product = {
@@ -50,5 +52,12 @@ export type SalesReport = {
   discounts: Satang;
   refunds: Satang;
   products: { name: string; qty: number; amount: Satang }[];
+  options: { group: string; name: string; qty: number; amount: Satang }[];
+  /** ยอดขายก่อนหักเงินคืน การคืนเงินไม่เกี่ยวกับว่าช่วงไหนขายดี */
   hours: { hour: number; amount: Satang }[];
+  refundBills: number;
+  services: { service: ServiceType; amount: Satang }[];
+  members: { joined: number; net: Satang; top: { id: string; name: string; phone: string; bills: number; amount: Satang }[] };
+  /** ยอดสุทธิของช่วงที่ใช้เทียบ */
+  previousNet: Satang | null;
 };

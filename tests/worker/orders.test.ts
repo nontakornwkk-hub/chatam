@@ -183,7 +183,7 @@ describe('menu and devices', () => {
   it('saves settings and refuses invalid ones', async () => {
     const settings = { shopName: 'ชาตาม', promptpayId: '0899999999', dayCutoff: '05:30', warnMin: 3, lateMin: 8 };
     await rpc('save_settings', settings);
-    expect((await rpc<Bootstrap>('get_bootstrap')).settings).toEqual(settings);
+    expect((await rpc<Bootstrap>('get_bootstrap')).settings).toMatchObject(settings);
     for (const bad of [{ dayCutoff: '25:00' }, { promptpayId: '123' }, { warnMin: 9, lateMin: 8 }])
       expect((await post('save_settings', { ...settings, ...bad })).status).toBe(400);
     await rpc('save_settings', { shopName: 'ChaTam', promptpayId: '', dayCutoff: '04:00', warnMin: 5, lateMin: 10 });

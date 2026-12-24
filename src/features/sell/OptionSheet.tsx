@@ -3,7 +3,7 @@ import type { Catalog, Product } from '../../domain/api';
 import { type CartLine, lineTotal } from '../../domain/cart';
 import { formatBaht } from '../../domain/money';
 import { Dialog } from '../../ui/Dialog';
-import { defaultSelection, groupsOf, makeLine, missingGroups, optionsOf, toggleOption } from './options';
+import { defaultSelection, groupsOf, limitText, makeLine, missingGroups, optionsOf, toggleOption } from './options';
 
 type Props = { catalog: Catalog; product: Product; onAdd: (line: CartLine) => void; onClose: () => void };
 
@@ -20,13 +20,13 @@ export function OptionSheet({ catalog, product, onAdd, onClose }: Props) {
         {groupsOf(catalog, product).map((g) => (
           <fieldset key={g.id}>
             <legend className="mb-2 font-semibold">
-              {g.name} <span className="font-normal text-stone-600">{g.required ? 'ต้องเลือก' : `เลือกได้ ${g.maxSelect} อย่าง`}</span>
+              {g.name} <span className="font-normal text-stone-600">{limitText(g)}</span>
             </legend>
             <div className="flex flex-wrap gap-2">
               {optionsOf(catalog, g).map((o) => {
                 const checked = selected.includes(o.id);
                 return (
-                  <label key={o.id} className="relative flex min-h-14 cursor-pointer items-center rounded-full border border-stone-300 bg-white px-5 text-lg has-checked:border-brand has-checked:bg-brand has-checked:font-semibold has-disabled:cursor-not-allowed has-disabled:opacity-45 has-focus-visible:outline-2">
+                  <label key={o.id} className="pick">
                     <input className="absolute inset-0 size-full cursor-pointer opacity-0" type={g.required && g.maxSelect === 1 ? 'radio' : 'checkbox'} name={g.id} checked={checked} disabled={o.soldOut && !checked}
                       onChange={() => setSelected((s) => toggleOption(catalog, g, s, o.id))} />
                     {o.name}{o.priceDelta > 0 && ` +${formatBaht(o.priceDelta)}`}{o.soldOut && ' หมด'}

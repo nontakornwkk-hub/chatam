@@ -24,6 +24,7 @@ export function CancelDialog({ order, onClose, onCancelled }: { order: Order; on
         <p className="rounded-xl bg-amber-100 p-3 text-lg font-semibold">
           คืนเงินลูกค้า {formatBaht(order.total)} บาท{order.payMethod === 'promptpay' && ' ต้องโอนคืนในแอปธนาคารเอง ระบบบันทึกยอดให้เท่านั้น'}
         </p>
+        {order.member && <p>แต้มของสมาชิกจะกลับไปเท่าก่อนซื้อบิลนี้</p>}
         <fieldset className="grid grid-cols-2 gap-2"><legend className="mb-2 font-semibold">ยกเลิกเพราะอะไร</legend>
           {REASONS.map((r) => (
             <label key={r} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-2xl border border-stone-300 bg-white px-3 has-checked:border-brand has-checked:bg-brand-soft">

@@ -1,7 +1,7 @@
 import type { Catalog } from '../../domain/api';
 
 export const testCatalog = (): Catalog => ({
-  settings: { shopName: 'ร้านทดสอบ', promptpayId: '0899999999', dayCutoff: '04:00', warnMin: 5, lateMin: 10 },
+  settings: { shopName: 'ร้านทดสอบ', promptpayId: '0899999999', dayCutoff: '04:00', warnMin: 5, lateMin: 10, points: { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 } },
   devices: [{ id: 'main', name: 'แท็บเล็ต', isMain: true }, { id: 'phone', name: 'มือถือ', isMain: false }],
   categories: [{ id: 'tea', name: 'ชา', sort: 0 }],
   products: [

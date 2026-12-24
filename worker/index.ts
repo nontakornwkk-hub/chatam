@@ -3,9 +3,10 @@ import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { type Env, Refused } from './env';
+import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
-import { registerDevice, saveSettings, setMainDevice } from './settings';
+import { registerDevice, savePointRules, saveSettings, setMainDevice } from './settings';
 
 const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
   ['get_bootstrap', getBootstrap],
@@ -20,6 +21,12 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['register_device', registerDevice],
   ['set_main_device', setMainDevice],
   ['sales_report', salesReport],
+  ['save_point_rules', savePointRules],
+  ['find_member', findMember],
+  ['list_members', listMembers],
+  ['member_orders', memberOrders],
+  ['save_member', saveMember],
+  ['delete_member', deleteMember],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();

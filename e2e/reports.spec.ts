@@ -15,6 +15,7 @@ test('shows sales after a cancelled bill, and exports them', async ({ page, url 
   await openApp(page, url);
   await sell(page, /^ชาไทย/, 'เงินสด', /^ไข่มุก/);
   await sell(page, /^ชาไทย/, 'พร้อมเพย์');
+  await page.getByRole('tab', { name: 'คิว' }).click();
   await page.getByRole('button', { name: 'ยกเลิก A002' }).click();
   await page.getByRole('radio', { name: 'กดผิด' }).check();
   await page.getByRole('button', { name: 'ยืนยันยกเลิกบิล' }).click();
@@ -25,7 +26,11 @@ test('shows sales after a cancelled bill, and exports them', async ({ page, url 
   await expect(figure('เงินสด')).toContainText('55');
   await expect(figure('พร้อมเพย์')).toContainText('0');
   await expect(figure('คืนเงิน')).toContainText('45');
-  await expect(page.getByRole('row', { name: /ชาไทย 1 55/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /ชาไทย x1 55/ })).toBeVisible();
+  // หัวตารางที่ซ่อนไว้เคยดันให้ทั้งหน้าเลื่อนเลยเมนูล่าง
+  await page.setViewportSize({ width: 390, height: 500 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ดาวน์โหลด CSV' }).click()]);
   expect(await readFile(await download.path(), 'utf8')).toContain('ยอดสุทธิ,55.00');
   await page.getByRole('button', { name: 'เมื่อวาน' }).click();

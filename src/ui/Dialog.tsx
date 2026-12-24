@@ -8,6 +8,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
     const el = ref.current!;
     if (el.showModal) el.showModal();
     else el.setAttribute('open', '');
+    // showModal ย้ายโฟกัสไปปุ่มปิดเสมอ ช่องที่ต้องพิมพ์ทันทีจึงติด data-autofocus ไว้
+    el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => el.close?.();
   }, []);
   return (

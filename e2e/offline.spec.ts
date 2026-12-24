@@ -24,6 +24,7 @@ test('sells ten bills without internet after a reload, and sends each one once',
     await page.getByRole('button', { name: 'บิลใหม่' }).click();
   }
   await expect(page.getByText('รอส่ง 10 บิล')).toBeVisible();
+  await page.getByRole('tab', { name: 'คิว' }).click();
   await page.getByRole('button', { name: 'เสร็จ A001' }).click();
   await expect(page.getByRole('article', { name: 'คิว A001' })).toHaveCount(0);
   await expect(page.getByText('รอส่ง 10 บิล')).toBeVisible();

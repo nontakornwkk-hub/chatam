@@ -1,0 +1,166 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { db } from '../../local/db';
+import { testCatalog } from '../sell/test-catalog';
+import { MenuScreen } from './MenuScreen';
+import { saveGroup, saveRow } from './save';
+
+vi.mock('./save', () => ({ saveRow: vi.fn(async () => null), saveAndRefresh: vi.fn(async () => null), saveGroup: vi.fn(async () => null) }));
+const user = userEvent.setup();
+const button = (name: string | RegExp) => screen.findByRole('button', { name });
+const products = () => screen.queryAllByRole('button', { name: /^แก้ไข/ }).map((b) => b.getAttribute('aria-label'));
+
+beforeEach(async () => {
+  vi.mocked(saveRow).mockClear();
+  vi.mocked(saveGroup).mockClear();
+  await Promise.all(db.tables.map((t) => t.clear()));
+  await db.setMeta('catalog', testCatalog());
+  render(<MenuScreen />);
+});
+
+it('finds products by name and by being sold out', async () => {
+  await user.click(await button('หมด 1'));
+  expect(products()).toEqual(['แก้ไข ชาเขียว 45 บาท']);
+  await user.click(await button('ทั้งหมด 2'));
+  await user.type(screen.getByRole('searchbox', { name: 'ค้นหาเมนู' }), 'ไทย');
+  expect(products()).toEqual(['แก้ไข ชาไทย 45 บาท']);
+});
+it('stops selling only after a second tap', async () => {
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.click(await button('เลิกขาย'));
+  expect(saveRow).not.toHaveBeenCalled();
+  await user.click(await button('ไม่เลิกขาย'));
+  await user.click(await button('เลิกขาย'));
+  await user.click(await button('ยืนยันเลิกขาย'));
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ id: 'thai', archived: true }) });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+it('asks before throwing away edits, and only then', async () => {
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.click(await button('ปิด'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.type(screen.getByLabelText('ชื่อสินค้า'), 'เย็น');
+  await user.click(await button('ปิด'));
+  await user.click(await button('แก้ต่อ'));
+  expect((screen.getByLabelText('ชื่อสินค้า') as HTMLInputElement).value).toBe('ชาไทยเย็น');
+  await user.click(await button('ปิด'));
+  await user.click(await button('ทิ้งที่แก้ไว้'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(saveRow).not.toHaveBeenCalled();
+});
+it('says what is missing until the form can be saved', async () => {
+  await user.click(await button('เพิ่มสินค้า'));
+  await user.click(await button('เริ่มจากว่างๆ'));
+  const form = within(screen.getByRole('dialog'));
+  const save = form.getByRole('button', { name: 'บันทึก' }) as HTMLButtonElement;
+  expect(form.getByText('ใส่ชื่อสินค้า')).toBeTruthy();
+  await user.type(form.getByLabelText('ชื่อสินค้า'), 'ชาพีช');
+  await user.type(form.getByLabelText('ราคา'), 'abc');
+  expect(form.queryByText('ใส่ชื่อสินค้า')).toBeNull();
+  expect(form.getByText(/ใส่ราคาเป็นตัวเลข/)).toBeTruthy();
+  expect(save.disabled).toBe(true);
+  await user.clear(form.getByLabelText('ราคา'));
+  await user.type(form.getByLabelText('ราคา'), '45');
+  await user.click(form.getByRole('button', { name: 'เพิ่มตัวเลือก' }));
+  await user.click(await button('เพิ่ม ท็อปปิ้ง'));
+  await user.click(within(screen.getByRole('dialog', { name: 'เพิ่มตัวเลือก' })).getByRole('button', { name: 'เสร็จ' }));
+  await user.click(save);
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ name: 'ชาพีช', price: 4500, categoryId: 'tea', optionGroupIds: ['top'] }) });
+});
+const typeNew = async (label: string, text: string) => { const box = screen.getByLabelText(label); await user.clear(box); await user.type(box, text); };
+it('makes a new choice inside the product form and adds it', async () => {
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.click(await button('เพิ่มตัวเลือก')); // ใช้ครบทุกกลุ่มแล้ว จึงไปหน้าสร้างเลย
+  const form = within(screen.getByRole('dialog', { name: 'สร้างตัวเลือกใหม่' }));
+  const save = form.getByRole('button', { name: 'บันทึก' }) as HTMLButtonElement;
+  await typeNew('ชื่อ', 'ท็อปปิ้ง');
+  expect(form.getByText('มีกลุ่มชื่อนี้แล้ว ใช้ชื่ออื่น')).toBeTruthy();
+  await typeNew('ชื่อ', 'ขนาดแก้ว');
+  expect(save.disabled).toBe(true);
+  await user.type(form.getByLabelText('ตัวเลือกที่ 1'), 'ปกติ{Enter}');
+  await user.type(form.getByLabelText('ตัวเลือกที่ 2'), 'ใหญ่');
+  await user.type(form.getByLabelText('คิดเงินเพิ่มที่ 2'), '10');
+  await user.click(form.getByRole('radio', { name: 'ต้องเลือก' }));
+  await user.click(save);
+  const { group, options, isNew } = vi.mocked(saveGroup).mock.calls[0]![0];
+  expect(isNew).toBe(true);
+  expect(options.map((o) => [o.name, o.priceDelta, o.groupId, o.sort])).toEqual([['ปกติ', 0, group.id, 0], ['ใหญ่', 1000, group.id, 1]]);
+  expect(group).toMatchObject({ name: 'ขนาดแก้ว', required: true, maxSelect: 1, defaultOptionIds: [options[0]!.id], sort: 2 });
+  await user.click(await button('บันทึก'));
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ id: 'thai', optionGroupIds: ['sweet', 'top', group.id] }) });
+});
+it('shows only the choices in use, takes one off and puts it back', async () => {
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  expect(screen.getByText('ไข่มุก +10 · เยลลี่ +10 · ครีมชีส +20 · พุดดิ้ง +15 (หมด)')).toBeTruthy();
+  await user.click(await button('เอา ความหวาน ออก'));
+  expect(screen.queryByRole('button', { name: 'แก้ไข ความหวาน' })).toBeNull();
+  await user.click(await button('เพิ่มตัวเลือก'));
+  await user.click(await button('เพิ่ม ความหวาน'));
+  await user.click(await button('เสร็จ'));
+  await user.click(await button('บันทึก'));
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ optionGroupIds: ['top', 'sweet'] }) });
+  expect(saveGroup).not.toHaveBeenCalled();
+});
+it('edits a choice in place, without asking when no other product uses it', async () => {
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.click(await button('แก้ไข ท็อปปิ้ง'));
+  const form = within(screen.getByRole('dialog', { name: 'แก้ไขตัวเลือก' }));
+  await typeNew('คิดเงินเพิ่มที่ 1', '12');
+  await user.click(form.getByRole('button', { name: 'เอาตัวเลือกที่ 2 ออก' }));
+  await user.click(form.getByRole('radio', { name: 'ไม่จำกัด' }));
+  await user.click(form.getByRole('button', { name: 'บันทึก' }));
+  const { group, options, removed, isNew } = vi.mocked(saveGroup).mock.calls[0]![0];
+  expect(isNew).toBe(false);
+  expect(group).toMatchObject({ id: 'top', maxSelect: 20, required: false, sort: 1 });
+  expect(options.map((o) => [o.id, o.priceDelta, o.soldOut])).toEqual([['pearl', 1200, false], ['cream', 2000, false], ['pudding', 1500, true]]);
+  expect(removed.map((o) => o.id)).toEqual(['jelly']);
+});
+it('can change a shared choice for this product alone', async () => {
+  const catalog = testCatalog();
+  catalog.products[1]!.optionGroupIds = ['sweet'];
+  await db.setMeta('catalog', catalog);
+  await user.click(await button(/^แก้ไข ชาไทย/));
+  await user.click(await button('แก้ไข ความหวาน'));
+  await typeNew('ตัวเลือกที่ 1', 'หวานน้อย');
+  await user.click(within(screen.getByRole('dialog', { name: 'แก้ไขตัวเลือก' })).getByRole('button', { name: 'บันทึก' }));
+  expect(saveGroup).not.toHaveBeenCalled();
+  await user.click(await button('แก้เฉพาะเมนูนี้'));
+  const { group, options, removed, isNew } = vi.mocked(saveGroup).mock.calls[0]![0];
+  expect([isNew, removed, group.name]).toEqual([true, [], 'ความหวาน (ชาไทย)']);
+  expect(options.map((o) => o.name)).toEqual(['หวานน้อย', 'หวาน 100%']);
+  expect(options.some((o) => ['s50', 's100'].includes(o.id)) || group.id === 'sweet').toBe(false);
+  expect(group.defaultOptionIds).toEqual([options[1]!.id]);
+  await user.click(await button('บันทึก'));
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ optionGroupIds: [group.id, 'top'] }) });
+});
+const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+it('starts a new product from what its category usually offers', async () => {
+  const catalog = testCatalog();
+  const [thai] = catalog.products;
+  catalog.categories.push({ id: 'soda', name: 'โซดา', sort: 1 }, { id: 'empty', name: 'หมวดว่าง', sort: 2 });
+  catalog.products = [['a', ['top']], ['b', ['sweet', 'top']], ['c', ['sweet', 'top']]].map(([id, optionGroupIds]) => ({ ...thai!, id: id as string, categoryId: 'soda', optionGroupIds: optionGroupIds as string[] }));
+  await db.setMeta('catalog', catalog);
+  await user.click(await button('เพิ่มสินค้า'));
+  expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: /หมวดว่าง/ })).toBeNull();
+  await user.click(await button('โซดา ความหวาน · ท็อปปิ้ง'));
+  expect([field('ชื่อสินค้า'), field('ราคา')]).toEqual(['', '']);
+  await user.type(screen.getByLabelText('ชื่อสินค้า'), 'โซดามะนาว');
+  await user.type(screen.getByLabelText('ราคา'), '30');
+  await user.click(await button('บันทึก'));
+  expect(saveRow).toHaveBeenCalledWith({ entity: 'product', row: expect.objectContaining({ name: 'โซดามะนาว', price: 3000, categoryId: 'soda', optionGroupIds: ['sweet', 'top'] }) });
+});
+it('starts a new product from an existing one and leaves that one alone', async () => {
+  await user.click(await button('เพิ่มสินค้า'));
+  await user.click(await button('เหมือนเมนูที่มีอยู่'));
+  await user.type(within(screen.getByRole('dialog')).getByRole('searchbox'), 'ไทย');
+  expect(screen.queryByRole('button', { name: /^ใช้แบบ ชาเขียว/ })).toBeNull();
+  await user.click(await button('ใช้แบบ ชาไทย'));
+  expect([field('ชื่อสินค้า'), field('ราคา')]).toEqual(['', '45']);
+  await user.type(screen.getByLabelText('ชื่อสินค้า'), 'ชานม');
+  await user.click(await button('บันทึก'));
+  const saved = vi.mocked(saveRow).mock.calls[0]![0].row;
+  expect(saved).toMatchObject({ name: 'ชานม', price: 4500, categoryId: 'tea', optionGroupIds: ['sweet', 'top'], soldOut: false, imageId: null });
+  expect(saved.id).not.toBe('thai');
+});

@@ -5,7 +5,7 @@ import type { Order } from '../../domain/order';
 import { setConnection } from '../../local/connection';
 import { db } from '../../local/db';
 import { testCatalog } from '../sell/test-catalog';
-import { QueuePanel } from './QueuePanel';
+import { QueueScreen } from './QueueScreen';
 
 const user = userEvent.setup();
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
@@ -13,7 +13,7 @@ const order = (queueNo: string, minutes: number, over: Partial<Order> = {}): Ord
   id: queueNo, queueNo, businessDay: '2026-12-23', source: 'counter', service: 'dine_in', status: 'waiting',
   lines: [{ id: 'l', productId: 'thai', name: 'ชาไทย', unitPrice: 4500, qty: 2, note: 'แยกน้ำแข็ง',
     options: [{ optionId: 's', groupName: 'ความหวาน', name: 'หวาน 50%', priceDelta: 0 }, { optionId: 'p', groupName: 'ท็อปปิ้ง', name: 'ไข่มุก', priceDelta: 1000 }] }],
-  note: 'รีบ', subtotal: 11000, discount: 0, total: 11000, payMethod: 'cash', received: 11000, createdAt: ago(minutes), doneAt: null, cancelReason: null, ...over });
+  note: 'รีบ', subtotal: 11000, discount: 0, total: 11000, payMethod: 'cash', received: 11000, createdAt: ago(minutes), doneAt: null, cancelReason: null, member: null, ...over });
 const cards = () => screen.queryAllByRole('article').map((c) => c.getAttribute('aria-label'));
 
 beforeEach(async () => {
@@ -25,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 
 it('shows the oldest first with everything needed to make it', async () => {
   await db.orders.bulkAdd([order('A002', 1), order('A001', 3), order('A000', 9, { status: 'done', doneAt: ago(40) })]);
-  render(<QueuePanel />);
+  render(<QueueScreen onSell={() => {}} />);
   await waitFor(() => expect(cards()).toEqual(['คิว A001', 'คิว A002']));
   const card = within(screen.getByRole('article', { name: 'คิว A001' }));
   for (const text of ['A001', '2 ชิ้น', '3 นาที', 'หวาน 50%', 'ไข่มุก', 'แยกน้ำแข็ง', 'รีบ', 'ทานที่ร้าน']) expect(card.getByText(text, { exact: false })).toBeTruthy();
@@ -33,7 +33,7 @@ it('shows the oldest first with everything needed to make it', async () => {
 it('changes colour at 5 and 10 minutes while open', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   await db.orders.add(order('A001', 4.95));
-  render(<QueuePanel />);
+  render(<QueueScreen onSell={() => {}} />);
   const level = () => screen.getByRole('article').getAttribute('data-level');
   await waitFor(() => expect(level()).toBe('ok'));
   act(() => void vi.advanceTimersByTime(10_000));
@@ -43,7 +43,7 @@ it('changes colour at 5 and 10 minutes while open', async () => {
 });
 it('finishes in one tap and can undo to the same place', async () => {
   await db.orders.bulkAdd([order('A001', 3), order('A002', 1)]);
-  render(<QueuePanel />);
+  render(<QueueScreen onSell={() => {}} />);
   await user.click(await screen.findByRole('button', { name: 'เสร็จ A001' }));
   await waitFor(() => expect(cards()).toEqual(['คิว A002']));
   await user.click(await screen.findByRole('button', { name: 'ย้อนกลับ A001' }));
@@ -52,7 +52,7 @@ it('finishes in one tap and can undo to the same place', async () => {
 });
 it('cancels only with a reason, and says what to give back', async () => {
   await db.orders.add(order('A001', 3, { payMethod: 'promptpay', received: null }));
-  render(<QueuePanel />);
+  render(<QueueScreen onSell={() => {}} />);
   await user.click(await screen.findByRole('button', { name: 'ยกเลิก A001' }));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText(/คืนเงินลูกค้า 110 บาท/)).toBeTruthy();
@@ -67,8 +67,35 @@ it('cancels only with a reason, and says what to give back', async () => {
   expect(await db.orders.get('A001')).toMatchObject({ status: 'cancelled', cancelReason: 'แก้วหก' });
 });
 it('says when the connection is lost', async () => {
-  render(<QueuePanel />);
+  render(<QueueScreen onSell={() => {}} />);
   expect(screen.queryByText(/ขาดการเชื่อมต่อ/)).toBeNull();
   act(() => setConnection('offline'));
   expect(await screen.findByText(/ขาดการเชื่อมต่อ/)).toBeTruthy();
+});
+it('adds up what to make across every waiting bill', async () => {
+  const line = order('x', 0).lines[0]!;
+  await db.orders.bulkAdd([
+    order('A001', 3, { lines: [line, { ...line, id: 'g', productId: 'green', name: 'ชาเขียว', qty: 1 }] }),
+    order('A002', 1, { lines: [{ ...line, qty: 3, options: [] }] }),
+    order('A000', 9, { status: 'done', doneAt: ago(1) }),
+  ]);
+  render(<QueueScreen onSell={() => {}} />);
+  const rows = () => within(screen.getByRole('region', { name: 'ต้องทำรวม' })).queryAllByRole('listitem').map((r) => r.textContent);
+  await waitFor(() => expect(rows()).toEqual(['5ชาไทย', '1ชาเขียว']));
+  await user.click(screen.getByRole('button', { name: 'เสร็จ A001' }));
+  await waitFor(() => expect(rows()).toEqual(['3ชาไทย']));
+});
+it('keeps the last three finished bills within reach', async () => {
+  await db.orders.bulkAdd([1, 2, 3, 4].map((n) => order(`A00${n}`, 20, { status: 'done', doneAt: ago(n) })));
+  render(<QueueScreen onSell={() => {}} />);
+  const undo = () => screen.queryAllByRole('button', { name: /^ย้อนกลับ/ }).map((b) => b.getAttribute('aria-label'));
+  await waitFor(() => expect(undo()).toEqual(['ย้อนกลับ A001', 'ย้อนกลับ A002', 'ย้อนกลับ A003']));
+  await user.click(screen.getByRole('button', { name: 'ย้อนกลับ A002' }));
+  await waitFor(() => expect(cards()).toEqual(['คิว A002']));
+});
+it('leads back to selling when nothing is waiting', async () => {
+  const onSell = vi.fn();
+  render(<QueueScreen onSell={onSell} />);
+  await user.click(await screen.findByRole('button', { name: 'ไปหน้าขาย' }));
+  expect(onSell).toHaveBeenCalledOnce();
 });

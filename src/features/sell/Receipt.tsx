@@ -1,4 +1,5 @@
 import { lineTotal } from '../../domain/cart';
+import { memberName } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
 
@@ -26,6 +27,7 @@ export function Receipt({ order, shopName }: { order: Order; shopName: string })
         <Row label="รวม" value={`${formatBaht(order.total)} บาท`} strong />
         <Row label={order.payMethod === 'cash' ? 'เงินสด' : 'พร้อมเพย์'} value={formatBaht(order.received ?? order.total)} />
         {order.received !== null && <Row label="ทอน" value={formatBaht(order.received - order.total)} />}
+        {order.member && <Row label={memberName(order.member)} value={`${order.member.used > 0 ? `ใช้ ${order.member.used} · ` : ''}ได้ ${order.member.earned} แต้ม`} />}
       </dl>
     </article>
   );

@@ -16,6 +16,7 @@
   html, body, #root { height: 100%; }
   body { @apply bg-canvas text-ink font-sans text-base antialiased; -webkit-tap-highlight-color: transparent; }
   button { @apply cursor-pointer select-none disabled:cursor-not-allowed; touch-action: manipulation; }
+  * { scrollbar-width: thin; scrollbar-color: #c4bfb9 transparent; }
   [hidden] { display: none !important; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ink; }
 }
@@ -26,5 +27,7 @@
 @utility btn-soft { @apply btn border border-stone-200 bg-white active:bg-stone-100; }
 @utility btn-danger { @apply btn bg-red-700 text-white active:bg-red-900; }
 @utility chip { @apply btn shrink-0 bg-white active:bg-brand-soft aria-pressed:bg-brand; }
+/* ปุ่มเลือกที่มี input ใสทับอยู่ข้างใน */
+@utility pick { @apply relative flex min-h-14 cursor-pointer items-center rounded-full border border-stone-300 bg-white px-5 text-lg has-checked:border-brand has-checked:bg-brand has-checked:font-semibold has-disabled:cursor-not-allowed has-disabled:opacity-45 has-focus-visible:outline-2; }
 @utility field { @apply min-h-12 w-full rounded-2xl border border-stone-300 bg-white px-4; }
 @utility card { @apply rounded-3xl bg-white; }

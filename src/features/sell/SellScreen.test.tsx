@@ -193,3 +193,74 @@ it('survives a drink leaving the menu while its options are open', async () => {
   await user.click(button('ปิด'));
   expect(screen.getByText('ยังไม่มีรายการ')).toBeTruthy();
 });
+
+describe('members', () => {
+  const reply = (balance: () => number | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.endsWith('find_member')) throw new TypeError('offline');
+    const points = balance();
+    return new Response(JSON.stringify({ member: points === null ? null : { id: 'm', phone: '0812345678', name: 'เมย์', points } }), { headers: { 'content-type': 'application/json' } });
+  }));
+  async function pick(action: string) {
+    await addThai();
+    await user.click(await screen.findByRole('button', { name: 'อีกชิ้น ชาไทย' }));
+    await user.click(button('สมาชิก'));
+    await user.type(await screen.findByLabelText('เบอร์โทรลูกค้า'), '081-234-5678{Enter}');
+    await user.click(await screen.findByRole('button', { name: action }));
+  }
+  const total = () => screen.getByTestId('cart-total').textContent;
+  it('uses points for money off and earns on what is paid', async () => {
+    reply(() => 120);
+    await open();
+    await pick('ใช้สมาชิกนี้');
+    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    expect(total()).toBe('40');
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    expect(await screen.findByText('เมย์ ได้ 4 แต้ม รวม 24 แต้ม')).toBeTruthy();
+    expect((await db.orders.toArray())[0]).toMatchObject({ subtotal: 9000, discount: 5000, total: 4000, member: { phone: '0812345678', used: 100, earned: 4 } });
+  });
+  it('does not take money at the lower price when the points are gone', async () => {
+    let points = 120;
+    reply(() => points);
+    await open();
+    await pick('ใช้สมาชิกนี้');
+    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    points = 20;
+    await user.click(button(/^เงินสด/));
+    expect(await screen.findByText(/ไม่พอแล้ว/)).toBeTruthy();
+    expect(total()).toBe('90');
+    expect(await db.orders.count()).toBe(0);
+  });
+  it('counts points spent on a bill that is not sent yet', async () => {
+    reply(() => 120);
+    await open();
+    await pick('ใช้สมาชิกนี้');
+    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await user.click(await screen.findByRole('button', { name: 'บิลใหม่' }));
+    await pick('ใช้สมาชิกนี้');
+    expect(screen.getByText('เมย์ · 24 แต้ม')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^ใช้ 100/ })).toBeNull();
+  });
+  it('signs up a new number with the bill, and earns without a connection', async () => {
+    reply(() => null);
+    await open();
+    await pick('สมัครและใช้ในบิลนี้');
+    expect(screen.getByText('สมาชิก 5678 · 0 แต้ม')).toBeTruthy();
+    await user.click(button('เอา สมาชิก 5678 ออกจากบิล'));
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await user.click(button('สมาชิก'));
+    await user.type(await screen.findByLabelText('เบอร์โทรลูกค้า'), '0812345678{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'สะสมแต้มให้เบอร์นี้' }));
+    expect(screen.queryByRole('button', { name: /^ใช้ 100/ })).toBeNull();
+    await user.click(button(/^เงินสด/));
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    expect(await screen.findByText('สมาชิก 5678 ได้ 9 แต้ม')).toBeTruthy();
+  });
+  it('hides members while points are off', async () => {
+    await open({ change: (c) => { c.settings.points.on = false; } });
+    await addThai();
+    expect(screen.queryByRole('button', { name: 'สมาชิก' })).toBeNull();
+  });
+});

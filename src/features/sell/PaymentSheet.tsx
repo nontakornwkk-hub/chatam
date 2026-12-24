@@ -1,7 +1,8 @@
 import { toDataURL } from 'qrcode';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { Settings } from '../../domain/api';
-import { changeDue, priceCart } from '../../domain/cart';
+import { changeDue } from '../../domain/cart';
+import { type BillMember, memberName } from '../../domain/member';
 import { formatBaht, parseBaht, type Satang } from '../../domain/money';
 import type { Order, PayMethod } from '../../domain/order';
 import { promptPayPayload } from '../../domain/promptpay';
@@ -9,22 +10,23 @@ import { Dialog } from '../../ui/Dialog';
 import { Receipt } from './Receipt';
 import { type SaleInput, submitSale } from './submit-sale';
 
-type Props = { cart: SaleInput['cart']; method: PayMethod; settings: Settings; onSold: () => void; onClose: () => void };
+type Props = { cart: SaleInput['cart'] & { member: BillMember | null }; price: SaleInput['price']; method: PayMethod; settings: Settings; onSold: () => void; onClose: () => void };
 
-export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props) {
+export function PaymentSheet({ cart, price: current, method, settings, onSold, onClose }: Props) {
   const [orderId] = useState(() => crypto.randomUUID()); // รหัสเดิมตลอดหน้านี้ กดซ้ำจึงไม่เกิดบิลใหม่
   const [snapshot] = useState(cart);
+  const [price] = useState(current);
   const [sold, setSold] = useState<Order | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const { total } = priceCart(snapshot.lines, snapshot.discount);
+  const { total } = price;
 
   const pay = async (received: Satang | null) => {
     setBusy(true);
     setError(false);
     try {
-      setSold(await submitSale({ orderId, cart: snapshot, payMethod: method, received, onSaved: () => { setSaved(true); onSold(); } }));
+      setSold(await submitSale({ orderId, cart: snapshot, price, payMethod: method, received, onSaved: () => { setSaved(true); onSold(); } }));
     } catch (e) {
       console.error(e);
       setError(true);
@@ -39,6 +41,7 @@ export function PaymentSheet({ cart, method, settings, onSold, onClose }: Props)
       <Dialog title={sold.queueNo ? `คิว ${sold.queueNo}` : 'รับออเดอร์แล้ว'} onClose={onClose}>
         <div className="space-y-4">
           {change > 0 && <p className="rounded-3xl bg-brand-soft p-4 text-center text-3xl font-bold">เงินทอน {formatBaht(change)} บาท</p>}
+          {sold.member && <p className="rounded-3xl bg-brand-soft p-4 text-center text-lg font-semibold">{memberName(sold.member)} ได้ {sold.member.earned} แต้ม{snapshot.member?.balance != null && ` รวม ${snapshot.member.balance - sold.member.used + sold.member.earned} แต้ม`}</p>}
           <button className="btn-main min-h-14 w-full text-xl" autoFocus onClick={onClose}>บิลใหม่</button>
           <Receipt order={sold} shopName={settings.shopName} />
         </div>

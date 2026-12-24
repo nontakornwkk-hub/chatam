@@ -1,20 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { type FormEvent, useState } from 'react';
-import { type Discount, lineTotal, priceCart } from '../../domain/cart';
+import { type Discount, lineTotal } from '../../domain/cart';
+import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
+import { MemberDialog } from '../members/MemberDialog';
+import { Avatar, PointsBar } from '../members/parts';
 import type { Cart, CartIssue } from './use-cart';
 
 export type PayBlocks = Record<PayMethod, string | null>;
-type Props = { cart: Cart; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
+type Props = { cart: Cart; price: SalePrice; rules: PointRules; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
 
-export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
-  const [dialog, setDialog] = useState<'discount' | 'held' | null>(null);
+export function CartPanel({ cart, price, rules, busy, blocks, onPay, onBack }: Props) {
+  const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | null>(null);
   const heldCount = useLiveQuery(() => db.heldBills.count()) ?? 0;
-  const { subtotal, discount, total } = priceCart(cart.lines, cart.discount);
+  const { subtotal, discount, total } = price;
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const empty = cart.lines.length === 0;
   const unsettled = cart.issues.length > 0;
@@ -60,19 +63,43 @@ export function CartPanel({ cart, blocks, onPay, onBack }: Props) {
           <span>฿{formatBaht(subtotal)}</span>
         </div>
         <div className="flex items-center justify-between gap-2 border-b border-dashed border-brand pb-2">
-          <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('discount')}>ส่วนลด</button>
+          <div className="flex gap-1">
+            <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('discount')}>ส่วนลด</button>
+            {rules.on && !cart.member && <button className="btn-soft px-4" disabled={empty} onClick={() => setDialog('member')}>สมาชิก</button>}
+          </div>
           {discount > 0 && <span>ลด ฿{formatBaht(discount)}</span>}
         </div>
+        {rules.on && cart.member && <MemberRow cart={cart} price={price} rules={rules} />}
         <p className="flex items-baseline justify-between"><span>ยอดสุทธิ</span><span className="text-4xl font-bold">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
         {reasons.map((r) => <p key={r} className="text-sm font-semibold text-amber-900">{r}</p>)}
         <div className="grid grid-cols-2 gap-2">
-          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>
-          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
+          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || busy || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>
+          <button className="btn-main min-h-14 px-2 text-lg" disabled={empty || unsettled || busy || blocks.promptpay !== null} onClick={() => onPay('promptpay')}>พร้อมเพย์</button>
         </div>
       </div>
       {dialog === 'discount' && <DiscountDialog current={cart.discount} onSave={(d) => { cart.setDiscount(d); setDialog(null); }} onClose={() => setDialog(null)} />}
+      {dialog === 'member' && <MemberDialog rules={rules} onPick={(m) => { cart.setMember(m); setDialog(null); }} onClose={() => setDialog(null)} />}
       {dialog === 'held' && <HeldDialog onPick={(id) => { void cart.resume(id); setDialog(null); }} onClose={() => setDialog(null)} />}
     </section>
+  );
+}
+
+function MemberRow({ cart, price, rules }: { cart: Cart; price: SalePrice; rules: PointRules }) {
+  const member = cart.member!;
+  const state = canRedeem(cart, rules);
+  const offer = `${rules.redeemPoints} แต้ม ลด ${formatBaht(rules.redeemValue)}`;
+  return (
+    <div role="group" aria-label="สมาชิกของบิลนี้" className="space-y-2 rounded-2xl bg-white p-3">
+      <div className="flex items-center gap-2">
+        <Avatar name={member.name} className="size-10 text-lg" />
+        <p className="min-w-0 flex-1 leading-snug"><span className="block truncate font-semibold">{memberName(member)}{member.balance !== null && ` · ${member.balance} แต้ม`}</span><span className="text-sm text-stone-600">บิลนี้ได้ {price.member?.earned ?? 0} แต้ม</span></p>
+        <button className="btn -my-1 -mr-2 px-3 active:bg-brand-tint" aria-label={`เอา ${memberName(member)} ออกจากบิล`} onClick={() => cart.setMember(null)}><Icon name="close" className="size-5" /></button>
+      </div>
+      {state === 'points' && <PointsBar points={member.balance!} rules={rules} />}
+      {state === 'ready' && <button className="btn w-full bg-brand-tint aria-pressed:bg-rail aria-pressed:text-white" aria-pressed={cart.usePoints} onClick={() => cart.setUsePoints(!cart.usePoints)}>{cart.usePoints && <Icon name="check" className="size-5" />}{cart.usePoints ? `ใช้แล้ว ${offer}` : `ใช้ ${offer}`}</button>}
+      {state === 'offline' && <p className="text-sm text-stone-600">แต้มจะเข้าเมื่อส่งบิลแล้ว</p>}
+      {state === 'total' && <p className="text-sm text-stone-600">แลกแต้มได้เมื่อยอดครบ {formatBaht(rules.redeemValue)} บาท</p>}
+    </div>
   );
 }
 
@@ -120,7 +147,7 @@ function DiscountDialog({ current, onSave, onClose }: { current: Discount; onSav
           ))}
         </div>
         <label className="block"><span className="mb-1 block font-semibold">จำนวน</span>
-          <input className="field text-xl" inputMode="decimal" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+          <input className="field text-xl" inputMode="decimal" data-autofocus value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn-soft" onClick={() => onSave(null)}>ไม่ลด</button>

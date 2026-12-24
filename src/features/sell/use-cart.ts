@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import type { CartLine, Discount } from '../../domain/cart';
+import type { BillMember } from '../../domain/member';
 import type { Satang } from '../../domain/money';
 import type { ServiceType } from '../../domain/order';
 import { db } from '../../local/db';
 
 export type CartIssue = { lineId: string } & ({ kind: 'sold_out' } | { kind: 'price_changed'; oldPrice: Satang; newPrice: Satang });
-type Bill = { lines: CartLine[]; discount: Discount; service: ServiceType; note: string };
-const EMPTY: Bill = { lines: [], discount: null, service: 'takeaway', note: '' };
+type Bill = { lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member: BillMember | null; usePoints: boolean };
+const EMPTY: Bill = { lines: [], discount: null, service: 'takeaway', note: '', member: null, usePoints: false };
 
 const cupPrice = (l: CartLine) => l.unitPrice + l.options.reduce((s, o) => s + o.priceDelta, 0);
 const sameDrink = (a: CartLine, b: CartLine) =>
@@ -56,6 +57,8 @@ export function useCart(catalog: Catalog) {
     setDiscount: (discount: Discount) => update({ discount }),
     setService: (service: ServiceType) => update({ service }),
     setNote: (note: string) => update({ note }),
+    setMember: (member: BillMember | null) => update({ member, usePoints: false }),
+    setUsePoints: (usePoints: boolean) => update({ usePoints }),
     add: (line: CartLine) => update(({ lines }) => {
       const same = lines.find((l) => sameDrink(l, line));
       return { lines: same ? lines.map((l) => (l === same ? { ...l, qty: l.qty + line.qty } : l)) : [...lines, line] };
@@ -84,7 +87,7 @@ export function useCart(catalog: Catalog) {
         return row;
       });
       if (!held) return;
-      setBill({ lines: held.lines, discount: held.discount, service: held.service, note: held.note });
+      setBill({ lines: held.lines, discount: held.discount, service: held.service, note: held.note, member: held.member ?? null, usePoints: false });
       setAccepted({});
     },
   };

@@ -1,5 +1,5 @@
 import { AuthError, getBackend, OfflineError } from '../../backend';
-import type { CatalogRow } from '../../domain/api';
+import type { CatalogRow, Option, OptionGroup } from '../../domain/api';
 import { refreshCatalog } from '../../local/catalog';
 
 /** บันทึกที่เซิร์ฟเวอร์แล้วดึงเมนูใหม่ คืนข้อความเมื่อไม่สำเร็จ */
@@ -16,3 +16,13 @@ export async function saveAndRefresh(work: () => Promise<unknown>): Promise<stri
   }
 }
 export const saveRow = (row: CatalogRow) => saveAndRefresh(() => getBackend().call('save_catalog', row));
+
+export type GroupChange = { group: OptionGroup; options: Option[]; removed: Option[]; isNew: boolean };
+/** ค่าที่เลือกไว้ก่อนต้องบันทึกหลังตัวเลือกมีอยู่แล้ว รหัสเดิมทุกครั้ง กดบันทึกซ้ำจึงไม่เกิดของซ้ำ */
+export const saveGroup = ({ group, options, removed, isNew }: GroupChange) => saveAndRefresh(async () => {
+  const save = (row: CatalogRow) => getBackend().call('save_catalog', row);
+  if (isNew) await save({ entity: 'optionGroup', row: { ...group, defaultOptionIds: [] } });
+  for (const row of options) await save({ entity: 'option', row });
+  if (!isNew || group.defaultOptionIds.length > 0) await save({ entity: 'optionGroup', row: group });
+  for (const row of removed) await save({ entity: 'option', row: { ...row, archived: true } });
+});

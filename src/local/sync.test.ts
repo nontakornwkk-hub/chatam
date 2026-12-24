@@ -8,7 +8,7 @@ import { flush, refreshQueue, retryFailed } from './sync';
 
 const order = (id: string, over: Partial<Order> = {}): Order => ({
   id, queueNo: 'A001', businessDay: '2026-12-23', source: 'counter', service: 'takeaway', status: 'waiting', lines: [], note: '',
-  subtotal: 0, discount: 0, total: 0, payMethod: 'cash', received: 0, createdAt: '2026-12-23T03:00:00.000Z', doneAt: null, cancelReason: null, ...over });
+  subtotal: 0, discount: 0, total: 0, payMethod: 'cash', received: 0, createdAt: '2026-12-23T03:00:00.000Z', doneAt: null, cancelReason: null, member: null, ...over });
 const create = (id: string, over: Partial<Order> = {}): Op =>
   ({ opId: `create-${id}`, at: '2026-12-23T03:00:00.000Z', kind: 'create_order', order: order(id, over), deviceId: 'd1' });
 const done = (id: string): Op => ({ opId: `done-${id}`, at: '2026-12-23T03:05:00.000Z', kind: 'set_status', orderId: id, status: 'done' });

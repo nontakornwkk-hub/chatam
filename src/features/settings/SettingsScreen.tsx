@@ -7,6 +7,7 @@ import { signOutLocally } from '../../local/sign-out';
 import { useSyncState } from '../../local/sync';
 import { Dialog } from '../../ui/Dialog';
 import { saveAndRefresh } from '../menu/save';
+import { PointsForm } from './PointsForm';
 
 export function SettingsScreen() {
   const catalog = useCatalog();
@@ -16,6 +17,7 @@ export function SettingsScreen() {
     <div className="h-full overflow-y-auto">
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <ShopForm catalog={catalog} />
+        {catalog.settings.points && <PointsForm rules={catalog.settings.points} />}
         <DeviceForm catalog={catalog} deviceId={deviceId} />
         <SignOut />
       </div>

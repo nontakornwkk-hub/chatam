@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getBackend } from './backend';
 import { AuthGate } from './features/auth/AuthGate';
+import { MembersScreen } from './features/members/MembersScreen';
 import { MenuScreen } from './features/menu/MenuScreen';
-import { QueuePanel } from './features/queue/QueuePanel';
 import { QueueScreen } from './features/queue/QueueScreen';
 import { ReportScreen } from './features/reports/ReportScreen';
 import { SellScreen } from './features/sell/SellScreen';
@@ -26,16 +26,16 @@ function Shell() {
       <NavRail tab={tab} onTab={setTab} />
       <main className="min-h-0 min-w-0 flex-1 p-3">
         {/* หน้าขายคงอยู่ตลอด บิลที่คีย์ค้างจึงไม่หายเมื่อสลับแท็บ */}
-        <div className="flex h-full gap-3" hidden={tab !== 'sell'}>
-          <div className="min-w-0 flex-1"><SellScreen header={tab === 'sell' && header} /></div>
-          {tab === 'sell' && <aside className="hidden w-72 shrink-0 min-[1180px]:block"><QueuePanel /></aside>}
+        <div className="h-full" hidden={tab !== 'sell'}>
+          <SellScreen header={tab === 'sell' && header} />
         </div>
-        {tab !== 'sell' && (
+        {tab === 'queue' && <QueueScreen header={header} onSell={() => setTab('sell')} />}
+        {tab !== 'sell' && tab !== 'queue' && (
           <div className="flex h-full flex-col gap-3">
             {header}
             <div className="min-h-0 flex-1">
-              {tab === 'queue' && <QueueScreen />}
               {tab === 'menu' && <MenuScreen />}
+              {tab === 'members' && <MembersScreen />}
               {tab === 'reports' && <ReportScreen />}
               {tab === 'settings' && <SettingsScreen />}
             </div>

@@ -5,6 +5,13 @@ export const groupsOf = (c: Catalog, p: Product): OptionGroup[] =>
   p.optionGroupIds.flatMap((id) => c.optionGroups.filter((g) => g.id === id));
 export const optionsOf = (c: Catalog, g: OptionGroup) => c.options.filter((o) => o.groupId === g.id);
 
+/** กลุ่มหนึ่งมีได้ 20 ตัวเลือก เลือกได้ 20 จึงเท่ากับไม่จำกัด */
+export const MAX_OPTIONS = 20;
+export const limitText = (g: OptionGroup) => {
+  const count = g.maxSelect >= MAX_OPTIONS ? 'เลือกได้ไม่จำกัด' : `เลือกได้ ${g.maxSelect} อย่าง`;
+  return !g.required ? count : g.maxSelect === 1 ? 'ต้องเลือก' : `ต้องเลือก ${count}`;
+};
+
 export function defaultSelection(c: Catalog, p: Product): string[] {
   return groupsOf(c, p).flatMap((g) => optionsOf(c, g).filter((o) => g.defaultOptionIds.includes(o.id) && !o.soldOut).slice(0, g.maxSelect).map((o) => o.id));
 }

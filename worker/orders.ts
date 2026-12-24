@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { OpResult, QueueVersion } from '../src/domain/api';
 import { businessDay } from '../src/domain/business-day';
 import { type CartLine, lineTotal } from '../src/domain/cart';
+import { parsePhone } from '../src/domain/member';
 import { formatQueueNo, type Order } from '../src/domain/order';
 import { Refused } from './env';
 
@@ -19,6 +20,9 @@ const order = z.object({
   id, queueNo: z.string().regex(/^(A\d{3,6})?$/), source: z.literal('counter'), service: z.enum(['dine_in', 'takeaway']),
   lines: z.array(line).min(1).max(200), note: text, subtotal: money, discount: money, total: money,
   payMethod: z.enum(['cash', 'promptpay']), received: money.nullable(),
+  // บิลที่ค้างส่งจากรุ่นก่อนยังไม่มีช่องนี้
+  member: z.object({ phone: z.string().refine((v) => parsePhone(v) === v), name: z.string().trim().max(60), used: z.number().int().min(0).max(1_000_000), earned: z.number().int().min(0).max(1_000_000) })
+    .nullable().default(null),
 });
 const base = { opId: id, at: time };
 const opSchema = z.object({
@@ -105,6 +109,13 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
       .bind(o.id, items),
     db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) VALUES (?, 'sale', ?, ?, ?, ?)`)
       .bind(o.id, o.payMethod, o.total, at, bizDay),
+    // ลูกค้าจ่ายเงินแล้ว บิลจึงต้องเข้าเสมอ แม้แต้มถูกใช้จากอีกเครื่องไปก่อน แต้มจะติดลบแทน
+    ...(o.member ? [
+      db.prepare(`INSERT INTO members (id, phone, name, joined_at, joined_day) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?)
+                  ON CONFLICT (phone) DO UPDATE SET name = excluded.name WHERE members.name = ''`).bind(o.member.phone, o.member.name, at, bizDay),
+      db.prepare('UPDATE orders SET member_id = (SELECT id FROM members WHERE phone = ?), points_used = ?, points_earned = ? WHERE id = ?')
+        .bind(o.member.phone, o.member.used, o.member.earned, o.id),
+    ] : []),
   ];
 }
 
@@ -118,10 +129,11 @@ type OrderRow = {
   id: string; queue_prefix: 'A' | 'B'; queue_seq: number; business_day: string; source: 'counter'; service: Order['service'];
   status: Order['status']; note: string; subtotal: number; discount: number; total: number; pay_method: Order['payMethod'];
   received: number | null; created_at: string; done_at: string | null; cancel_reason: string | null; lines: string;
+  points_used: number; points_earned: number; member_phone: string | null; member_name: string | null;
 };
 
 /** รวมรายการย่อยเป็น JSON ในคำสั่งเดียว */
-async function selectOrders(db: D1Database, tail: string, ...binds: unknown[]): Promise<Order[]> {
+export async function selectOrders(db: D1Database, tail: string, ...binds: unknown[]): Promise<Order[]> {
   const { results } = await db
     .prepare(`SELECT o.*, (
         SELECT json_group_array(json_object('id', i.line_id, 'productId', i.product_id, 'name', i.name, 'unitPrice', i.unit_price,
@@ -129,14 +141,15 @@ async function selectOrders(db: D1Database, tail: string, ...binds: unknown[]): 
             SELECT json_group_array(json_object('optionId', x.option_id, 'groupName', x.group_name, 'name', x.name, 'priceDelta', x.price_delta)
               ORDER BY x.position)
             FROM order_item_options x WHERE x.order_id = i.order_id AND x.item_position = i.position))) ORDER BY i.position)
-        FROM order_items i WHERE i.order_id = o.id) AS lines
-      FROM orders o ${tail}`)
+        FROM order_items i WHERE i.order_id = o.id) AS lines, m.phone member_phone, m.name member_name
+      FROM orders o LEFT JOIN members m ON m.id = o.member_id ${tail}`)
     .bind(...binds)
     .all<OrderRow>();
   return results.map((r) => ({
     id: r.id, queueNo: formatQueueNo(r.queue_prefix, r.queue_seq), businessDay: r.business_day, source: r.source, service: r.service,
     status: r.status, lines: JSON.parse(r.lines) as CartLine[], note: r.note, subtotal: r.subtotal, discount: r.discount, total: r.total,
     payMethod: r.pay_method, received: r.received, createdAt: r.created_at, doneAt: r.done_at, cancelReason: r.cancel_reason,
+    member: r.member_phone === null ? null : { phone: r.member_phone, name: r.member_name!, used: r.points_used, earned: r.points_earned },
   }));
 }
 

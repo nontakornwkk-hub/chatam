@@ -1,7 +1,7 @@
 import { getBackend } from '../../backend';
 import type { Catalog } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
-import { priceCart } from '../../domain/cart';
+import type { SalePrice } from '../../domain/member';
 import type { Satang } from '../../domain/money';
 import type { Order, PayMethod } from '../../domain/order';
 import { getConnection } from '../../local/connection';
@@ -13,7 +13,9 @@ import type { Cart } from './use-cart';
 
 export type SaleInput = {
   orderId: string;
-  cart: Pick<Cart, 'lines' | 'discount' | 'service' | 'note'>;
+  cart: Pick<Cart, 'lines' | 'service' | 'note'>;
+  /** ยอดที่ลูกค้าเห็นตอนจ่าย */
+  price: SalePrice;
   payMethod: PayMethod;
   received: Satang | null;
   /** บิลอยู่ในเครื่องแล้ว แม้ยังรอเลขคิวจากเซิร์ฟเวอร์ */
@@ -31,15 +33,15 @@ export function submitSale(input: SaleInput): Promise<Order> {
   return sale;
 }
 
-async function sell({ orderId, cart, payMethod, received, onSaved }: SaleInput): Promise<Order> {
+async function sell({ orderId, cart, price, payMethod, received, onSaved }: SaleInput): Promise<Order> {
   const [catalog, device] = [(await db.getMeta('catalog')) as Catalog, await deviceId()];
   const now = new Date();
   const day = businessDay(now, catalog.settings.dayCutoff);
   const isMain = catalog.devices.find((d) => d.id === device)?.isMain ?? false;
-  const { lines, service, note, discount } = cart;
+  const { lines, service, note } = cart;
   const order: Order = {
     id: orderId, queueNo: isMain ? await nextQueueNo(day, await serverLast(day)) : '', businessDay: day, source: 'counter', service,
-    status: 'waiting', lines, note: note.trim(), ...priceCart(lines, discount), payMethod, received, createdAt: now.toISOString(),
+    status: 'waiting', lines, note: note.trim(), ...price, payMethod, received, createdAt: now.toISOString(),
     doneAt: null, cancelReason: null,
   };
   await enqueue({ opId: crypto.randomUUID(), at: order.createdAt, kind: 'create_order', order, deviceId: device });

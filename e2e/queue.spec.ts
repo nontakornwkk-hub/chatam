@@ -14,9 +14,14 @@ test('two devices share one queue', async ({ page, url, browser }) => {
   const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await openApp(other, url);
   await sell(page, /^ชาไทย/);
+  await other.getByRole('tab', { name: 'คิว' }).click();
   await expect(other.getByRole('article', { name: 'คิว A001' })).toBeVisible({ timeout: 5000 });
+  await other.getByRole('tab', { name: 'ขาย', exact: true }).click();
+  await expect(other.getByRole('article')).toHaveCount(0);
   await sell(other, /^โกโก้/);
+  await page.getByRole('tab', { name: 'คิว' }).click();
   await expect(page.getByRole('article', { name: 'คิว B001' })).toBeVisible({ timeout: 5000 });
+  await other.getByRole('tab', { name: 'คิว' }).click();
   await other.getByRole('button', { name: 'เสร็จ A001' }).click();
   await expect(page.getByRole('article', { name: 'คิว A001' })).toHaveCount(0, { timeout: 5000 });
   await expect(other.getByRole('article', { name: 'คิว A001' })).toHaveCount(0);
@@ -27,6 +32,7 @@ test('catches up after losing the connection', async ({ page, url, browser }) =>
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const other = await context.newPage();
   await openApp(other, url);
+  await other.getByRole('tab', { name: 'คิว' }).click();
   await context.setOffline(true);
   await expect(other.getByText(/ขาดการเชื่อมต่อ/)).toBeVisible();
   await sell(page, /^ชาไทย/);
@@ -38,8 +44,8 @@ test('catches up after losing the connection', async ({ page, url, browser }) =>
 test('a finished bill can be reopened, shown and cancelled from the day list', async ({ page, url }) => {
   await openApp(page, url);
   await sell(page, /^ชาไทย/);
-  await page.getByRole('button', { name: 'เสร็จ A001' }).click();
   await page.getByRole('tab', { name: 'คิว' }).click();
+  await page.getByRole('button', { name: 'เสร็จ A001' }).click();
   await page.getByRole('button', { name: 'บิลวันนี้' }).click();
   const row = page.getByRole('listitem').filter({ hasText: 'A001' });
   await expect(row).toContainText('เสร็จแล้ว');
@@ -47,7 +53,7 @@ test('a finished bill can be reopened, shown and cancelled from the day list', a
   await expect(page.getByRole('dialog')).toContainText('ใบเสร็จรับเงิน');
   await page.getByRole('dialog').getByRole('button', { name: 'ปิด' }).click();
   await row.getByRole('button', { name: 'กลับเข้าคิว' }).click();
-  await expect(row).toContainText('รอชง');
+  await expect(row).toContainText('รอทำ');
   await row.getByRole('button', { name: 'ยกเลิก' }).click();
   await page.getByRole('radio', { name: 'กดผิด' }).check();
   await page.getByRole('button', { name: 'ยืนยันยกเลิกบิล' }).click();

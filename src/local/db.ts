@@ -1,10 +1,11 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Catalog } from '../domain/api';
 import type { CartLine, Discount } from '../domain/cart';
+import type { BillMember } from '../domain/member';
 import type { Op, Order, ServiceType } from '../domain/order';
 
 export type OutboxRow = { seq: number; opId: string; orderId: string; op: Op; failed: string | null };
-export type HeldBill = { id: string; heldAt: string; lines: CartLine[]; discount: Discount; service: ServiceType; note: string };
+export type HeldBill = { id: string; heldAt: string; lines: CartLine[]; discount: Discount; service: ServiceType; note: string; member?: BillMember | null };
 type Meta = { catalog: Catalog; signedIn: boolean; deviceId: string };
 
 export class LocalDb extends Dexie {

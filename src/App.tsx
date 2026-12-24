@@ -11,6 +11,7 @@ import { SettingsScreen } from './features/settings/SettingsScreen';
 import { NavRail, type TabId } from './features/shell/NavRail';
 import { PageHeader } from './features/shell/PageHeader';
 import { useAppUpdate } from './features/shell/UpdatePrompt';
+import { TableOrders } from './features/tables/TableOrders';
 import { TablesScreen } from './features/tables/TablesScreen';
 import { startSync } from './local/sync';
 
@@ -26,7 +27,9 @@ function Shell() {
   return (
     <div className="flex h-dvh flex-col-reverse md:flex-row">
       <NavRail tab={tab} onTab={setTab} />
-      <main className="min-h-0 min-w-0 flex-1 p-3">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
+        <TableOrders />
+        <div className="min-h-0 flex-1">
         {/* หน้าขายคงอยู่ตลอด บิลที่คีย์ค้างจึงไม่หายเมื่อสลับแท็บ */}
         <div className="h-full" hidden={tab !== 'sell'}>
           <SellScreen header={tab === 'sell' && header} />
@@ -45,6 +48,7 @@ function Shell() {
             </div>
           </div>
         )}
+        </div>
       </main>
     </div>
   );

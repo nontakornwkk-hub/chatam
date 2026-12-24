@@ -4,7 +4,7 @@ import { parseBaht } from '../../domain/money';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { Switch } from '../../ui/Switch';
-import { MAX_OPTIONS } from '../sell/options';
+import { MAX_OPTIONS } from '../../domain/options';
 import { EditDialog, Field, nextSort, Pick, Picks } from './form-parts';
 import { saveGroup, saveRow } from './save';
 

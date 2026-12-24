@@ -6,7 +6,7 @@ export * from './types';
 const POLL_MS = 3000;
 const TIMEOUT_MS = 15000;
 
-async function request(path: string, init: RequestInit): Promise<unknown> {
+export async function request(path: string, init: RequestInit): Promise<unknown> {
   let res: Response;
   let body: unknown;
   try {

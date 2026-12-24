@@ -10,6 +10,7 @@ import { setStatus } from '../queue/actions';
 import type { Thumbs, View } from './scene';
 import { Stage, TableButtons } from './Stage';
 import { TableEditor } from './TableEditor';
+import { QrDialog } from './QrDialog';
 import { useArrange } from './use-arrange';
 import { useFood } from './use-food';
 
@@ -24,6 +25,7 @@ const NONE: ShopTable[] = [];
 function Tables({ catalog }: { catalog: Catalog }) {
   const { tables, error, change, leave, addTable, remove, move } = useArrange(catalog.tables ?? NONE);
   const [selected, setSelected] = useState<string | null>(null);
+  const [qr, setQr] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [thumbs, setThumbs] = useState<Thumbs | null>(null);
   const food = useFood(catalog);
@@ -60,6 +62,7 @@ function Tables({ catalog }: { catalog: Catalog }) {
           )}
         </div>
         <footer className="m-3 mt-0 space-y-3 rounded-[1.6rem] bg-brand-soft p-3">
+          {tables.length > 0 && <button className="btn-dark min-h-14 w-full" onClick={() => { leave(); setQr(true); }}>{table ? 'QR ของโต๊ะนี้' : 'QR ให้ลูกค้าสั่ง'}</button>}
           {table ? (
             <>
               <div className="flex items-center justify-between">
@@ -78,6 +81,7 @@ function Tables({ catalog }: { catalog: Catalog }) {
           )}
         </footer>
       </section>
+      {qr && <QrDialog tables={tables} first={selected} settings={catalog.settings} onClose={() => setQr(false)} />}
     </div>
   );
 }

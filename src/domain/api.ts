@@ -5,7 +5,7 @@ import type { ServiceType } from './order';
 import type { ShopTable } from './table';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
-export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules };
+export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules; /** รับออเดอร์จากลูกค้าที่สแกน QR */ qrOpen?: boolean };
 export type Device = { id: string; name: string; isMain: boolean };
 export type Category = { id: string; name: string; sort: number };
 export type Product = {
@@ -41,6 +41,8 @@ export type Catalog = {
   /** รอบส่งพิเศษและรอบที่ออกแล้ว */
   rounds?: RoundRow[];
 };
+/** ส่วนของเมนูที่ใช้เลือกสินค้า ใช้ได้ทั้งหน้าขายและหน้าลูกค้า */
+export type MenuData = Pick<Catalog, 'categories' | 'products' | 'optionGroups' | 'options'>;
 export type Bootstrap = Catalog & { serverNow: string };
 export type CatalogRow =
   | { entity: 'category'; row: Category & { archived?: boolean } }

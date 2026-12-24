@@ -12,7 +12,8 @@ export type Order = {
   id: string;
   queueNo: string;
   businessDay: string;
-  source: 'counter';
+  /** table คือลูกค้าสแกนสั่งเองที่โต๊ะ */
+  source: 'counter' | 'table';
   service: ServiceType;
   status: OrderStatus;
   lines: CartLine[];

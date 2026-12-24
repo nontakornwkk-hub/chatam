@@ -3,7 +3,7 @@ import type { Catalog, Product } from '../../domain/api';
 import { formatBaht } from '../../domain/money';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
-import { groupsOf } from '../sell/options';
+import { groupsOf } from '../../domain/options';
 
 /** ค่าที่เติมให้ในฟอร์มสินค้าใหม่ */
 export type Start = Partial<Pick<Product, 'categoryId' | 'optionGroupIds' | 'price'>>;

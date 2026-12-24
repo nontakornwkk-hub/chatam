@@ -16,12 +16,13 @@ const deviceSchema = z.object({ id: z.string().min(1).max(64), name: z.string().
 
 type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff: string; warn_min: number; late_min: number;
   points_on: number; points_earn_per: number; points_redeem: number; points_value: number;
-  delivery_times: string; delivery_capacity: number; delivery_fee: number };
+  qr_open: number; delivery_times: string; delivery_capacity: number; delivery_fee: number };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
 export const toSettings = (r: SettingsRow): Settings => ({
   shopName: r.shop_name, promptpayId: r.promptpay_id, dayCutoff: r.day_cutoff, warnMin: r.warn_min, lateMin: r.late_min,
   points: { on: r.points_on === 1, earnPer: r.points_earn_per, redeemPoints: r.points_redeem, redeemValue: r.points_value },
+  qrOpen: r.qr_open === 1,
   delivery: { times: JSON.parse(r.delivery_times) as string[], capacity: r.delivery_capacity, fee: r.delivery_fee },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
@@ -32,6 +33,13 @@ export async function saveSettings(db: D1Database, args: unknown) {
     .prepare('UPDATE settings SET shop_name = ?, promptpay_id = ?, day_cutoff = ?, warn_min = ?, late_min = ?, catalog_version = catalog_version + 1 WHERE id = 1')
     .bind(s.shopName, s.promptpayId, s.dayCutoff, s.warnMin, s.lateMin)
     .run();
+  return { ok: true };
+}
+
+/** เปิดหรือพักรับออเดอร์จากลูกค้าที่สแกน QR */
+export async function setQrOpen(db: D1Database, args: unknown) {
+  const { open } = z.object({ open: z.boolean() }).parse(args);
+  await db.prepare('UPDATE settings SET qr_open = ?, catalog_version = catalog_version + 1 WHERE id = 1').bind(+open).run();
   return { ok: true };
 }
 

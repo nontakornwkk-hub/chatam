@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon';
 import { pastelOf } from '../../ui/pastel';
 import { ProductPhoto } from '../../ui/ProductPhoto';
 import { Switch } from '../../ui/Switch';
-import { limitText } from '../sell/options';
+import { limitText } from '../../domain/options';
 import { CategoryForm, NewProduct, ProductForm } from './forms';
 import { GroupForm } from './GroupForm';
 import { saveRow } from './save';

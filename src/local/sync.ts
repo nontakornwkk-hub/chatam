@@ -5,6 +5,7 @@ import type { Order } from '../domain/order';
 import { refreshCatalog } from './catalog';
 import { setConnection, useConnection } from './connection';
 import { db } from './db';
+import { refreshTableOrders } from './table-orders';
 import { changeClock, onEnqueue, touchedSince } from './outbox';
 
 export type FlushResult = { sent: number; pending: number; failed: number; needsLogin: boolean };
@@ -69,7 +70,7 @@ export function startSync(backend: Backend): () => void {
   const send = () => void flush(backend).catch(console.error);
   onEnqueue(send);
   const stopWatching = backend.onQueueChange(async (change) => {
-    if (change.queue) await refreshQueue(backend);
+    if (change.queue) await Promise.all([refreshQueue(backend), refreshTableOrders(backend)]);
     if (change.catalog) await refreshCatalog(backend);
   }, (c) => {
     setConnection(c);

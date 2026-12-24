@@ -23,7 +23,7 @@ const line = z.object({
   options: z.array(z.object({ optionId: id, groupName: text, name: text, priceDelta: money })).max(50),
 });
 const order = z.object({
-  id, queueNo: z.string().regex(/^(A\d{3,6})?$/), source: z.literal('counter'), service: z.enum(['dine_in', 'takeaway', 'delivery']),
+  id, queueNo: z.string().regex(/^(A\d{3,6})?$/), source: z.enum(['counter', 'table']), service: z.enum(['dine_in', 'takeaway', 'delivery']),
   lines: z.array(line).min(1).max(200), note: text, subtotal: money, discount: money, total: money,
   payMethod: z.enum(['cash', 'promptpay']), received: money.nullable(),
   // บิลที่ค้างส่งจากรุ่นก่อนยังไม่มีช่องนี้
@@ -163,7 +163,7 @@ async function summary(db: D1Database, orderId: string) {
 }
 
 type OrderRow = {
-  id: string; queue_prefix: 'A' | 'B'; queue_seq: number; business_day: string; source: 'counter'; service: Order['service'];
+  id: string; queue_prefix: 'A' | 'B'; queue_seq: number; business_day: string; source: Order['source']; service: Order['service'];
   status: Order['status']; note: string; subtotal: number; discount: number; total: number; pay_method: Order['payMethod'];
   received: number | null; created_at: string; done_at: string | null; cancel_reason: string | null; lines: string;
   points_used: number; points_earned: number; member_phone: string | null; member_name: string | null;

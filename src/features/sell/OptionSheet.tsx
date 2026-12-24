@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { Catalog, Product } from '../../domain/api';
+import type { MenuData, Product } from '../../domain/api';
 import { type CartLine, lineTotal } from '../../domain/cart';
 import { formatBaht } from '../../domain/money';
 import { Dialog } from '../../ui/Dialog';
-import { defaultSelection, groupsOf, limitText, makeLine, missingGroups, optionsOf, toggleOption } from './options';
+import { defaultSelection, groupsOf, limitText, makeLine, missingGroups, optionsOf, toggleOption } from '../../domain/options';
 
-type Props = { catalog: Catalog; product: Product; onAdd: (line: CartLine) => void; onClose: () => void };
+type Props = { catalog: MenuData; product: Product; onAdd: (line: CartLine) => void; onClose: () => void };
 
 export function OptionSheet({ catalog, product, onAdd, onClose }: Props) {
   const [selected, setSelected] = useState(() => defaultSelection(catalog, product));

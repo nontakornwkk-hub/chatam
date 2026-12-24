@@ -48,3 +48,13 @@
 @utility side-panel { @apply overflow-hidden border border-brand-tint bg-white; }
 @utility side-width { width: clamp(20rem, 27vw, 32.5rem); }
 @utility card { @apply rounded-[1.75rem] bg-panel; }
+
+/* ป้าย QR โต๊ะ เห็นเฉพาะตอนพิมพ์ A4 หนึ่งแผ่นได้ 4 โต๊ะ */
+.print-sheet { display: none; }
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) { display: none !important; }
+  html:has(.print-sheet), body:has(> .print-sheet) { height: auto; }
+  .print-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .print-sheet > section { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 122mm; break-inside: avoid; border: 1px dashed #999; border-radius: 6mm; text-align: center; }
+  .print-sheet img { width: 60mm; margin: 3mm 0; }
+}

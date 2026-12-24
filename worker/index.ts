@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
@@ -7,7 +7,8 @@ import { type Env, Refused } from './env';
 import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
-import { registerDevice, savePointRules, saveSettings, setMainDevice } from './settings';
+import { registerDevice, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
+import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
 
 const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
   ['get_bootstrap', getBootstrap],
@@ -31,27 +32,54 @@ const functions = new Map<string, (db: D1Database, args: unknown) => Promise<unk
   ['save_delivery_rules', saveDeliveryRules],
   ['set_round', setRound],
   ['remove_round', removeRound],
+  ['set_qr_open', setQrOpen],
+  ['table_links', tableLinks],
+  ['renew_table_link', renewTableLink],
+  ['list_table_orders', listTableOrders],
+  ['accept_table_order', acceptTableOrder],
+  ['decline_table_order', declineTableOrder],
+]);
+
+/** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR ต้องใช้ */
+const publicFunctions = new Map<string, (db: D1Database, args: unknown) => Promise<unknown>>([
+  ['menu', shopMenu],
+  ['order', sendTableOrder],
+  ['orders', customerOrders],
+  ['claim', claimPaid],
+  ['withdraw', withdrawTableOrder],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.use('/api/*', async (c, next) => {
-  if (!(await ownerEmail(c))) return c.json({ code: 'NOT_OWNER' }, 401);
+const foreign = (c: Context<{ Bindings: Env }>) => {
   const origin = c.req.header('origin');
-  if (c.req.method !== 'GET' && origin && origin !== new URL(c.req.url).origin) return c.json({ code: 'BAD_ORIGIN' }, 403);
-  await next();
-  if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
-});
-
-app.post('/api/rpc/:fn', async (c) => {
-  const fn = functions.get(c.req.param('fn'));
+  return c.req.method !== 'GET' && !!origin && origin !== new URL(c.req.url).origin;
+};
+async function call(c: Context<{ Bindings: Env }>, fn: ((db: D1Database, args: unknown) => Promise<unknown>) | undefined) {
   if (!fn) return c.json({ code: 'UNKNOWN_FUNCTION' }, 404);
   if (!c.req.header('content-type')?.startsWith('application/json')) return c.json({ code: 'BAD_CONTENT_TYPE' }, 415);
   const args: unknown = await c.req.json().catch(() => {
     throw new Refused('BAD_JSON', 400);
   });
   return c.json((await fn(c.env.DB, args)) as object);
+}
+
+// สองเส้นทางนี้ต้องอยู่ก่อนด่านเจ้าของร้าน เส้นทางอื่นใต้ /api ทั้งหมดต้องเป็นเจ้าของ
+app.post('/api/shop/:fn', async (c) => {
+  if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
+  c.header('cache-control', 'no-store');
+  return call(c, publicFunctions.get(c.req.param('fn')));
 });
+app.get('/api/shop/images/:id', async (c) => (await shopImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
+
+app.use('/api/*', async (c, next) => {
+  if (!(await ownerEmail(c))) return c.json({ code: 'NOT_OWNER' }, 401);
+  if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
+  await next();
+  if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
+});
+
+app.post('/api/rpc/:fn', (c) => call(c, functions.get(c.req.param('fn'))));
 
 app.put('/api/images/:id', async (c) => {
   await saveImage(c.env.DB, c.req.param('id'), await c.req.arrayBuffer());
@@ -71,5 +99,8 @@ app.onError((e, c) => {
 
 export default {
   fetch: app.fetch,
-  scheduled: (_event, env) => clearOldContacts(env.DB),
+  async scheduled(_event, env) {
+    await clearOldContacts(env.DB);
+    await clearTableOrders(env.DB);
+  },
 } satisfies ExportedHandler<Env>;

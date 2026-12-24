@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../local/db';
-import { defaultSelection, makeLine, toggleOption } from './options';
+import { defaultSelection, makeLine, toggleOption } from '../../domain/options';
 import { testCatalog } from './test-catalog';
 import { useCart } from './use-cart';
 

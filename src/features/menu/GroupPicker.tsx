@@ -2,7 +2,7 @@ import type { Catalog, OptionGroup } from '../../domain/api';
 import { formatBaht } from '../../domain/money';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
-import { limitText, optionsOf } from '../sell/options';
+import { limitText, optionsOf } from '../../domain/options';
 import { GroupForm } from './GroupForm';
 
 export type OpenGroup = 'pick' | 'new' | OptionGroup | null;

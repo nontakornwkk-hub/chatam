@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Spot } from '../domain/delivery';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
-import { type Fix, pixelsOf, watchBest } from './gps';
+import { type Fix, watchBest } from './gps';
 import { PinSearch } from './PinSearch';
 import { lngLat, type MapView, pinElement, useMap } from './use-map';
 import { usePlaceLayer, usePlaces } from './use-places';
@@ -37,7 +37,7 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
   const [note, setNote] = useState<string | null>(null);
   const [text, setText] = useState('');
   const watch = useRef<(() => void) | null>(null);
-  useCircle(map, fix);
+  useDot(map, fix);
 
   const halt = useCallback(() => { watch.current?.(); watch.current = null; setFinding(false); }, []);
   const find = useCallback(() => {
@@ -58,7 +58,7 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
       setFinding(false);
       const off = last && Math.round(last.accuracy);
       setNote(end === 'denied' ? `ยังไม่ได้อนุญาตให้ใช้ตำแหน่ง ${other}` : off === null ? `หาตำแหน่งไม่เจอ ${other}`
-        : off > 20 ? `ตำแหน่งนี้อาจคลาดได้ราว ${off} เมตร เลื่อนให้ปลายหมุดตรงบ้าน` : 'เลื่อนอีกนิดได้ถ้ายังไม่ตรง');
+        : off > 20 ? 'เลื่อนให้ปลายหมุดตรงบ้าน แล้วกดยืนยัน' : 'เลื่อนอีกนิดได้ถ้ายังไม่ตรง');
     });
   }, [map, halt]);
 
@@ -98,7 +98,7 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
     void run(() => onSave({ lat, lng }, text.trim()));
   };
   const ready = placed && near && (!finding || (fix !== null && fix.accuracy <= ENOUGH_M));
-  const status = finding ? (fix ? `${ready ? 'ยืนยันได้เลย หรือรอให้แม่นขึ้น' : 'กำลังหาให้แม่นขึ้น'} (คลาดราว ${Math.round(fix.accuracy)} เมตร)` : 'กำลังหาตำแหน่งของคุณ…')
+  const status = finding ? (ready ? 'ให้ปลายหมุดตรงบ้าน แล้วกดยืนยัน' : 'กำลังหาตำแหน่งของคุณ…')
     : placed && !near ? 'ซูมเข้าอีกให้เห็นตัวบ้าน' : note ?? (ready ? 'ให้ปลายหมุดตรงจุดที่จอดส่ง' : 'เลื่อนแผนที่ให้หมุดตรงจุด');
 
   return (
@@ -116,7 +116,7 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
             </div>
             <div className="space-y-2 pb-[env(safe-area-inset-bottom)]">
               <p role="status" className="min-h-6 text-center font-semibold">{status}</p>
-              {hint && <label className="block"><span className="mb-1 block pl-2 text-sm font-semibold">บ้านเลขที่ หรือจุดสังเกต (ไม่ใส่ก็ได้)</span>
+              {hint && <label className="block"><span className="mb-1 block pl-2 text-sm font-semibold">บ้านเลขที่ หรือจุดสังเกต</span>
                 <input className="field" maxLength={HINT_MAX} autoComplete="off" placeholder={hint.noted ? 'มีอยู่แล้ว พิมพ์ใหม่ถ้าจะเปลี่ยน' : 'เช่น 32/1 รั้วเขียว ตรงข้ามร้านซ่อมรถ'} value={text} onChange={(e) => setText(e.target.value)} /></label>}
               <div className="flex gap-2">
                 {onRemove && spot && <button type="button" className="btn-soft min-h-14 text-red-700" disabled={saving} onClick={() => void run(onRemove)}>ลบหมุด</button>}
@@ -130,21 +130,16 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
   );
 }
 
-/** จุดฟ้าคือตำแหน่งจาก GPS วงคือระยะที่อาจคลาด */
-function useCircle(map: MapView | null, fix: Fix | null) {
+/** จุดฟ้าคือตำแหน่งจาก GPS */
+function useDot(map: MapView | null, fix: Fix | null) {
   useEffect(() => {
     if (!map || !fix) return;
     const spot = document.createElement('div');
     spot.style.pointerEvents = 'none';
     spot.setAttribute('aria-hidden', 'true');
-    const add = (className: string) => spot.appendChild(Object.assign(document.createElement('div'), { className: `absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${className}` }));
-    const ring = add('border border-blue-500 bg-blue-500/15');
-    add('size-4 border-2 border-white bg-blue-600 shadow');
-    const size = () => { ring.style.width = ring.style.height = `${2 * pixelsOf(fix.accuracy, fix.lat, map.getZoom())}px`; };
-    size();
+    spot.appendChild(Object.assign(document.createElement('div'), { className: 'absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow' }));
     const marker = pinElement(map, spot, fix);
-    const l = map.on('zoom', size);
-    return () => { l.unsubscribe(); marker.remove(); };
+    return () => marker.remove();
   }, [map, fix]);
 }
 

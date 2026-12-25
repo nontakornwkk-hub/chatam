@@ -39,6 +39,3 @@ export function watchBest(gps: Pick<Geolocation, 'getCurrentPosition' | 'watchPo
   if (over) gps.clearWatch(watch); // จบไปแล้วตั้งแต่ก่อนได้เลข
   return stop;
 }
-
-/** รัศมีเป็นพิกเซลของระยะเมตรที่ซูมนี้ (แผนที่ใช้ภาพ 512) */
-export const pixelsOf = (meters: number, lat: number, zoom: number) => (meters * 2 ** zoom) / (78271.517 * Math.cos((lat * Math.PI) / 180));

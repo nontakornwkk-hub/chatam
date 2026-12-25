@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { pixelsOf, watchBest } from './gps';
+import { watchBest } from './gps';
 
 let send: (accuracy: number, lat?: number) => void;
 let quick: (accuracy: number, lat: number) => void;
@@ -47,4 +47,3 @@ it('says nothing after being stopped', () => {
   const { onFix, onEnd, stop } = start(); stop(); send(5); vi.advanceTimersByTime(20_000);
   expect(onFix).not.toHaveBeenCalled(); expect(onEnd).not.toHaveBeenCalled();
 });
-it('sizes the circle to the map', () => expect(pixelsOf(100, 0, 17)).toBeCloseTo(167.5, 0));

@@ -38,6 +38,7 @@ test('connects LINE from the settings page and tells a table customer the food i
     await page.getByRole('tab', { name: 'ตั้งค่า', exact: true }).click();
     const nav = page.getByRole('navigation', { name: 'หมวดตั้งค่า' });
     await nav.getByRole('button', { name: 'LINE' }).click();
+    await expect(page.getByText('ปรับข้อความถึงลูกค้า')).toHaveCount(0);
     await shot('line-empty');
     const [save, status] = [page.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' }), page.getByRole('status', { name: 'สถานะ LINE' })];
     await page.getByLabel('Channel secret').fill(SECRET);
@@ -54,6 +55,11 @@ test('connects LINE from the settings page and tells a table customer the food i
     await expect(page.getByText('12 จาก 300')).toBeVisible();
     await expect(page.getByLabel('Channel secret')).toHaveValue('');
     await shot('line-on');
+    const words = page.getByLabel('ข้อความตอนออกส่ง');
+    await expect(words).toBeHidden();
+    await page.getByText('ปรับข้อความถึงลูกค้า').click();
+    await expect(words).toBeVisible();
+    await shot('line-words');
 
     const rpc = async <T>(fn: string, data: object = {}) => (await (await page.request.post(`${url}/api/rpc/${fn}`, { headers: json, data })).json()) as T;
     await rpc('save_catalog', { entity: 'table', row: { id: 't1', name: '1', kind: 'camp', seats: 4, sort: 0 } });

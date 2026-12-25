@@ -82,9 +82,11 @@ export function LineFields({ form, problems, set, line }: Props) {
   const code = (key: 'lineSecret' | 'lineToken', label: string, has: boolean | undefined) => (
     <Field label={label} secret value={form[key]} onChange={(v) => set({ [key]: v })} maxLength={500} problem={problems[key]} placeholder={has ? 'ใส่แล้ว วางรหัสใหม่เพื่อเปลี่ยน' : 'วางรหัสที่นี่'} />
   );
+  const both = line?.hasSecret && line.hasToken;
+  const wrong = Boolean(problems.lineOutText || problems.lineDoneText);
   return (
     <>
-      <Card title="รหัสจาก LINE" detail="เก็บไว้ที่เซิร์ฟเวอร์ บันทึกแล้วหน้านี้จะไม่แสดงรหัสอีก">
+      <Card title="รหัสจาก LINE" detail="ใช้แค่สองตัวนี้ บันทึกแล้วหน้านี้จะไม่แสดงรหัสอีก">
         {code('lineSecret', 'Channel secret', line?.hasSecret)}
         {code('lineToken', 'Channel access token', line?.hasToken)}
         <details className="rounded-2xl bg-white p-4">
@@ -98,12 +100,18 @@ export function LineFields({ form, problems, set, line }: Props) {
           </ol>
         </details>
       </Card>
-      <Card title="ข้อความถึงลูกค้า" detail="ส่งเฉพาะลูกค้าที่กดรับแจ้งเตือน บิลละไม่เกิน 1 ข้อความ">
+      {/* มีข้อความให้พร้อมใช้แล้ว ก่อนเชื่อมจึงไม่ต้องเห็น */}
+      {both && (
+        <details className="card p-4 md:p-5" open={wrong || undefined}>
+          <summary className="cursor-pointer text-lg font-semibold">ปรับข้อความถึงลูกค้า <span className="text-base font-normal text-stone-700">ไม่ต้องตั้งก็ใช้ได้</span></summary>
+          <div className="mt-4 space-y-4">
         <ToggleRow label="ออกส่งแล้ว" detail={form.lineOut ? 'ส่งเมื่อกดออกส่ง พร้อมลิงก์ดูตำแหน่งคนส่ง' : 'ไม่ส่ง และลูกค้าจัดส่งไม่เห็นปุ่ม'} checked={form.lineOut} onChange={(lineOut) => set({ lineOut })} />
         {form.lineOut && <Field label="ข้อความตอนออกส่ง" value={form.lineOutText} onChange={(lineOutText) => set({ lineOutText })} maxLength={LINE_TEXT_MAX} problem={problems.lineOutText} />}
         <ToggleRow label="ทำเสร็จแล้ว" detail={form.lineDone ? 'ส่งเมื่อออเดอร์ของโต๊ะทำเสร็จ' : 'ไม่ส่ง และลูกค้าที่โต๊ะไม่เห็นปุ่ม'} checked={form.lineDone} onChange={(lineDone) => set({ lineDone })} />
         {form.lineDone && <Field label="ข้อความตอนทำเสร็จ" value={form.lineDoneText} onChange={(lineDoneText) => set({ lineDoneText })} maxLength={LINE_TEXT_MAX} problem={problems.lineDoneText} />}
-      </Card>
+          </div>
+        </details>
+      )}
     </>
   );
 }

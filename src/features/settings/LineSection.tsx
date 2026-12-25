@@ -13,9 +13,11 @@ import { Card, ToggleRow } from './parts';
 const PROBLEMS = {
   token: 'Channel access token ใช้ไม่ได้แล้ว ออกรหัสใหม่ใน LINE Developers แล้ววางที่นี่',
   webhook: 'เหลืออีกขั้น เปิด "Use webhook" ใน LINE Developers แท็บ Messaging API แล้วกดตรวจอีกครั้ง',
+  local: 'รหัสใช้ได้ แต่หน้านี้เป็นตัวทดลองในเครื่อง LINE ส่งข้อความมาไม่ถึง ใส่รหัสชุดเดียวกันในเว็บร้านจริง',
   secret: 'Channel secret ไม่ตรงกับบัญชีนี้ คัดลอกจากแท็บ Basic settings แล้ววางใหม่',
 };
-const notChecked = (e: unknown) => (e instanceof AuthError ? 'ล็อกอินหมดอายุ เข้าสู่ระบบใหม่' : e instanceof OfflineError ? 'ต้องต่ออินเทอร์เน็ตก่อนจึงตรวจได้' : 'ตอนนี้ LINE ไม่ตอบ ลองอีกครั้ง');
+/** เซิร์ฟเวอร์ตอบแต่ตรวจไม่ได้ก็เป็น OfflineError จึงต้องแยกจากเน็ตหลุดจริง */
+const notChecked = (e: unknown) => (e instanceof AuthError ? 'ล็อกอินหมดอายุ เข้าสู่ระบบใหม่' : e instanceof OfflineError && !e.message.startsWith('HTTP') ? 'ต้องต่ออินเทอร์เน็ตก่อนจึงตรวจได้' : 'ตอนนี้ LINE ไม่ตอบ ลองอีกครั้ง');
 
 /** อยู่นอกฟอร์ม เพราะตรวจและตัดการเชื่อมต่อมีผลทันที */
 export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () => void }) {
@@ -53,6 +55,7 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
       <div className={`flex items-center gap-4 rounded-2xl p-4 ${ok ? 'bg-mint' : both ? 'bg-amber-100' : 'bg-white'}`}>
         {line.name && <Avatar name={line.name} picture={line.picture} className="size-16 bg-white text-2xl" />}
         <div className="min-w-0">
+        {!ok && line.name && <p className="truncate font-semibold">{line.name}</p>}
         <p role="status" aria-label="สถานะ LINE" className="text-lg font-semibold">{ok ? `เชื่อมแล้ว · ${line.name}` : both ? 'ใส่รหัสแล้ว แต่ยังใช้ไม่ได้' : 'ยังไม่ได้เชื่อม'}</p>
         <p>{ok ? 'ลูกค้าเห็นปุ่มรับแจ้งเตือนทาง LINE แล้ว' : problem ? PROBLEMS[problem] : both ? 'กดตรวจเพื่อดูว่าติดตรงไหน' : 'ใส่รหัสทั้งสองตัวแล้วกดบันทึก'}</p>
         </div>

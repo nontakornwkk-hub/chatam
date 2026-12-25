@@ -77,6 +77,8 @@ async function reach(env: Call, token: string): Promise<LineCheck['problem']> {
     return (await line<{ success: boolean }>(env, token, 'POST', `${path}test`, { endpoint })).success ? null : 'secret';
   } catch (e) {
     if (e instanceof Refused) return 'token';
+    // LINE รับเฉพาะที่อยู่ https ตัวทดลองในเครื่องจึงตั้ง webhook ไม่ได้
+    if (!env.origin.startsWith('https:')) return 'local';
     throw e;
   }
 }

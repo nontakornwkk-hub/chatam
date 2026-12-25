@@ -14,7 +14,7 @@ const TOKEN = 'made-up-token-for-tests-only-0000000000000000000000';
 const TEXTS = { outOn: true, doneOn: true, outText: 'ออกจากร้านแล้ว', doneText: 'ทำเสร็จแล้ว' };
 const ORIGIN = 'http://localhost';
 let sent: { path: string; body: { to?: string; messages?: { text: string }[]; endpoint?: string } }[];
-let line: { active: boolean; success: boolean; status: number };
+let line: { active: boolean; success: boolean; status: number; endpoint?: number };
 
 /** รอให้งานหลังตอบเสร็จก่อน จึงตรวจข้อความที่ส่งได้ */
 async function call(path: string, body: string, headers: Record<string, string> = {}, bindings: object = asOwner) {
@@ -52,6 +52,7 @@ beforeEach(async () => {
     if (line.status !== 200) return Response.json({ message: 'no' }, { status: line.status });
     if (path === '/v2/bot/info') return Response.json({ userId: 'B', basicId: '@123abc', displayName: 'ChaTam' });
     if (path.endsWith('/webhook/test')) return Response.json({ success: line.success });
+    if (path.endsWith('/webhook/endpoint') && line.endpoint) return Response.json({ message: 'Invalid webhook endpoint URL' }, { status: line.endpoint });
     if (path.endsWith('/webhook/endpoint')) return Response.json({ endpoint: '', active: line.active });
     if (path.endsWith('/consumption')) return Response.json({ totalUsage: 12 });
     if (path.endsWith('/quota')) return Response.json({ type: 'limited', value: 300 });
@@ -84,6 +85,12 @@ it('keeps the working codes when a new one is wrong, and says what is missing', 
   expect((await settings()).line!.ready).toBe(false);
   line = { active: true, success: false, status: 200 };
   expect((await rpc<LineCheck>('check_line')).problem).toBe('secret');
+});
+it('says the local copy cannot be reached, instead of failing', async () => {
+  await connect();
+  line.endpoint = 400;
+  expect(await rpc<LineCheck>('check_line')).toEqual({ problem: 'local', used: 12, limit: 300 });
+  expect((await settings()).line).toMatchObject({ ready: false, name: 'ChaTam' });
 });
 it('is for the owner only, and refuses messages LINE did not sign', async () => {
   await connect();

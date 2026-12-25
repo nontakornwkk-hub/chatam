@@ -8,6 +8,7 @@ import { MenuScreen } from './features/menu/MenuScreen';
 import { QueueScreen } from './features/queue/QueueScreen';
 import { ReportScreen } from './features/reports/ReportScreen';
 import { SellScreen } from './features/sell/SellScreen';
+import type { Draft } from './features/settings/form';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { NavRail, type TabId } from './features/shell/NavRail';
 import { PageHeader } from './features/shell/PageHeader';
@@ -22,6 +23,7 @@ export function App() {
 
 function Shell() {
   const [tab, setTab] = useState<TabId>(() => (wasRiding() ? 'delivery' : 'sell'));
+  const [settingsDraft, setSettingsDraft] = useState<Draft>({});
   const update = useAppUpdate();
   useEffect(() => startSync(getBackend()), []);
   const header = <PageHeader tab={tab} update={update} />;
@@ -37,7 +39,8 @@ function Shell() {
         </div>
         {tab === 'queue' && <QueueScreen header={header} onSell={() => setTab('sell')} />}
         {tab === 'delivery' && <DeliveryScreen header={header} onSell={() => setTab('sell')} />}
-        {tab !== 'sell' && tab !== 'queue' && tab !== 'delivery' && (
+        {tab === 'settings' && <SettingsScreen draft={settingsDraft} onDraft={setSettingsDraft} update={update} onTables={() => setTab('tables')} />}
+        {tab !== 'sell' && tab !== 'queue' && tab !== 'delivery' && tab !== 'settings' && (
           <div className="flex h-full flex-col gap-3">
             {header}
             <div className="min-h-0 flex-1">
@@ -45,7 +48,6 @@ function Shell() {
               {tab === 'menu' && <MenuScreen />}
               {tab === 'members' && <MembersScreen />}
               {tab === 'reports' && <ReportScreen />}
-              {tab === 'settings' && <SettingsScreen />}
             </div>
           </div>
         )}

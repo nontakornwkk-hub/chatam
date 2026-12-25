@@ -24,7 +24,7 @@ async function look(page: Page, name: string) {
 test('signing out comes back to the shop, and the device forgets the shop', async ({ page, url }) => {
   await openApp(page, url);
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
   const to = await nextPage(page, () => page.getByRole('button', { name: 'ยืนยันออก' }).click());
   expect(to.pathname).toBe('/cdn-cgi/access/logout');

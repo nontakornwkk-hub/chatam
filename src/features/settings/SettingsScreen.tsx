@@ -1,145 +1,178 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { getBackend } from '../../backend';
 import type { Catalog } from '../../domain/api';
-import { isPromptPayId } from '../../domain/promptpay';
+import { formatBaht } from '../../domain/money';
 import { useCatalog, useDeviceId } from '../../local/catalog';
-import { signOutLocally } from '../../local/sign-out';
-import { useSyncState } from '../../local/sync';
 import { Dialog } from '../../ui/Dialog';
+import { FeeFields, RoundFields, RulesSummary, ShopPin } from '../delivery/DeliveryFields';
+import { Field, Pick, Picks } from '../menu/form-parts';
 import { saveAndRefresh } from '../menu/save';
-import { useOfflineReady } from '../shell/use-offline-ready';
-import { PointsForm } from './PointsForm';
+import { PageHeader } from '../shell/PageHeader';
+import { chime, readSound, saveSound, type Volume } from '../tables/chime';
+import { MainDevice, SignOut } from './DeviceSection';
+import { type Draft, type Form, readPoints, review, savedForm, type SectionId } from './form';
+import { Card, ToggleRow } from './parts';
 
-export function SettingsScreen() {
+const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ default: m.PinPicker })));
+
+const SECTIONS: [SectionId, string, string][] = [
+  ['shop', 'ร้าน', 'ชื่อ เบอร์ ตำแหน่ง และเวลาเริ่มวันใหม่'],
+  ['rounds', 'รอบส่ง', 'เวลาออกส่ง วันที่ส่ง และจำนวนบิล'],
+  ['points', 'สมาชิกและแต้ม', 'กติกาการให้และแลกแต้ม'],
+  ['payment', 'ชำระเงิน', 'พร้อมเพย์ที่ใช้รับเงิน'],
+  ['delivery', 'จัดส่ง', 'ค่าส่งและระยะทาง'],
+  ['queue', 'คิว', 'เวลาเตือนเมื่อลูกค้ารอนาน'],
+  ['tables', 'โต๊ะ', 'การสั่งจาก QR ประจำโต๊ะ'],
+  ['sound', 'เสียง', 'เสียงเตือนของเครื่องนี้'],
+  ['device', 'อุปกรณ์', 'ชื่อเครื่อง เครื่องหลัก และออกจากระบบ'],
+];
+const VOLUMES: [Volume, string][] = [['soft', 'เบา'], ['normal', 'ปกติ'], ['loud', 'ดัง']];
+
+type Props = { /** อยู่นอกหน้านี้ สลับแท็บแล้วสิ่งที่พิมพ์จึงไม่หาย */ draft: Draft; onDraft: (draft: Draft) => void; update: ServiceWorker | null; onTables: () => void };
+export function SettingsScreen(props: Props) {
   const catalog = useCatalog();
   const deviceId = useDeviceId();
-  if (!catalog || !deviceId) return null;
-  return <Sections catalog={catalog} deviceId={deviceId} />;
+  return catalog && deviceId ? <Settings {...props} catalog={catalog} deviceId={deviceId} /> : null;
 }
 
-/** ทุกหมวดอยู่ในหน้าตลอด แค่ซ่อนไว้ สลับหมวดแล้วสิ่งที่พิมพ์ค้างจึงไม่หาย */
-function Sections({ catalog, deviceId }: { catalog: Catalog; deviceId: string }) {
-  const { points } = catalog.settings;
-  const sections: [string, ReactNode][] = [
-    ['ร้านและคิว', <ShopForm catalog={catalog} />],
-    ...(points ? [['สมาชิกและแต้ม', <PointsForm rules={points} />] as [string, ReactNode]] : []),
-    ['เครื่องนี้', <><DeviceForm catalog={catalog} deviceId={deviceId} /><SignOut /></>],
-  ];
-  const [picked, setPicked] = useState('ร้านและคิว');
+function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props & { catalog: Catalog; deviceId: string }) {
+  const [picked, setPicked] = useState<SectionId>('shop');
+  const [sound, setSound] = useState(readSound);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const formId = useId();
+  const nav = useRef<HTMLElement>(null);
+  // จอแคบแถบหมวดยาวเกินจอ หมวดที่เปิดอยู่ต้องเห็นเสมอ
+  useEffect(() => { nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [picked]);
+  const saved = savedForm(catalog, deviceId, sound);
+  const form: Form = { ...saved, ...draft };
+  const { problems, rules, calls, sound: newSound, dirty, wrong } = review(form, saved, catalog, deviceId);
+  const set = (change: Draft) => { onDraft({ ...draft, ...change }); setMessage(null); };
+  const text = (key: { [K in keyof Form]: Form[K] extends string ? K : never }[keyof Form], label: string, rest: { numeric?: boolean; maxLength?: number } = {}) =>
+    <Field label={label} value={form[key]} onChange={(v) => set({ [key]: v })} problem={problems[key]} {...rest} />;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dirty || busy) return;
+    if (wrong) {
+      setPicked(wrong);
+      return setMessage({ ok: false, text: 'ยังไม่ได้บันทึก แก้ช่องที่มีคำเตือนในหมวดนี้ก่อน' });
+    }
+    setBusy(true);
+    const failed = calls.length === 0 ? null : await saveAndRefresh(async () => { for (const [fn, args] of calls) await getBackend().call(fn, args); });
+    setBusy(false);
+    if (failed) return setMessage({ ok: false, text: failed });
+    if (newSound) { saveSound(newSound); setSound(newSound); }
+    onDraft({});
+    setMessage({ ok: true, text: 'บันทึกแล้ว' });
+  };
+
+  const parts = { form, problems, set };
+  const pin = <ShopPin {...parts} onPlace={() => setPlacing(true)} />;
+  const content: Record<SectionId, ReactNode> = {
+    shop: (
+      <>
+        <Card title="ข้อมูลร้าน" detail="ชื่อร้านขึ้นบนใบเสร็จและหน้าลูกค้า">
+          <div className="grid gap-3 sm:grid-cols-2">{text('shopName', 'ชื่อร้าน')}{text('phone', 'เบอร์ร้าน', { numeric: true })}</div>
+          <p className="text-sm text-stone-600">ลูกค้ากดโทรหาเบอร์นี้ได้จากลิงก์ติดตามการส่ง เว้นว่างได้</p>
+          <div className="rounded-2xl bg-white p-4">{pin}</div>
+        </Card>
+        <Card title="เวลาเริ่มวันใหม่" detail="บิลก่อนเวลานี้นับเป็นยอดขายของเมื่อวาน">
+          <label className="block"><span className="mb-1 block font-semibold">เริ่มนับวันใหม่เวลา</span>
+            <input type="time" className="field text-lg" value={form.dayCutoff} onChange={(e) => set({ dayCutoff: e.target.value })} /></label>
+          {problems.dayCutoff && <p className="text-sm font-semibold text-amber-900">{problems.dayCutoff}</p>}
+        </Card>
+      </>
+    ),
+    rounds: <Card title="รอบส่งประจำ" detail="รอบพิเศษเฉพาะวันเพิ่มได้ในหน้าจัดส่ง"><RoundFields {...parts} /><RulesSummary rules={rules} /></Card>,
+    points: <Points {...parts} text={text} />,
+    payment: (
+      <Card title="พร้อมเพย์" detail="ใช้สร้าง QR ตามยอดบิล ทั้งหน้าขายและหน้าลูกค้า">
+        {text('promptpayId', 'หมายเลขพร้อมเพย์', { numeric: true })}
+        {!form.promptpayId.trim() && <p className="rounded-2xl bg-amber-100 p-3 font-semibold text-amber-950">ยังไม่ได้ใส่หมายเลข ตอนนี้รับได้แค่เงินสด</p>}
+      </Card>
+    ),
+    delivery: <Card title="ค่าส่ง"><FeeFields {...parts} />{form.byKm && <div className="rounded-2xl bg-white p-4">{pin}</div>}<RulesSummary rules={rules} /></Card>,
+    queue: (
+      <Card title="เตือนเมื่อรอนาน" detail="สีของการ์ดในหน้าคิว">
+        <div className="grid gap-3 sm:grid-cols-2">{text('warnMin', 'เป็นสีเหลืองเมื่อรอเกิน (นาที)', { numeric: true })}{text('lateMin', 'เป็นสีแดงเมื่อรอเกิน (นาที)', { numeric: true })}</div>
+      </Card>
+    ),
+    tables: (
+      <Card title="สั่งจาก QR ประจำโต๊ะ">
+        <ToggleRow label="รับออเดอร์จากมือถือลูกค้า" detail={form.qrOpen ? 'เปิดรับอยู่ ลูกค้าสแกนแล้วสั่งได้' : 'พักรับ ลูกค้าสแกนแล้วยังสั่งไม่ได้'} checked={form.qrOpen} onChange={(qrOpen) => set({ qrOpen })} />
+        <div className="flex items-center gap-3 rounded-2xl bg-white p-4">
+          <p className="min-w-0 flex-1 font-semibold">{catalog.tables?.length ? `มี ${catalog.tables.length} โต๊ะ` : 'ยังไม่มีโต๊ะ'}<span className="block text-sm font-normal text-stone-600">เพิ่มโต๊ะ ย้ายที่ และพิมพ์ QR</span></p>
+          <button type="button" className="btn-soft shrink-0" onClick={onTables}>ไปจัดโต๊ะ</button>
+        </div>
+      </Card>
+    ),
+    sound: (
+      <Card title="เสียงเตือน" detail="ตั้งแยกแต่ละเครื่อง">
+        <ToggleRow label="เสียงเตือนออเดอร์จากลูกค้า" detail={form.soundOn ? 'ดังเมื่อลูกค้าสั่งจาก QR แล้วรอคุณรับเงิน' : 'ปิดเสียง ยังเห็นแถบออเดอร์บนจอ'} checked={form.soundOn} onChange={(soundOn) => set({ soundOn })} />
+        <Picks legend="ความดัง">{VOLUMES.map(([id, label]) => <Pick key={id} group="volume" label={label} checked={form.volume === id} onChange={() => set({ volume: id })} />)}</Picks>
+        <button type="button" className="btn-dark w-full" onClick={() => chime({ on: true, volume: form.volume })}>ลองฟังเสียง</button>
+      </Card>
+    ),
+    device: <Card title="เครื่องนี้">{text('deviceName', 'ชื่อเครื่อง', { maxLength: 60 })}</Card>,
+  };
+  const [, title, detail] = SECTIONS.find(([id]) => id === picked)!;
+
   return (
-    <div className="flex h-full flex-col gap-3 lg:flex-row lg:items-start">
-      <div role="group" aria-label="หมวดการตั้งค่า" className="flex shrink-0 gap-2 overflow-x-auto lg:w-60 lg:flex-col lg:rounded-[1.75rem] lg:bg-panel lg:p-2">
-        {sections.map(([name]) => <button key={name} className="chip lg:min-h-14 lg:justify-start" aria-pressed={picked === name} onClick={() => setPicked(name)}>{name}</button>)}
+    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:grid-rows-[auto_minmax(0,1fr)]">
+      <PageHeader tab="settings" update={update} title={`ตั้งค่า · ${title}`} detail={detail} />
+      <div className={`flex items-center gap-2 max-md:row-start-3 md:col-start-2 md:row-start-1 ${dirty ? '' : 'max-md:hidden'}`}>
+        <button type="button" className="btn-soft" disabled={!dirty || busy} onClick={() => setAsking(true)}>ยกเลิก</button>
+        <button form={formId} className="btn-main max-md:min-h-14 max-md:flex-1" disabled={!dirty || busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกการเปลี่ยนแปลง'}</button>
       </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:h-full">
-        {sections.map(([name, content]) => <div key={name} hidden={picked !== name} className="max-w-3xl space-y-3">{content}</div>)}
+      <div className="flex min-h-0 flex-col gap-3 md:col-span-2 lg:flex-row lg:items-start">
+        <nav ref={nav} aria-label="หมวดตั้งค่า" className="flex shrink-0 gap-2 overflow-x-auto max-lg:[scrollbar-width:none] lg:max-h-full lg:w-60 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:rounded-[1.75rem] lg:bg-panel lg:p-2.5">
+          {SECTIONS.map(([id, name]) => (
+            <button key={id} type="button" aria-current={picked === id ? 'page' : undefined} className="chip aria-[current=page]:bg-ink aria-[current=page]:font-semibold aria-[current=page]:text-white lg:justify-start"
+              onClick={() => { setPicked(id); setMessage(null); }}>{name}</button>
+          ))}
+        </nav>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 lg:h-full">
+          {message && <p role={message.ok ? 'status' : 'alert'} aria-label={message.ok ? 'ผลการบันทึก' : undefined} className={`shrink-0 rounded-2xl p-3 font-semibold ${message.ok ? 'bg-mint' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
+          <div key={picked} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+            <form id={formId} noValidate onSubmit={(e) => void save(e)} className="space-y-3">{content[picked]}</form>
+            {picked === 'device' && <><MainDevice catalog={catalog} deviceId={deviceId} /><SignOut /></>}
+          </div>
+        </div>
       </div>
+      {asking && (
+        <Dialog title="ทิ้งสิ่งที่แก้ไว้?" onClose={() => setAsking(false)}>
+          <p className="mb-4">ทุกหมวดที่แก้และยังไม่บันทึกจะกลับเป็นค่าเดิม</p>
+          <div className="flex gap-2">
+            <button className="btn-soft min-h-14 flex-1 text-red-700" onClick={() => { onDraft({}); setMessage(null); setAsking(false); }}>ทิ้งที่แก้ไว้</button>
+            <button className="btn-main min-h-14 flex-1" onClick={() => setAsking(false)}>แก้ต่อ</button>
+          </div>
+        </Dialog>
+      )}
+      {placing && <Suspense><PinPicker title="ตำแหน่งร้าน" confirm="ใช้ตำแหน่งนี้" spot={form.spot} shop={null} onSave={(spot) => { set({ spot }); return Promise.resolve(null); }} onClose={() => setPlacing(false)} /></Suspense>}
     </div>
   );
 }
 
-function ShopForm({ catalog }: { catalog: Catalog }) {
-  const s = catalog.settings;
-  const [form, setForm] = useState({ shopName: s.shopName, promptpayId: s.promptpayId, dayCutoff: s.dayCutoff, warnMin: String(s.warnMin), lateMin: String(s.lateMin) });
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const field = (key: keyof typeof form, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="block"><span className="mb-1 block font-semibold">{label}</span>
-      <input className="field" value={form[key]} onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setMessage(null); }} {...props} />
-    </label>
-  );
-  const problem = () => {
-    if (!form.shopName.trim()) return 'ใส่ชื่อร้าน';
-    if (form.promptpayId.trim() && !isPromptPayId(form.promptpayId)) return 'หมายเลขพร้อมเพย์ไม่ถูกต้อง ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก';
-    const [warn, late] = [Number(form.warnMin), Number(form.lateMin)];
-    if (!Number.isInteger(warn) || !Number.isInteger(late) || warn < 1 || late > 240 || warn >= late) return 'เวลาเตือนต้องเป็นจำนวนนาที และสีเหลืองต้องมาก่อนสีแดง';
-    return null;
-  };
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    const wrong = problem();
-    if (wrong) return setMessage({ ok: false, text: wrong });
-    setBusy(true);
-    const failed = await saveAndRefresh(() => getBackend().call('save_settings', {
-      shopName: form.shopName.trim(), promptpayId: form.promptpayId.trim(), dayCutoff: form.dayCutoff, warnMin: Number(form.warnMin), lateMin: Number(form.lateMin) }));
-    setBusy(false);
-    setMessage(failed ? { ok: false, text: failed } : { ok: true, text: 'บันทึกแล้ว' });
-  };
+type PointsProps = { form: Form; set: (change: Draft) => void; text: (key: 'earn' | 'points' | 'value', label: string, rest: { numeric: boolean }) => ReactNode };
+function Points({ form, set, text }: PointsProps) {
+  const { earn, points, value } = readPoints(form);
   return (
-    <form onSubmit={save} className="card space-y-4 p-5" noValidate>
-      <h2 className="text-xl font-semibold">ร้านและคิว</h2>
-      {field('shopName', 'ชื่อร้าน', { maxLength: 80 })}
-      {field('promptpayId', 'หมายเลขพร้อมเพย์', { inputMode: 'tel', autoComplete: 'off' })}
-      {field('dayCutoff', 'เริ่มนับวันใหม่เวลา', { type: 'time', required: true })}
-      <div className="grid grid-cols-2 gap-3">
-        {field('warnMin', 'คิวเป็นสีเหลืองที่ (นาที)', { inputMode: 'numeric' })}
-        {field('lateMin', 'คิวเป็นสีแดงที่ (นาที)', { inputMode: 'numeric' })}
-      </div>
-      {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-2xl p-3 font-semibold ${message.ok ? 'bg-mint' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
-      <button className="btn-main min-h-14 w-full text-lg" disabled={busy}>บันทึกการตั้งค่า</button>
-    </form>
-  );
-}
-
-function DeviceForm({ catalog, deviceId }: { catalog: Catalog; deviceId: string }) {
-  const me = catalog.devices.find((d) => d.id === deviceId);
-  const [name, setName] = useState(me?.name ?? '');
-  const [error, setError] = useState<string | null>(null);
-  const run = async (fn: string, args: Record<string, unknown>) => setError(await saveAndRefresh(() => getBackend().call(fn, args)));
-  return (
-    <section className="card space-y-4 p-5">
-      <h2 className="text-xl font-semibold">เครื่องนี้</h2>
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run('register_device', { id: deviceId, name: name.trim() }); }}>
-        <label className="flex-1"><span className="mb-1 block font-semibold">ชื่อเครื่อง</span><input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
-        <button className="btn-soft" disabled={!name.trim() || name.trim() === me?.name}>เปลี่ยนชื่อ</button>
-      </form>
-      {me?.isMain ? (
-        <OfflineState />
-      ) : (
+    <Card title="แต้มสมาชิก">
+      <ToggleRow label="สะสมแต้มตอนขาย" detail={form.pointsOn ? 'เปิดอยู่ ใช้กับบิลต่อไป' : 'ปิดอยู่ ปุ่มสมาชิกหายจากหน้าขาย แต้มเดิมยังอยู่ครบ'} checked={form.pointsOn} onChange={(pointsOn) => set({ pointsOn })} />
+      {form.pointsOn && (
         <>
-          <p>เครื่องหลักตอนนี้คือ {catalog.devices.find((d) => d.isMain)?.name ?? 'ยังไม่มี'} เฉพาะเครื่องหลักที่ขายได้ตอนไม่มีเน็ต ก่อนเปลี่ยน ให้เครื่องหลักเดิมต่อเน็ตและส่งบิลให้ครบ</p>
-          <button className="btn-soft w-full" onClick={() => void run('set_main_device', { id: deviceId })}>ตั้งเครื่องนี้เป็นเครื่องหลัก</button>
+          <div className="grid gap-3 sm:grid-cols-3">{text('earn', 'ได้ 1 แต้มทุก (บาท)', { numeric: true })}{text('points', 'แลกครั้งละ (แต้ม)', { numeric: true })}{text('value', 'ลดให้ (บาท)', { numeric: true })}</div>
+          {earn !== null && points !== null && value !== null && (
+            <div className="flex items-center gap-4 rounded-2xl bg-white p-4">
+              <span className="grid size-18 shrink-0 place-items-center rounded-full bg-brand text-xl font-bold tabular-nums">{Number(((value / (earn * points)) * 100).toFixed(1))}%</span>
+              <p className="text-lg leading-snug"><span className="font-semibold">ซื้อครบ {formatBaht(earn * points * 100)} บาท ได้ลด {formatBaht(value * 100)} บาท</span><span className="block text-base text-stone-600">เท่ากับที่ร้านลดให้ลูกค้าประจำ</span></p>
+            </div>
+          )}
         </>
       )}
-      {error && <p role="alert" className="rounded-xl bg-red-100 p-3 font-semibold text-red-900">{error}</p>}
-    </section>
-  );
-}
-
-/** บอกตามจริงว่าเครื่องนี้เก็บแอปไว้แล้วหรือยัง */
-function OfflineState() {
-  const ready = useOfflineReady();
-  return (
-    <p role="status" className={`rounded-2xl p-4 ${ready === 'ready' ? 'bg-mint' : ready === 'missing' ? 'bg-amber-100 text-amber-950' : 'bg-white'}`}>
-      <strong>เครื่องนี้เป็นเครื่องหลัก</strong><br />
-      {ready === 'ready' ? 'พร้อมขายเงินสดตอนไม่มีเน็ตแล้ว'
-        : ready === 'missing' ? 'ยังขายตอนไม่มีเน็ตไม่ได้ ต่อเน็ตแล้วเปิดแอปใหม่ ถ้ายังไม่ได้ให้เปิดด้วย Chrome หรือ Safari' : 'กำลังเช็กว่าพร้อมขายตอนไม่มีเน็ตไหม…'}
-    </p>
-  );
-}
-
-function SignOut() {
-  const { online, pending, failed } = useSyncState();
-  const [asking, setAsking] = useState(false);
-  const unsent = pending + failed;
-  const leave = async () => {
-    await signOutLocally();
-    getBackend().signOut();
-  };
-  return (
-    <section className="card p-5">
-      <button className="btn-soft w-full text-red-700" disabled={!online} onClick={() => setAsking(true)}>ออกจากระบบ</button>
-      {!online && <p className="mt-2 text-center text-stone-600">ต้องต่ออินเทอร์เน็ตก่อนออกจากระบบ</p>}
-      {asking && (
-        <Dialog title="ออกจากระบบเครื่องนี้" onClose={() => setAsking(false)}>
-          <p className="mb-4">เครื่องนี้จะขายไม่ได้จนกว่าจะเข้าสู่ระบบอีกครั้ง</p>
-          {unsent > 0 && <p role="alert" className="mb-4 rounded-2xl bg-amber-100 p-3 font-semibold">มี {unsent} รายการที่ยังไม่ส่ง รายการจะอยู่ในเครื่องนี้ และส่งต่อเมื่อเข้าสู่ระบบที่เครื่องนี้อีกครั้ง ระหว่างนั้นยอดขายจะไม่ครบ</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <button className="btn-soft" onClick={() => setAsking(false)}>ยกเลิก</button>
-            <button className="btn-danger" disabled={!online} onClick={() => void leave()}>ยืนยันออก</button>
-          </div>
-        </Dialog>
-      )}
-    </section>
+    </Card>
   );
 }

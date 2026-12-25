@@ -25,8 +25,8 @@ test('a customer joins, collects, redeems, and gets points back on a refund', as
   await page.getByLabel('แลกครั้งละ (แต้ม)').fill('5');
   await page.getByLabel('ลดให้ (บาท)').fill('20');
   await expect(page.getByText('ซื้อครบ 50 บาท ได้ลด 20 บาท')).toBeVisible();
-  await page.getByRole('button', { name: 'บันทึกเรื่องแต้ม' }).click();
-  await expect(page.getByText('บันทึกแล้ว ใช้กับบิลต่อไป')).toBeVisible();
+  await page.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' }).click();
+  await expect(page.getByText('บันทึกแล้ว', { exact: true })).toBeVisible();
 
   await sellTo(page, '081-234-5678', 'สมัครและใช้ในบิลนี้', 'เมย์');
   await payCash(page);

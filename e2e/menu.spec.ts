@@ -121,34 +121,45 @@ test('toppings without a limit can all go on one bill, for one product only', as
 test('settings are saved and the main device can move', async ({ page, url, browser }) => {
   await openApp(page, url);
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await expect(page.getByText('เครื่องนี้เป็นเครื่องหลัก')).toBeVisible();
-  await page.getByRole('button', { name: 'ร้านและคิว' }).click();
+  const save = page.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' });
+  await page.getByRole('button', { name: 'ร้าน', exact: true }).click();
   await page.getByLabel('ชื่อร้าน').fill('ชาตาม');
+  await page.getByLabel('เบอร์ร้าน').fill('02-123-4567');
+  await page.getByRole('button', { name: 'ชำระเงิน' }).click();
   await page.getByLabel('หมายเลขพร้อมเพย์').fill('123');
-  await page.getByRole('button', { name: 'บันทึกการตั้งค่า' }).click();
-  await expect(page.getByText('หมายเลขพร้อมเพย์ไม่ถูกต้อง')).toBeVisible();
+  await page.getByRole('button', { name: 'รอบส่ง' }).click();
+  await page.getByLabel('เวลาออกส่งที่จะเพิ่ม').fill('11:30'); // ลืมกดเพิ่ม ก็ต้องนับ
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('ยังไม่ได้บันทึก');
   await page.getByLabel('หมายเลขพร้อมเพย์').fill('089-999-9999');
-  await page.getByRole('button', { name: 'บันทึกการตั้งค่า' }).click();
-  await expect(page.getByText('บันทึกแล้ว')).toBeVisible();
+  await page.getByRole('tab', { name: 'ขาย', exact: true }).click(); // สลับแท็บแล้วสิ่งที่พิมพ์ต้องอยู่
+  await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
+  await save.click();
+  await expect(page.getByText('บันทึกแล้ว', { exact: true })).toBeVisible();
+  await expect(save).toBeDisabled();
   const other = await (await browser.newContext()).newPage();
   await openApp(other, url);
   await other.getByRole('tab', { name: 'ตั้งค่า' }).click();
   await expect(other.getByLabel('ชื่อร้าน')).toHaveValue('ชาตาม');
-  await other.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await expect(other.getByLabel('เบอร์ร้าน')).toHaveValue('02-123-4567');
+  await other.getByRole('button', { name: 'รอบส่ง' }).click();
+  await expect(other.getByRole('button', { name: 'ลบรอบ 11:30' })).toBeVisible();
+  await other.getByRole('button', { name: 'อุปกรณ์' }).click();
   await other.getByRole('button', { name: 'ตั้งเครื่องนี้เป็นเครื่องหลัก' }).click();
   await expect(other.getByText('เครื่องนี้เป็นเครื่องหลัก')).toBeVisible();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await expect(page.getByRole('button', { name: 'ตั้งเครื่องนี้เป็นเครื่องหลัก' })).toBeVisible();
 });
 
 test('signing out always asks, and says when bills are unsent', async ({ page, url, context }) => {
   await openApp(page, url);
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
   await expect(page.getByRole('dialog')).toContainText('ขายไม่ได้จนกว่าจะเข้าสู่ระบบ');
-  await page.getByRole('button', { name: 'ยกเลิก' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก' }).click();
   await context.route('**/api/rpc/apply_op', (r) => r.fulfill({ status: 409, json: { code: 'TOTAL_MISMATCH' } }));
   await page.getByRole('tab', { name: 'ขาย', exact: true }).click();
   await page.getByRole('button', { name: /^ชาไทย/ }).click();
@@ -158,7 +169,7 @@ test('signing out always asks, and says when bills are unsent', async ({ page, u
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await expect(page.getByText('ส่งไม่ผ่าน 1 รายการ')).toBeVisible();
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
   await expect(page.getByText(/มี 1 รายการที่ยังไม่ส่ง/)).toBeVisible();
 });
@@ -166,7 +177,7 @@ test('signing out always asks, and says when bills are unsent', async ({ page, u
 test('signing out offline is not possible, so the shop can keep selling', async ({ page, url, context }) => {
   await openApp(page, url);
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
-  await page.getByRole('button', { name: 'เครื่องนี้', exact: true }).click();
+  await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await context.setOffline(true);
   await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeDisabled();
   await expect(page.getByText('ต้องต่ออินเทอร์เน็ตก่อนออกจากระบบ')).toBeVisible();

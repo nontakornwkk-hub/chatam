@@ -1,26 +1,159 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { Catalog } from '../../domain/api';
 import { db } from '../../local/db';
 import { testCatalog } from '../sell/test-catalog';
+import { readSound } from '../tables/chime';
+import type { Draft } from './form';
 import { SettingsScreen } from './SettingsScreen';
 
 const user = userEvent.setup();
+const box = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const go = (name: string) => user.click(within(screen.getByRole('navigation', { name: 'หมวดตั้งค่า' })).getByRole('button', { name }));
+const retype = async (name: string, text: string) => { await user.clear(box(name)); await user.type(box(name), text); };
+const shopWith = (settings: Partial<Catalog['settings']>): Catalog => {
+  const c = testCatalog();
+  return { ...c, settings: { ...c.settings, delivery: { times: ['10:00'], capacity: 10, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null }, map: { shop: null }, qrOpen: true, ...settings } };
+};
+let server: Catalog;
+let calls: [string, Record<string, unknown>][];
+let online: boolean;
+
+/** แท็บอื่นของแอปแทนด้วยปุ่มสลับ */
+function Shop() {
+  const [draft, setDraft] = useState<Draft>({});
+  const [here, setHere] = useState(true);
+  return <><button onClick={() => setHere(!here)}>สลับแท็บ</button>{here && <SettingsScreen draft={draft} onDraft={setDraft} update={null} onTables={() => setHere(false)} />}</>;
+}
+
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
-  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-  await db.setMeta('catalog', testCatalog());
+  localStorage.clear();
+  server = shopWith({});
+  calls = [];
+  online = true;
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
+    if (!online) throw new TypeError('offline');
+    const fn = path.split('/').at(-1)!;
+    if (fn === 'get_bootstrap') return Response.json(server);
+    const args = JSON.parse(init.body as string) as Record<string, unknown>;
+    calls.push([fn, args]);
+    if (fn === 'save_settings') server = { ...server, settings: { ...server.settings, ...args } };
+    return Response.json({ ok: true });
+  }));
+  await db.setMeta('catalog', server);
   await db.setMeta('deviceId', 'main');
-  render(<SettingsScreen />);
+  render(<Shop />);
+  await screen.findByRole('textbox', { name: 'ชื่อร้าน' });
 });
 
-it('keeps what was typed while looking at another category', async () => {
-  const name = await screen.findByRole('textbox', { name: 'ชื่อร้าน' });
-  await user.clear(name);
-  await user.type(name, 'ชาตาม');
-  await user.click(screen.getByRole('button', { name: 'สมาชิกและแต้ม' }));
+it('shows only the nine categories that do something', () => {
+  const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' });
+  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'คิว', 'โต๊ะ', 'เสียง', 'อุปกรณ์']);
+});
+
+it('keeps what was typed while looking at another category or another tab', async () => {
+  await retype('ชื่อร้าน', 'ชาตาม');
+  await go('สมาชิกและแต้ม');
   expect(screen.queryByRole('textbox', { name: 'ชื่อร้าน' })).toBeNull();
-  expect(screen.getByRole('textbox', { name: 'ลดให้ (บาท)' })).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: 'ร้านและคิว' }));
-  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'ชื่อร้าน' }).value).toBe('ชาตาม');
+  await retype('ลดให้ (บาท)', '70');
+  await user.click(button('สลับแท็บ'));
+  await user.click(button('สลับแท็บ'));
+  expect((await screen.findByRole<HTMLInputElement>('textbox', { name: 'ชื่อร้าน' })).value).toBe('ชาตาม');
+  await go('สมาชิกและแต้ม');
+  expect(box('ลดให้ (บาท)').value).toBe('70');
+});
+
+it('saves every changed category with one button, and nothing else', async () => {
+  expect(button('บันทึกการเปลี่ยนแปลง').disabled).toBe(true);
+  await retype('ชื่อร้าน', 'ชาตาม');
+  await go('คิว');
+  await retype('เป็นสีแดงเมื่อรอเกิน (นาที)', '12');
+  await go('สมาชิกและแต้ม');
+  await retype('ลดให้ (บาท)', '70');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect((await screen.findByRole('status', { name: 'ผลการบันทึก' })).textContent).toBe('บันทึกแล้ว');
+  expect(calls).toEqual([
+    ['save_settings', { shopName: 'ชาตาม', promptpayId: '0899999999', dayCutoff: '04:00', warnMin: 5, lateMin: 12 }],
+    ['save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 7000 }],
+  ]);
+});
+
+it('goes to the category with the mistake instead of saving', async () => {
+  await go('ชำระเงิน');
+  await retype('หมายเลขพร้อมเพย์', '123');
+  await go('คิว');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(box('หมายเลขพร้อมเพย์').value).toBe('123');
+  expect(screen.getByRole('alert').textContent).toContain('ยังไม่ได้บันทึก');
+  await go('ร้าน');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it('asks before throwing away what was typed', async () => {
+  await retype('ชื่อร้าน', 'ชาตาม');
+  await user.click(button('ยกเลิก'));
+  await user.click(button('แก้ต่อ'));
+  expect(box('ชื่อร้าน').value).toBe('ชาตาม');
+  await user.click(button('ยกเลิก'));
+  await user.click(button('ทิ้งที่แก้ไว้'));
+  expect(box('ชื่อร้าน').value).toBe('ร้านทดสอบ');
+  expect(button('บันทึกการเปลี่ยนแปลง').disabled).toBe(true);
+});
+
+it('does not undo what another device saved meanwhile', async () => {
+  await retype('ชื่อร้าน', 'ชาตาม');
+  server = shopWith({ warnMin: 7 });
+  await act(() => db.setMeta('catalog', server));
+  await go('คิว');
+  await waitFor(() => expect(box('เป็นสีเหลืองเมื่อรอเกิน (นาที)').value).toBe('7'));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await waitFor(() => expect(calls[0]?.[1]).toMatchObject({ shopName: 'ชาตาม', warnMin: 7 }));
+});
+
+it('keeps the typed text when the internet is gone', async () => {
+  online = false;
+  await retype('ชื่อร้าน', 'ชาตาม');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect((await screen.findByRole('alert')).textContent).toContain('ต้องต่ออินเทอร์เน็ต');
+  expect(box('ชื่อร้าน').value).toBe('ชาตาม');
+});
+
+it('saves the shop phone with the delivery rules it belongs to', async () => {
+  await user.type(box('เบอร์ร้าน'), '021234567');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await waitFor(() => expect(calls).toEqual([['save_delivery_rules', { ...server.settings.delivery, days: [0, 1, 2, 3, 4, 5, 6], phone: '021234567' }]]));
+});
+
+it('needs the shop pin before charging by distance', async () => {
+  await go('จัดส่ง');
+  await user.click(screen.getByRole('radio', { name: 'ตามระยะ กม.' }));
+  await go('ร้าน');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(screen.getByText('คิดตามระยะต้องปักหมุดร้านก่อน')).toBeTruthy();
+  expect(calls).toEqual([]);
+});
+
+it('pauses QR orders and opens the tables tab', async () => {
+  await go('โต๊ะ');
+  await user.click(screen.getByRole('switch', { name: 'รับออเดอร์จากมือถือลูกค้า' }));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await waitFor(() => expect(calls).toEqual([['set_qr_open', { open: false }]]));
+  await user.click(button('ไปจัดโต๊ะ'));
+  expect(screen.queryByRole('navigation', { name: 'หมวดตั้งค่า' })).toBeNull();
+});
+
+it('keeps the sound choice on this device, even without internet', async () => {
+  online = false;
+  expect(readSound()).toEqual({ on: true, volume: 'normal' });
+  await go('เสียง');
+  await user.click(screen.getByRole('radio', { name: 'ดัง' }));
+  await user.click(screen.getByRole('switch', { name: 'เสียงเตือนออเดอร์จากลูกค้า' }));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await screen.findByRole('status', { name: 'ผลการบันทึก' });
+  expect(readSound()).toEqual({ on: false, volume: 'loud' });
 });

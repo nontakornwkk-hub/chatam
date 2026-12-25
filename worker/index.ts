@@ -4,7 +4,7 @@ import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Env, Refused } from './env';
-import { deleteMember, findMember, listMembers, memberOrders, saveMember } from './members';
+import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { salesReport } from './reports';
 import { forgetRider, riderStatus, setRiderSpot } from './rider';
@@ -30,6 +30,7 @@ const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => P
   ['list_members', listMembers],
   ['member_orders', memberOrders],
   ['save_member', saveMember],
+  ['pin_member', pinMember],
   ['delete_member', deleteMember],
   ['save_delivery_rules', saveDeliveryRules],
   ['set_round', setRound],

@@ -88,3 +88,24 @@ it('keeps the point rules with the shop settings', async () => {
   expect((await post('save_point_rules', { on: true, earnPer: 0, redeemPoints: 1, redeemValue: 100 })).status).toBe(400);
   await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 });
 });
+it('pins members for every device, and sorts the list', async () => {
+  const names = [['m1', '0811111111', 'เมย์'], ['m2', '0822222222', 'กิ๊ฟ'], ['m3', '0833333333', ''], ['m4', '0844444444', 'ฝน']] as const;
+  for (const [id, phone, name] of names) await rpc('save_member', { id, phone, name });
+  await apply(createOp(order({ member: { phone: '0844444444', name: '', used: 0, earned: 3 } })));
+  await apply(createOp(order({ member: { phone: '0822222222', name: '', used: 0, earned: 9 } })));
+  const list = async (args: object) => (await rpc<{ members: Member[] }>('list_members', args)).members;
+  const ids = async (args: object) => (await list(args)).map((m) => m.id);
+  expect((await ids({ sort: 'points' })).slice(0, 2)).toEqual(['m2', 'm4']);
+  // สระหน้าไม่นับ เมย์จึงอยู่ที่ ม และคนไม่มีชื่ออยู่ท้าย
+  expect(await ids({ sort: 'name' })).toEqual(['m2', 'm4', 'm1', 'm3']);
+
+  await rpc('pin_member', { id: 'm1', pinned: true });
+  expect((await list({ pinned: true })).map((m) => [m.id, m.pinned])).toEqual([['m1', true]]);
+  expect(await ids({ pinned: true, search: 'ฝน' })).toEqual([]);
+  // แก้ชื่อแล้วหมุดต้องไม่หลุด
+  await rpc('save_member', { id: 'm1', phone: '0811111111', name: 'เมย์ใหม่' });
+  expect(await ids({ pinned: true })).toEqual(['m1']);
+  await rpc('pin_member', { id: 'm1', pinned: false });
+  expect(await ids({ pinned: true })).toEqual([]);
+  expect((await post('list_members', { sort: 'phone' })).status).toBe(400);
+});

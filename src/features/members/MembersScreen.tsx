@@ -5,9 +5,11 @@ import { formatBaht } from '../../domain/money';
 import type { Order } from '../../domain/order';
 import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
+import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { Tile } from '../../ui/Tile';
 import { EditDialog, Field } from '../menu/form-parts';
+import { LineClaims } from './LineClaims';
 import { CONSENT } from './MemberDialog';
 import { Avatar, PointsBar } from './parts';
 
@@ -61,6 +63,7 @@ export function MembersScreen() {
           </label>
           <button className="btn-main shrink-0 max-sm:px-0" onClick={() => setEditing('new')}><Icon name="plus" /><span className="max-sm:sr-only">เพิ่มสมาชิก</span></button>
         </div>
+        <LineClaims version={version} onDone={() => setVersion((v) => v + 1)} />
         <div className="card min-h-0 flex-1 overflow-y-auto p-2">
           {problem ? <p role="status" className="p-8 text-center text-lg">{problem}</p>
             : !data ? <p role="status" className="p-8 text-center">กำลังโหลดสมาชิก…</p>
@@ -79,7 +82,7 @@ export function MembersScreen() {
                     <li key={m.id}>
                       <button aria-label={`ดู ${memberName(m)} ${m.points} แต้ม`} aria-current={m === picked} onClick={() => setPickedId(m.id)}
                         className="flex min-h-18 w-full items-center gap-3 rounded-[1.25rem] px-3 py-2 text-left -outline-offset-2 active:bg-stone-200 lg:aria-current:bg-brand-tint">
-                        <Avatar name={m.name} className="size-12 bg-white text-xl" />
+                        <Avatar name={m.name} picture={m.line?.picture} className="size-12 bg-white text-xl" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-lg leading-tight font-semibold">{memberName(m)}</span>
                           <span className="block text-sm text-stone-600 tabular-nums">{formatPhone(m.phone)}</span>
@@ -94,24 +97,37 @@ export function MembersScreen() {
             )}
         </div>
       </div>
-      {picked && <Detail key={picked.id} member={picked} rules={rules} open={chosen !== undefined} onBack={() => setPickedId(null)} onEdit={() => setEditing(picked)} />}
+      {picked && <Detail key={picked.id} member={picked} rules={rules} open={chosen !== undefined} onBack={() => setPickedId(null)} onEdit={() => setEditing(picked)} onChange={() => setVersion((v) => v + 1)} />}
       {editing && <MemberForm row={editing === 'new' ? null : editing} onClose={close} />}
     </div>
   );
 }
 
-type DetailProps = { member: Member; rules: PointRules | undefined; open: boolean; onBack: () => void; onEdit: () => void };
+type DetailProps = { member: Member; rules: PointRules | undefined; open: boolean; onBack: () => void; onEdit: () => void; onChange: () => void };
 /** จอแคบเปิดทับรายชื่อเต็มจอ จอกว้างอยู่ข้างรายชื่อตลอด */
-function Detail({ member: m, rules, open, onBack, onEdit }: DetailProps) {
+function Detail({ member: m, rules, open, onBack, onEdit, onChange }: DetailProps) {
+  const [unlinking, setUnlinking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const unlink = async () => {
+    const failed = await attempt(() => getBackend().call('unlink_line', { id: m.id }));
+    setProblem(failed);
+    if (!failed) { setUnlinking(false); onChange(); }
+  };
   return (
     <section aria-label="ข้อมูลสมาชิก" className={`min-w-0 flex-1 space-y-3 overflow-y-auto bg-canvas max-lg:fixed max-lg:inset-0 max-lg:z-10 max-lg:p-3 ${open ? '' : 'max-lg:hidden'}`}>
       <button className="btn-soft lg:hidden" onClick={onBack}>กลับ</button>
       <div className="space-y-4 rounded-[1.75rem] border border-stone-200 p-4 sm:p-5">
         <div className="flex items-center gap-3">
-          <Avatar name={m.name} className="size-14 bg-brand-tint text-2xl" />
+          <Avatar name={m.name} picture={m.line?.picture} className="size-14 bg-brand-tint text-2xl" />
           <div className="min-w-0 flex-1"><h2 className="truncate text-xl font-semibold">{memberName(m)}</h2><p className="text-stone-600 tabular-nums">{formatPhone(m.phone)}</p></div>
           <button className="btn-soft shrink-0" onClick={onEdit}><Icon name="edit" className="size-5" />แก้ไข</button>
         </div>
+        {m.line && (
+          <div className="flex items-center gap-3 rounded-2xl bg-panel py-2 pr-2 pl-4">
+            <p className="min-w-0 flex-1 truncate">เชื่อม LINE <b>{m.line.name}</b></p>
+            <button className="btn-soft shrink-0" onClick={() => setUnlinking(true)}>เลิกผูก</button>
+          </div>
+        )}
         {rules?.on && <PointsBar points={m.points} rules={rules} />}
         <div className="grid grid-cols-3 gap-2">
           <Tile tone="orange" name="แต้มสะสม" value={String(m.points)} note="แต้ม" />
@@ -121,6 +137,16 @@ function Detail({ member: m, rules, open, onBack, onEdit }: DetailProps) {
         <p className="text-sm text-stone-600">สมาชิกตั้งแต่ {shortDate(m.joinedAt)}{m.lastAt && ` · ซื้อล่าสุด ${shortDate(m.lastAt)}`}</p>
       </div>
       <History id={m.id} />
+      {unlinking && m.line && (
+        <Dialog title="เลิกผูก LINE?" onClose={() => setUnlinking(false)}>
+          <p className="mb-4">{m.line.name} จะไม่เห็นแต้มของ {memberName(m)} และออเดอร์ใหม่จะไม่ได้แต้ม แต้มเดิมยังอยู่ครบ</p>
+          {problem && <p role="alert" className="mb-4 rounded-2xl bg-red-100 p-3 font-semibold text-red-900">{problem}</p>}
+          <div className="flex gap-2">
+            <button className="btn-soft min-h-14 flex-1" onClick={() => setUnlinking(false)}>ไม่เลิก</button>
+            <button className="btn-danger min-h-14 flex-1" onClick={() => void unlink()}>เลิกผูก</button>
+          </div>
+        </Dialog>
+      )}
     </section>
   );
 }

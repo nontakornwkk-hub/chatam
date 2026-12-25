@@ -146,7 +146,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 lg:h-full">
           {message && <p role={message.ok ? 'status' : 'alert'} aria-label={message.ok ? 'ผลการบันทึก' : undefined} className={`shrink-0 rounded-2xl p-3 font-semibold ${message.ok ? 'bg-mint' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
           <div key={picked} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-            {picked === 'line' && catalog.settings.line && <LineStatus key={message?.ok ? 'saved' : 'open'} line={catalog.settings.line} onGone={() => set({ lineSecret: '', lineToken: '' })} />}
+            {picked === 'line' && catalog.settings.line && <LineStatus key={message?.ok ? 'saved' : 'open'} line={catalog.settings.line} onGone={() => set({ lineSecret: '', lineToken: '', lineLoginId: '', lineLoginSecret: '' })} />}
             <form id={formId} noValidate onSubmit={(e) => void save(e)} className="space-y-3">{content[picked]}</form>
             {picked === 'device' && <><MainDevice catalog={catalog} deviceId={deviceId} /><SignOut /></>}
           </div>

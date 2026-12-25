@@ -156,7 +156,7 @@ function Row({ member: m, rules, now, pinned, disabled, onPick, onPin }: RowProp
       <button data-pick type="button" disabled={disabled} aria-label={`ใช้ ${name} ${m.points} แต้ม${share === 1 ? ' แลกได้' : ''}`} onClick={onPick} className="flex min-h-19 min-w-0 flex-1 items-center gap-3 rounded-[1.5rem] py-2 pl-2.5 text-left max-[359px]:gap-1 max-[359px]:pl-1.5">
         {/* วงส้มรอบตัวอักษรคือความใกล้แลกแต้ม */}
         <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full max-[359px]:size-11" style={{ background: `conic-gradient(var(--color-brand) ${share * 360}deg, #e7e5e4 0)` }}>
-          <span className="grid size-12.5 place-items-center rounded-full bg-white max-[359px]:size-9.5"><span className="rounded-full" style={{ backgroundColor: pastelOf(m.id) }}><Avatar name={m.name} className="size-11.5 text-xl max-[359px]:size-8.5 max-[359px]:text-base" /></span></span>
+          <span className="grid size-12.5 place-items-center rounded-full bg-white max-[359px]:size-9.5"><span className="rounded-full" style={{ backgroundColor: pastelOf(m.id) }}><Avatar name={m.name} picture={m.line?.picture} className="size-11.5 text-xl max-[359px]:size-8.5 max-[359px]:text-base" /></span></span>
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

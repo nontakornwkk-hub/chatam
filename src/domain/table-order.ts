@@ -11,10 +11,11 @@ export type WantedLine = { productId: string; optionIds: string[]; qty: number; 
 export const MAX_LINES = 30;
 export const MAX_QTY = 20;
 
-export type ShopMenu = { open: boolean; shopName: string; table: string; promptpay: boolean } & MenuData & Pick<Catalog, 'bestSellers'>;
+export type ShopMenu = { open: boolean; shopName: string; table: string; promptpay: boolean; /** ล็อกอินด้วย LINE ได้ */ login: boolean } & MenuData & Pick<Catalog, 'bestSellers'>;
 
 /** ออเดอร์ที่รอเจ้าของยืนยันเงิน claimed คือลูกค้าแจ้งว่าโอนแล้ว */
-export type TableOrder = { id: string; table: OrderTable; lines: CartLine[]; note: string; total: Satang; payMethod: PayMethod; claimed: boolean; createdAt: string };
+export type TableOrder = { id: string; table: OrderTable; lines: CartLine[]; note: string; total: Satang; payMethod: PayMethod; claimed: boolean; createdAt: string;
+  /** ลูกค้าที่ล็อกอินด้วย LINE waiting คือรอยืนยันเบอร์ */ customer?: { name: string; picture: string; waiting: boolean } | null };
 
 export type CustomerState = 'pay' | 'checking' | 'making' | 'done' | 'cancelled' | 'declined' | 'withdrawn' | 'expired';
 export type CustomerOrder = {

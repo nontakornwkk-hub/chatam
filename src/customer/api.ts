@@ -12,6 +12,7 @@ const PROBLEMS: Record<string, string> = {
   LINK_EXPIRED: 'ลิงก์นี้ใช้ไม่ได้แล้ว ขอลิงก์ใหม่จากร้านได้',
   PIN_LOCKED: 'คนส่งออกจากร้านแล้ว เปลี่ยนหมุดไม่ได้ โทรบอกร้านแทนได้',
   INVALID: 'จุดนี้ใช้ไม่ได้ เลือกจุดในประเทศไทย',
+  LOGIN: 'เข้าสู่ระบบด้วย LINE ใหม่อีกครั้ง',
   NOT_OPEN: 'ร้านรับเรื่องออเดอร์นี้ไปแล้ว',
 };
 export const codeOf = (e: unknown) => (e instanceof RejectedError ? e.message : null);

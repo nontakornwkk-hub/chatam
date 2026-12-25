@@ -7,7 +7,7 @@ import { selectOrders } from './orders';
 const id = z.string().min(1).max(64);
 const phone = z.string().refine((v) => parsePhone(v) === v);
 const name = z.string().trim().max(60);
-type Row = { id: string; phone: string; name: string; joined_at: string; points: number; bills: number; spent: number; last_at: string | null; pinned: number };
+type Row = { id: string; phone: string; name: string; joined_at: string; points: number; bills: number; spent: number; last_at: string | null; pinned: number; line_name: string | null; line_picture: string };
 
 const RECENT = 'COALESCE(MAX(o.created_at), m.joined_at) DESC, m.id';
 /** SQLite เรียงสระหน้าไว้หลังพยัญชนะ จึงสลับสองตัวแรกก่อนเทียบ เช่น เมย์ อยู่ที่ ม */
@@ -17,11 +17,11 @@ const ORDER: Record<MemberSort, string> = { recent: RECENT, points: `points DESC
 /** บิลที่ยกเลิกไม่นับ แต้มที่ได้และที่ใช้จึงกลับคืนเอง */
 async function select(db: D1Database, where: string, sort: MemberSort, ...binds: unknown[]): Promise<Member[]> {
   const { results } = await db
-    .prepare(`SELECT m.*, COALESCE(SUM(o.points_earned - o.points_used), 0) points, COUNT(o.id) bills, COALESCE(SUM(o.total), 0) spent, MAX(o.created_at) last_at
-      FROM members m LEFT JOIN orders o ON o.member_id = m.id AND o.status <> 'cancelled'
+    .prepare(`SELECT m.*, COALESCE(SUM(o.points_earned - o.points_used), 0) points, COUNT(o.id) bills, COALESCE(SUM(o.total), 0) spent, MAX(o.created_at) last_at, l.name line_name, l.picture line_picture
+      FROM members m LEFT JOIN line_customers l ON l.member_id = m.id LEFT JOIN orders o ON o.member_id = m.id AND o.status <> 'cancelled'
       WHERE ${where} GROUP BY m.id ORDER BY ${ORDER[sort]} LIMIT 200`)
     .bind(...binds).all<Row>();
-  return results.map((r) => ({ id: r.id, phone: r.phone, name: r.name, points: r.points, bills: r.bills, spent: r.spent, joinedAt: r.joined_at, lastAt: r.last_at, pinned: r.pinned === 1 }));
+  return results.map((r) => ({ id: r.id, phone: r.phone, name: r.name, points: r.points, bills: r.bills, spent: r.spent, joinedAt: r.joined_at, lastAt: r.last_at, pinned: r.pinned === 1, line: r.line_name === null ? null : { name: r.line_name, picture: r.line_picture } }));
 }
 
 export async function findMember(db: D1Database, args: unknown): Promise<{ member: Member | null }> {
@@ -62,7 +62,12 @@ export async function pinMember(db: D1Database, args: unknown) {
 /** ลบข้อมูลส่วนตัวทั้งหมด บิลและยอดขายยังอยู่แต่ไม่รู้ว่าเป็นของใคร */
 export async function deleteMember(db: D1Database, args: unknown) {
   const m = z.object({ id }).parse(args);
+  const theirs = 'IN (SELECT user_id FROM line_customers WHERE member_id = ?)';
   await db.batch([
+    db.prepare(`DELETE FROM line_sessions WHERE user_id ${theirs}`).bind(m.id),
+    db.prepare(`DELETE FROM line_links WHERE user_id ${theirs}`).bind(m.id),
+    db.prepare(`UPDATE table_orders SET line_user = NULL WHERE line_user ${theirs}`).bind(m.id),
+    db.prepare('DELETE FROM line_customers WHERE member_id = ?').bind(m.id),
     db.prepare('UPDATE orders SET member_id = NULL WHERE member_id = ?').bind(m.id),
     db.prepare('DELETE FROM members WHERE id = ?').bind(m.id),
   ]);

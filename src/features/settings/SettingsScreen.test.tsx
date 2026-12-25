@@ -16,7 +16,7 @@ const go = (name: string) => user.click(within(screen.getByRole('navigation', { 
 const retype = async (name: string, text: string) => { await user.clear(box(name)); await user.type(box(name), text); };
 const shopWith = (settings: Partial<Catalog['settings']>): Catalog => {
   const c = testCatalog();
-  return { ...c, settings: { ...c.settings, delivery: { times: ['10:00'], capacity: 10, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null }, map: { shop: null }, qrOpen: true, line: { hasSecret: false, hasToken: false, name: '', ready: false, outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }, ...settings } };
+  return { ...c, settings: { ...c.settings, delivery: { times: ['10:00'], capacity: 10, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null }, map: { shop: null }, qrOpen: true, line: { hasSecret: false, hasToken: false, name: '', picture: '', ready: false, hasLoginId: false, hasLoginSecret: false, loginOk: false, outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }, ...settings } };
 };
 let server: Catalog;
 let calls: [string, Record<string, unknown>][];
@@ -159,6 +159,21 @@ it('keeps the sound choice on this device, even without internet', async () => {
   expect(readSound()).toEqual({ ...DEFAULT_SOUND, volume: 90, claim: 'ding', repeat: false, quiet: true });
 });
 
+it('takes the LINE Login codes only as a pair, and not the ones from the other channel', async () => {
+  await go('LINE');
+  const [id, secret] = [screen.getByLabelText<HTMLInputElement>('Channel ID (LINE Login)'), screen.getByLabelText<HTMLInputElement>('Channel secret (LINE Login)')];
+  await user.type(id, '1234567890');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(calls).toEqual([]);
+  await user.type(secret, 'cd'.repeat(16));
+  await user.type(screen.getByLabelText('Channel secret'), 'cd'.repeat(16));
+  expect(screen.getByText('รหัสนี้เป็นของ Messaging API ใช้ของช่อง LINE Login')).toBeTruthy();
+  await user.clear(screen.getByLabelText('Channel secret'));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await screen.findByRole('status', { name: 'ผลการบันทึก' });
+  expect(calls[0]).toEqual(['save_line', { loginId: '1234567890', loginSecret: 'cd'.repeat(16), outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }]);
+  expect(secret.value).toBe('');
+});
 it('sends the LINE codes once, hides them, and stops a cut-off one', async () => {
   await go('LINE');
   expect(screen.getByRole('status', { name: 'สถานะ LINE' }).textContent).toBe('ยังไม่ได้เชื่อม');

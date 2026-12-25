@@ -23,7 +23,8 @@ export type SettingsRow = { shop_name: string; promptpay_id: string; day_cutoff:
   qr_open: number; delivery_times: string; delivery_capacity: number; delivery_fee: number; delivery_phone: string;
   delivery_days: string; delivery_close_min: number; delivery_free_over: number; delivery_km: string;
   shop_lat: number | null; shop_lng: number | null;
-  line_secret: string; line_token: string; line_name: string; line_id: string; line_ready: number; line_out: number; line_done: number; line_out_text: string; line_done_text: string };
+  line_secret: string; line_token: string; line_name: string; line_id: string; line_ready: number; line_out: number; line_done: number; line_out_text: string; line_done_text: string;
+  line_picture: string; line_login_id: string; line_login_secret: string; line_login_ok: number };
 
 export const settingsQuery = (db: D1Database) => db.prepare('SELECT * FROM settings WHERE id = 1');
 export const toSettings = (r: SettingsRow): Settings => ({
@@ -35,7 +36,8 @@ export const toSettings = (r: SettingsRow): Settings => ({
     days: JSON.parse(r.delivery_days) as number[], closeMin: r.delivery_close_min, freeOver: r.delivery_free_over, km: r.delivery_km ? JSON.parse(r.delivery_km) as KmFee : null,
   },
   map: { shop: r.shop_lat === null || r.shop_lng === null ? null : { lat: r.shop_lat, lng: r.shop_lng } },
-  line: { hasSecret: r.line_secret !== '', hasToken: r.line_token !== '', name: r.line_name, ready: r.line_ready === 1, outOn: r.line_out === 1, doneOn: r.line_done === 1, outText: r.line_out_text, doneText: r.line_done_text },
+  line: { hasSecret: r.line_secret !== '', hasToken: r.line_token !== '', name: r.line_name, picture: r.line_picture, ready: r.line_ready === 1, outOn: r.line_out === 1, doneOn: r.line_done === 1, outText: r.line_out_text, doneText: r.line_done_text,
+    hasLoginId: r.line_login_id !== '', hasLoginSecret: r.line_login_secret !== '', loginOk: r.line_login_ok === 1 },
 });
 export const toDevice = (r: { id: string; name: string; is_main: number }): Device => ({ id: r.id, name: r.name, isMain: r.is_main === 1 });
 

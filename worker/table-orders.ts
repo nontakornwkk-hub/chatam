@@ -5,8 +5,9 @@ import { formatQueueNo, type OrderStatus, type PayMethod } from '../src/domain/o
 import { isPromptPayId, promptPayPayload } from '../src/domain/promptpay';
 import { type CustomerOrder, type CustomerState, linesFrom, MAX_LINES, MAX_QTY, type ShopMenu, type TableOrder } from '../src/domain/table-order';
 import { getBootstrap, getImage } from './catalog';
-import { Refused } from './env';
-import { lineOffer } from './line';
+import { type Call, Refused } from './env';
+import { followOrder, lineOffer } from './line';
+import { customerOf, loginOn } from './line-login';
 import { applyOp } from './orders';
 import { settingsQuery, type SettingsRow } from './settings';
 
@@ -24,7 +25,7 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 type Row = {
   id: string; table_id: string; table_name: string; lines: string; note: string; total: number; pay_method: PayMethod;
-  status: 'sent' | 'accepted' | 'declined' | 'withdrawn'; reason: string | null; created_at: string; claimed_at: string | null;
+  status: 'sent' | 'accepted' | 'declined' | 'withdrawn'; reason: string | null; created_at: string; claimed_at: string | null; line_user: string | null;
 };
 const bump = (db: D1Database) => db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1');
 const get = (db: D1Database, orderId: string) => db.prepare('SELECT * FROM table_orders WHERE id = ?').bind(orderId).first<Row>();
@@ -42,14 +43,15 @@ async function tableOf(db: D1Database, code: string) {
 export async function shopMenu(db: D1Database, args: unknown): Promise<ShopMenu> {
   const table = await tableOf(db, z.object({ code: id }).parse(args).code);
   const { settings, categories, products, optionGroups, options, bestSellers } = await getBootstrap(db);
-  return { open: settings.qrOpen !== false, shopName: settings.shopName, table: table.name, promptpay: isPromptPayId(settings.promptpayId), categories, products, optionGroups, options, bestSellers };
+  const login = loginOn((await settingsQuery(db).first<SettingsRow>())!);
+  return { open: settings.qrOpen !== false, shopName: settings.shopName, table: table.name, promptpay: isPromptPayId(settings.promptpayId), login, categories, products, optionGroups, options, bestSellers };
 }
 
 const orderSchema = z.object({
   code: id, id: z.uuid(), note: text, payMethod, total: z.number().int().min(0),
   lines: z.array(z.object({ productId: id, optionIds: z.array(id).max(60).refine((v) => new Set(v).size === v.length), qty: z.number().int().min(1).max(MAX_QTY), note: text })).min(1).max(MAX_LINES),
 });
-export async function sendTableOrder(db: D1Database, args: unknown) {
+export async function sendTableOrder(db: D1Database, args: unknown, env: Call) {
   const a = orderSchema.parse(args);
   const table = await tableOf(db, a.code);
   if (await get(db, a.id)) return { ok: true }; // ส่งซ้ำเพราะเน็ตหลุดตอนรอคำตอบ
@@ -62,11 +64,13 @@ export async function sendTableOrder(db: D1Database, args: unknown) {
   const n = await db.prepare(`SELECT COUNT(*) hourly, COALESCE(SUM(status = 'sent'), 0) open FROM table_orders WHERE table_id = ? AND created_at > ?`)
     .bind(table.id, ago(3600_000)).first<{ hourly: number; open: number }>();
   if (n!.open >= MAX_OPEN || n!.hourly >= MAX_HOURLY) throw new Refused('TOO_MANY');
+  const customer = await customerOf(db, env.session);
   await db.batch([
-    db.prepare(`INSERT INTO table_orders (id, table_id, table_name, lines, note, total, pay_method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (id) DO NOTHING`).bind(a.id, table.id, table.name, JSON.stringify(lines), a.note, total, a.payMethod, new Date().toISOString()),
+    db.prepare(`INSERT INTO table_orders (id, table_id, table_name, lines, note, total, pay_method, created_at, line_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING`).bind(a.id, table.id, table.name, JSON.stringify(lines), a.note, total, a.payMethod, new Date().toISOString(), customer?.user_id ?? null),
     bump(db),
   ]);
+  if (customer) env.later(followOrder(db, env, a.id, customer.user_id));
   return { ok: true };
 }
 
@@ -134,12 +138,22 @@ export async function renewTableLink(db: D1Database, args: unknown) {
 
 /** รวมออเดอร์ที่กดรับแล้วแต่บิลยังไม่เกิดเพราะระบบสะดุดกลางทาง กดรับซ้ำได้ */
 export async function listTableOrders(db: D1Database): Promise<TableOrder[]> {
-  const { results } = await db.prepare(`SELECT * FROM table_orders WHERE (status = 'sent' AND (claimed_at IS NOT NULL OR created_at > ?))
-      OR (status = 'accepted' AND id NOT IN (SELECT id FROM orders)) ORDER BY created_at`).bind(ago(OPEN_MS)).all<Row>();
+  const { results } = await db.prepare(`SELECT t.*, c.name line_name, c.picture line_picture, c.member_id IS NULL AND EXISTS (SELECT 1 FROM members WHERE phone = c.claim_phone) waiting
+      FROM table_orders t LEFT JOIN line_customers c ON c.user_id = t.line_user WHERE (t.status = 'sent' AND (t.claimed_at IS NOT NULL OR t.created_at > ?))
+      OR (t.status = 'accepted' AND t.id NOT IN (SELECT id FROM orders)) ORDER BY t.created_at`).bind(ago(OPEN_MS)).all<Row & { line_name: string | null; line_picture: string; waiting: number }>();
   return results.map((r) => ({
     id: r.id, table: { id: r.table_id, name: r.table_name }, lines: JSON.parse(r.lines) as CartLine[], note: r.note, total: r.total,
     payMethod: r.pay_method, claimed: r.claimed_at !== null, createdAt: r.created_at,
+    customer: r.line_name === null ? null : { name: r.line_name, picture: r.line_picture, waiting: r.waiting === 1 },
   }));
+}
+
+/** สมาชิกของลูกค้าที่ล็อกอิน แต้มคิดจากเงินที่จ่ายเหมือนบิลหน้าร้าน */
+async function memberFor(db: D1Database, r: Row) {
+  const s = (await settingsQuery(db).first<SettingsRow>())!;
+  if (!r.line_user || s.points_on !== 1) return null;
+  const m = await db.prepare('SELECT m.phone, m.name FROM line_customers c JOIN members m ON m.id = c.member_id WHERE c.user_id = ?').bind(r.line_user).first<{ phone: string; name: string }>();
+  return m && { ...m, used: 0, earned: Math.floor(r.total / s.points_earn_per) };
 }
 
 /** ได้รับเงินแล้ว บิลและเลขคิวเกิดตอนนี้ กดซ้ำหรือกดจากสองเครื่องได้บิลเดียว */
@@ -148,12 +162,13 @@ export async function acceptTableOrder(db: D1Database, args: unknown): Promise<O
   await db.prepare(`UPDATE table_orders SET status = 'accepted' WHERE id = ? AND status = 'sent'`).bind(a.id).run();
   const r = await get(db, a.id);
   if (r?.status !== 'accepted') throw new Refused('NOT_OPEN');
+  const member = await memberFor(db, r);
   return applyOp(db, {
     op: {
       opId: `accept-${r.id}`, at: new Date().toISOString(), kind: 'create_order', deviceId: a.deviceId,
       order: {
         id: r.id, queueNo: '', source: 'table', service: 'dine_in', lines: JSON.parse(r.lines) as CartLine[], note: r.note, subtotal: r.total, discount: 0, total: r.total,
-        payMethod: a.payMethod, received: a.payMethod === 'cash' ? r.total : null, member: null, table: { id: r.table_id, name: r.table_name },
+        payMethod: a.payMethod, received: a.payMethod === 'cash' ? r.total : null, member, table: { id: r.table_id, name: r.table_name },
       },
     },
   });

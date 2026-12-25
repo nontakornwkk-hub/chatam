@@ -6,6 +6,7 @@ import type { TableOrder } from '../../domain/table-order';
 import { tableLabel } from '../../domain/table';
 import { deviceId } from '../../local/db';
 import { refreshQueue } from '../../local/sync';
+import { Avatar } from '../members/parts';
 import { refreshTableOrders, useTableOrders } from '../../local/table-orders';
 import { Dialog } from '../../ui/Dialog';
 import { ReasonForm } from '../../ui/ReasonForm';
@@ -60,6 +61,12 @@ function Review({ order: o, onClose }: { order: TableOrder; onClose: () => void 
         </ReasonForm>
       ) : (
         <div className="space-y-4">
+          {o.customer && (
+            <div className="flex items-center gap-3">
+              <Avatar name={o.customer.name} picture={o.customer.picture} className="size-12 bg-brand-tint text-xl" />
+              <p className="min-w-0"><span className="block truncate font-semibold">{o.customer.name}</span><span className="block text-sm text-stone-600">{o.customer.waiting ? 'ขอผูกกับสมาชิกเดิม ยืนยันในแท็บสมาชิก' : 'ล็อกอินด้วย LINE'}</span></p>
+            </div>
+          )}
           <p className="rounded-3xl bg-brand-soft p-4 text-center text-3xl font-bold">{formatBaht(o.total)} บาท</p>
           <ul className="space-y-2">
             {o.lines.map((l) => (

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { codeIn, isLineSecret, isLineToken, LINE_TEXT_MAX, type LineCheck, type LineOffer } from '../src/domain/line';
+import { codeIn, isLineSecret, isLineToken, isLoginId, LINE_TEXT_MAX, type LineCheck, type LineOffer } from '../src/domain/line';
 import { trackPath } from '../src/domain/delivery';
 import { formatBaht } from '../src/domain/money';
 import { type Call, Refused } from './env';
@@ -27,17 +27,21 @@ async function line<T = unknown>(env: Call, token: string, method: string, path:
 const text = z.string().trim().min(1).max(LINE_TEXT_MAX);
 const saveSchema = z.object({
   secret: z.string().refine(isLineSecret).optional(), token: z.string().refine(isLineToken).optional(),
+  loginId: z.string().refine(isLoginId).optional(), loginSecret: z.string().refine(isLineSecret).optional(),
   outOn: z.boolean(), doneOn: z.boolean(), outText: text, doneText: text,
 });
 
+type Bot = { basicId: string; displayName: string; pictureUrl?: string };
 /** ตรวจรหัสกับ LINE ก่อนเก็บ รหัสที่ใช้ไม่ได้จึงไม่ทับของเดิม */
 export async function saveLine(db: D1Database, args: unknown, env: Call) {
   const a = saveSchema.parse(args);
-  const bot = a.token ? await line<{ basicId: string; displayName: string }>(env, a.token, 'GET', '/v2/bot/info') : null;
+  const bot = a.token ? await line<Bot>(env, a.token, 'GET', '/v2/bot/info') : null;
   await db.batch([
     db.prepare(`UPDATE settings SET line_secret = COALESCE(?, line_secret), line_token = COALESCE(?, line_token), line_name = COALESCE(?, line_name), line_id = COALESCE(?, line_id),
-        line_out = ?, line_done = ?, line_out_text = ?, line_done_text = ? WHERE id = 1`)
-      .bind(a.secret ?? null, a.token ?? null, bot?.displayName ?? null, bot?.basicId ?? null, +a.outOn, +a.doneOn, a.outText, a.doneText),
+        line_picture = COALESCE(?, line_picture), line_login_id = COALESCE(?, line_login_id), line_login_secret = COALESCE(?, line_login_secret),
+        line_login_ok = CASE WHEN ? THEN 0 ELSE line_login_ok END, line_out = ?, line_done = ?, line_out_text = ?, line_done_text = ? WHERE id = 1`)
+      .bind(a.secret ?? null, a.token ?? null, bot?.displayName ?? null, bot?.basicId ?? null,
+        bot ? bot.pictureUrl ?? '' : null, a.loginId ?? null, a.loginSecret ?? null, +Boolean(a.loginId || a.loginSecret), +a.outOn, +a.doneOn, a.outText, a.doneText),
     bump(db),
   ]);
   // รหัสเก็บแล้ว ถ้าตั้ง webhook ไม่ผ่าน หน้าตั้งค่าจะบอกและกดตรวจซ้ำได้
@@ -47,7 +51,7 @@ export async function saveLine(db: D1Database, args: unknown, env: Call) {
 
 export async function removeLine(db: D1Database) {
   await db.batch([
-    db.prepare(`UPDATE settings SET line_secret = '', line_token = '', line_name = '', line_id = '', line_ready = 0 WHERE id = 1`),
+    db.prepare(`UPDATE settings SET line_secret = '', line_token = '', line_name = '', line_id = '', line_ready = 0, line_picture = '', line_login_id = '', line_login_secret = '', line_login_ok = 0 WHERE id = 1`),
     db.prepare('DELETE FROM line_links'),
     bump(db),
   ]);
@@ -79,13 +83,18 @@ async function reach(env: Call, token: string): Promise<LineCheck['problem']> {
 
 /** ปุ่มตรวจการเชื่อมต่อ พร้อมจำนวนข้อความที่ใช้ไปในเดือนนี้ */
 export async function checkLine(db: D1Database, _args: unknown, env: Call): Promise<LineCheck> {
-  const { line_token: token } = await read(db);
+  const s = await read(db);
+  const token = s.line_token;
   if (!token) throw new Refused('LINE_TOKEN');
   const problem = await connect(db, env);
   if (problem === 'token') return { problem, used: 0, limit: null };
-  const [quota, usage] = await Promise.all([
+  const [bot, quota, usage] = await Promise.all([
+    line<Bot>(env, token, 'GET', '/v2/bot/info'),
     line<{ type: string; value?: number }>(env, token, 'GET', '/v2/bot/message/quota'), line<{ totalUsage: number }>(env, token, 'GET', '/v2/bot/message/quota/consumption'),
   ]);
+  // เจ้าของเปลี่ยนรูปหรือชื่อใน LINE แล้วหน้าตั้งค่าต้องตรงกัน
+  if (bot.displayName !== s.line_name || (bot.pictureUrl ?? '') !== s.line_picture)
+    await db.batch([db.prepare('UPDATE settings SET line_name = ?, line_picture = ? WHERE id = 1').bind(bot.displayName, bot.pictureUrl ?? ''), bump(db)]);
   return { problem, used: usage.totalUsage, limit: quota.type === 'limited' ? quota.value ?? null : null };
 }
 
@@ -95,6 +104,14 @@ export async function checkLine(db: D1Database, _args: unknown, env: Call): Prom
 export const lineOffer = (s: SettingsRow, kind: 'out' | 'done', linked: boolean): LineOffer | null =>
   s.line_ready === 1 && (kind === 'out' ? s.line_out : s.line_done) === 1 ? { id: s.line_id, linked } : null;
 export const isLinked = async (db: D1Database, orderId: string) => (await db.prepare('SELECT 1 x FROM line_links WHERE order_id = ?').bind(orderId).first()) !== null;
+
+/** ลูกค้าที่ล็อกอินและเป็นเพื่อนกับร้านได้แจ้งเตือนเอง LINE บอกโปรไฟล์เฉพาะคนที่เป็นเพื่อน */
+export async function followOrder(db: D1Database, env: Call, orderId: string, userId: string) {
+  const s = await read(db);
+  if (!lineOffer(s, 'done', false)) return;
+  await line(env, s.line_token, 'GET', `/v2/bot/profile/${encodeURIComponent(userId)}`);
+  await db.prepare('INSERT INTO line_links (order_id, user_id, at) VALUES (?, ?, ?) ON CONFLICT (order_id) DO NOTHING').bind(orderId, userId, new Date().toISOString()).run();
+}
 
 async function signed(secret: string, body: ArrayBuffer, signature: string): Promise<boolean> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);

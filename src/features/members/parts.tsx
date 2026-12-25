@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import type { PointRules } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import { Icon } from '../../ui/Icon';
 
-/** ใช้พยัญชนะตัวแรก เพราะชื่อไทยหลายชื่อขึ้นต้นด้วยสระ เช่น เมย์ */
-export function Avatar({ name, className = 'size-12 bg-brand-tint text-xl' }: { name: string; className?: string }) {
+/** รูปจาก LINE ถ้ามี ไม่มีหรือโหลดไม่ได้ใช้พยัญชนะตัวแรก เพราะชื่อไทยหลายชื่อขึ้นต้นด้วยสระ เช่น เมย์ */
+export function Avatar({ name, picture, className = 'size-12 bg-brand-tint text-xl' }: { name: string; picture?: string | null; className?: string }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (picture && picture !== broken) return <img alt="" src={picture} referrerPolicy="no-referrer" onError={() => setBroken(picture)} className={`shrink-0 rounded-full object-cover ${className}`} />;
   const letter = name.match(/[ก-ฮA-Za-z0-9]/)?.[0];
   return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-bold uppercase ${className}`}>{letter ?? <Icon name="members" className="size-1/2" />}</span>;
 }

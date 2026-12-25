@@ -6,6 +6,7 @@ import { refreshCatalog } from '../../local/catalog';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../menu/form-parts';
 import { saveAndRefresh } from '../menu/save';
+import { Avatar } from '../members/parts';
 import type { Draft, Form, Problems } from './form';
 import { Card, ToggleRow } from './parts';
 
@@ -49,16 +50,19 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
   const ok = both && (check ? !check.problem : line.ready);
   return (
     <Card title="การเชื่อมต่อ">
-      <div className={`rounded-2xl p-4 ${ok ? 'bg-mint' : both ? 'bg-amber-100' : 'bg-white'}`}>
+      <div className={`flex items-center gap-4 rounded-2xl p-4 ${ok ? 'bg-mint' : both ? 'bg-amber-100' : 'bg-white'}`}>
+        {line.name && <Avatar name={line.name} picture={line.picture} className="size-16 bg-white text-2xl" />}
+        <div className="min-w-0">
         <p role="status" aria-label="สถานะ LINE" className="text-lg font-semibold">{ok ? `เชื่อมแล้ว · ${line.name}` : both ? 'ใส่รหัสแล้ว แต่ยังใช้ไม่ได้' : 'ยังไม่ได้เชื่อม'}</p>
         <p>{ok ? 'ลูกค้าเห็นปุ่มรับแจ้งเตือนทาง LINE แล้ว' : problem ? PROBLEMS[problem] : both ? 'กดตรวจเพื่อดูว่าติดตรงไหน' : 'ใส่รหัสทั้งสองตัวแล้วกดบันทึก'}</p>
+        </div>
       </div>
       {check && check.problem !== 'token' && (
         <p>เดือนนี้ใช้ไป <b className="tabular-nums">{check.used.toLocaleString('th-TH')}{check.limit !== null && ` จาก ${check.limit.toLocaleString('th-TH')}`}</b> ข้อความ
           {check.limit !== null && check.used >= check.limit && <span className="block font-semibold text-amber-900">ครบแล้ว ลูกค้าจะไม่ได้แจ้งเตือนจนถึงเดือนหน้า ลิงก์ติดตามยังใช้ได้</span>}</p>
       )}
       {error && <p role="alert" className="rounded-2xl bg-red-100 p-3 font-semibold text-red-900">{error}</p>}
-      {(line.hasSecret || line.hasToken) && (
+      {(line.hasSecret || line.hasToken || line.hasLoginId || line.hasLoginSecret) && (
         <div className="flex flex-wrap gap-2">
           {both && <button type="button" className="btn-dark" disabled={busy} onClick={() => void look()}>{busy ? 'กำลังตรวจ…' : 'ตรวจการเชื่อมต่อ'}</button>}
           <button type="button" className="btn-soft text-red-700" disabled={busy} onClick={() => setAsking(true)}>ตัดการเชื่อมต่อ</button>
@@ -77,16 +81,28 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
   );
 }
 
+/** ต้องวางใน LINE ให้ตรงทุกตัว จึงให้กดคัดลอกแทนการพิมพ์ */
+function CallbackUrl() {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/api/shop/login/back`;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white py-2 pr-2 pl-4">
+      <p className="min-w-0 flex-1"><span className="block font-semibold">Callback URL</span><span className="block text-sm break-all text-stone-700 select-all">{url}</span></p>
+      <button type="button" className="btn-soft shrink-0" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})}>{copied ? 'คัดลอกแล้ว' : 'คัดลอก'}</button>
+    </div>
+  );
+}
+
 type Props = { form: Form; problems: Problems; set: (change: Draft) => void; line: LineSettings | undefined };
 export function LineFields({ form, problems, set, line }: Props) {
-  const code = (key: 'lineSecret' | 'lineToken', label: string, has: boolean | undefined) => (
+  const code = (key: 'lineSecret' | 'lineToken' | 'lineLoginId' | 'lineLoginSecret', label: string, has: boolean | undefined) => (
     <Field label={label} secret value={form[key]} onChange={(v) => set({ [key]: v })} maxLength={500} problem={problems[key]} placeholder={has ? 'ใส่แล้ว วางรหัสใหม่เพื่อเปลี่ยน' : 'วางรหัสที่นี่'} />
   );
   const both = line?.hasSecret && line.hasToken;
   const wrong = Boolean(problems.lineOutText || problems.lineDoneText);
   return (
     <>
-      <Card title="รหัสจาก LINE" detail="ใช้แค่สองตัวนี้ บันทึกแล้วหน้านี้จะไม่แสดงรหัสอีก">
+      <Card title="แจ้งเตือนลูกค้า" detail="สองรหัสจากช่อง Messaging API บันทึกแล้วหน้านี้จะไม่แสดงรหัสอีก">
         {code('lineSecret', 'Channel secret', line?.hasSecret)}
         {code('lineToken', 'Channel access token', line?.hasToken)}
         <details className="rounded-2xl bg-white p-4">
@@ -97,6 +113,22 @@ export function LineFields({ form, problems, set, line }: Props) {
             <li>เข้า <a className="underline" href="https://developers.line.biz/console" target="_blank" rel="noreferrer">developers.line.biz/console</a> เลือกร้าน</li>
             <li>แท็บ Basic settings มี Channel secret</li>
             <li>แท็บ Messaging API กด Issue ที่ Channel access token และเปิด Use webhook หลังบันทึกหน้านี้</li>
+          </ol>
+        </details>
+      </Card>
+      <Card title="ลูกค้าล็อกอินด้วย LINE" detail="สองรหัสจากช่อง LINE Login ลูกค้าได้แต้มเองเมื่อสั่งจาก QR โต๊ะ">
+        {line && (line.hasLoginId || line.hasLoginSecret) && <p role="status" aria-label="สถานะ LINE Login" className={`rounded-2xl p-3 font-semibold ${line.loginOk ? 'bg-mint' : 'bg-amber-100'}`}>{line.loginOk ? 'ใช้งานได้ มีคนล็อกอินสำเร็จแล้ว' : 'ใส่รหัสแล้ว สแกน QR โต๊ะแล้วลองล็อกอินหนึ่งครั้ง'}</p>}
+        {code('lineLoginId', 'Channel ID (LINE Login)', line?.hasLoginId)}
+        {code('lineLoginSecret', 'Channel secret (LINE Login)', line?.hasLoginSecret)}
+        <CallbackUrl />
+        <details className="rounded-2xl bg-white p-4">
+          <summary className="cursor-pointer font-semibold">ตั้งค่า LINE Login ยังไง</summary>
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>เข้า <a className="underline" href="https://developers.line.biz/console" target="_blank" rel="noreferrer">developers.line.biz/console</a> เลือก <b>Provider เดียวกับ Messaging API</b></li>
+            <li>สร้างช่อง LINE Login เลือกชนิด Web app</li>
+            <li>แท็บ Basic settings มี Channel ID และ Channel secret และเลือก LINE ร้านที่ Linked LINE Official Account</li>
+            <li>แท็บ LINE Login วางลิงก์ด้านบนที่ Callback URL</li>
+            <li>กด Developing ด้านบนให้เป็น <b>Published</b> ไม่อย่างนั้นลูกค้าล็อกอินไม่ได้</li>
           </ol>
         </details>
       </Card>

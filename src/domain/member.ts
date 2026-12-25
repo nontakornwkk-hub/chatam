@@ -3,7 +3,7 @@ import type { Satang } from './money';
 
 /** ซื้อครบ earnPer ได้ 1 แต้ม ใช้ redeemPoints แต้ม ลด redeemValue */
 export type PointRules = { on: boolean; earnPer: Satang; redeemPoints: number; redeemValue: Satang };
-export type Member = { id: string; phone: string; name: string; points: number; bills: number; spent: Satang; joinedAt: string; lastAt: string | null; pinned: boolean };
+export type Member = { id: string; phone: string; name: string; points: number; bills: number; spent: Satang; joinedAt: string; lastAt: string | null; pinned: boolean; /** บัญชี LINE ที่ผูกไว้ */ line?: { name: string; picture: string } | null };
 export const MEMBER_SORTS = ['recent', 'points', 'name'] as const;
 export type MemberSort = (typeof MEMBER_SORTS)[number];
 /** สมาชิกในบิลที่กำลังคีย์ balance เป็น null เมื่อเช็กไม่ได้เพราะไม่มีเน็ต */

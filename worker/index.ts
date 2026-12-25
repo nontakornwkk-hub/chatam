@@ -5,6 +5,7 @@ import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Call, type Env, Refused } from './env';
 import { applyAndTell, checkLine, forgetLineLinks, lineHook, removeLine, saveLine } from './line';
+import { answerClaim, finishLogin, forgetLineCustomers, joinWithPhone, leave, lineClaims, me, sessionOf, startLogin, unlinkLine } from './line-login';
 import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
 import { getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { listPlaces, removePlace, savePlace } from './places';
@@ -49,6 +50,9 @@ const functions = new Map<string, Fn>([
   ['save_line', saveLine],
   ['check_line', checkLine],
   ['remove_line', removeLine],
+  ['line_claims', lineClaims],
+  ['answer_claim', answerClaim],
+  ['unlink_line', unlinkLine],
   ['table_links', tableLinks],
   ['renew_table_link', renewTableLink],
   ['list_table_orders', listTableOrders],
@@ -66,6 +70,9 @@ const publicFunctions = new Map<string, Fn>([
   ['delivery', trackDelivery],
   ['pin', customerPin],
   ['places', listPlaces],
+  ['me', me],
+  ['join', joinWithPhone],
+  ['leave', leave],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();
@@ -75,7 +82,7 @@ const foreign = (c: Context<{ Bindings: Env }>) => {
   return c.req.method !== 'GET' && !!origin && origin !== new URL(c.req.url).origin;
 };
 const callOf = (c: Context<{ Bindings: Env }>): Call => ({
-  ...c.env, origin: new URL(c.req.url).origin,
+  ...c.env, origin: new URL(c.req.url).origin, session: sessionOf(c),
   later: (work) => c.executionCtx.waitUntil(work.catch((e: unknown) => console.error('later', e instanceof Error ? e.message : ''))),
 });
 async function call(c: Context<{ Bindings: Env }>, fn: Fn | undefined) {
@@ -97,6 +104,8 @@ app.post('/api/shop/:fn', async (c) => {
   c.header('cache-control', 'no-store');
   return call(c, publicFunctions.get(c.req.param('fn')));
 });
+app.get('/api/shop/login/line', startLogin);
+app.get('/api/shop/login/back', finishLogin);
 app.get('/api/shop/images/:id', async (c) => (await shopImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 
 app.use('/api/*', async (c, next) => {
@@ -128,7 +137,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
-    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB)]);
+    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB), ...forgetLineCustomers(env.DB)]);
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pixelsOf, watchBest } from './gps';
 
 let send: (accuracy: number, lat?: number) => void;
+let quick: (accuracy: number, lat: number) => void;
 let fail: (code: number) => void;
 const clearWatch = vi.fn();
 const gps = {
   clearWatch,
+  getCurrentPosition: (ok: PositionCallback) => { quick = (accuracy, latitude) => ok({ coords: { latitude, longitude: 100.4, accuracy } } as GeolocationPosition); },
   watchPosition: (ok: PositionCallback, bad?: PositionErrorCallback | null) => {
     send = (accuracy, latitude = 6.6) => ok({ coords: { latitude, longitude: 100.4, accuracy } } as GeolocationPosition);
     fail = (code) => bad!({ code } as GeolocationPositionError);
@@ -21,11 +23,16 @@ it('keeps only fixes that get better, then settles', () => {
   send(80, 1); send(120, 2); send(30, 3);
   expect(onFix.mock.calls.map(([f]) => f.lat)).toEqual([1, 3]);
   expect(onEnd).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(8000);
+  vi.advanceTimersByTime(5000);
   expect(onEnd).toHaveBeenCalledExactlyOnceWith('done');
   send(5, 4);
   expect(onFix).toHaveBeenCalledTimes(2);
   expect(clearWatch).toHaveBeenCalledWith(7);
+});
+it('shows the quick position first, then only better ones', () => {
+  const { onFix, onEnd } = start(); quick(40, 1); send(60, 2); send(9, 3);
+  expect(onFix.mock.calls.map(([f]) => f.lat)).toEqual([1, 3]);
+  expect(onEnd).toHaveBeenCalledExactlyOnceWith('done');
 });
 it('stops at once when the fix is good', () => { const { onEnd } = start(); send(8); expect(onEnd).toHaveBeenCalledWith('done'); });
 it('tells a refusal from a lost signal', () => {
@@ -34,7 +41,7 @@ it('tells a refusal from a lost signal', () => {
 });
 it('keeps the fix it has when the signal drops', () => {
   const { onEnd } = start(); send(40); fail(2); expect(onEnd).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(8000); expect(onEnd).toHaveBeenCalledWith('done');
+  vi.advanceTimersByTime(5000); expect(onEnd).toHaveBeenCalledWith('done');
 });
 it('says nothing after being stopped', () => {
   const { onFix, onEnd, stop } = start(); stop(); send(5); vi.advanceTimersByTime(20_000);

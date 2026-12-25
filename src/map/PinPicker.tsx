@@ -13,6 +13,8 @@ const MIN_ZOOM = 17;
 const CLOSE_ZOOM = 18;
 /** คลาดเกินนี้ใช้เป็นหมุดเลยไม่ได้ ต้องเลื่อนเองก่อน */
 const ROUGH_M = 100;
+/** แม่นเท่านี้ยืนยันได้เลย ไม่ต้องรอหาต่อ */
+const ENOUGH_M = 30;
 export const HINT_MAX = 120;
 
 type Props = {
@@ -95,8 +97,8 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
     const { lat, lng } = map!.getCenter();
     void run(() => onSave({ lat, lng }, text.trim()));
   };
-  const ready = placed && near && !finding;
-  const status = finding ? (fix ? `กำลังหาให้แม่นขึ้น ตอนนี้คลาดราว ${Math.round(fix.accuracy)} เมตร` : 'กำลังหาตำแหน่งของคุณ…')
+  const ready = placed && near && (!finding || (fix !== null && fix.accuracy <= ENOUGH_M));
+  const status = finding ? (fix ? `${ready ? 'ยืนยันได้เลย หรือรอให้แม่นขึ้น' : 'กำลังหาให้แม่นขึ้น'} (คลาดราว ${Math.round(fix.accuracy)} เมตร)` : 'กำลังหาตำแหน่งของคุณ…')
     : placed && !near ? 'ซูมเข้าอีกให้เห็นตัวบ้าน' : note ?? (ready ? 'ให้ปลายหมุดตรงจุดที่จอดส่ง' : 'เลื่อนแผนที่ให้หมุดตรงจุด');
 
   return (
@@ -109,7 +111,7 @@ export function PinPicker({ title, spot, shop, confirm, here, hint, onSave, onRe
             <div className="relative min-h-40 flex-1 overflow-hidden rounded-[1.75rem] bg-panel">
               <div ref={ref} className="size-full" />
               {map ? <HomePin className="absolute top-1/2 left-1/2" /> : <p role="status" className="absolute inset-0 grid place-items-center text-stone-600">กำลังเปิดแผนที่…</p>}
-              {map && <button type="button" className="btn-soft absolute top-3 right-3 size-12 rounded-full px-0 shadow-md" aria-label="ใช้ตำแหน่งปัจจุบัน" disabled={finding || saving} onClick={find}><Icon name="locate" className="size-6" /></button>}
+              {map && <button type="button" className="btn-soft absolute top-3 left-1/2 -translate-x-1/2 whitespace-nowrap shadow-md" disabled={finding || saving} onClick={find}><Icon name="locate" className="size-5" />{finding ? 'กำลังหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</button>}
               {placed && !near && !finding && <button type="button" className="btn-dark absolute bottom-10 left-1/2 -translate-x-1/2 shadow-md" onClick={() => map!.easeTo({ zoom: CLOSE_ZOOM })}><Icon name="plus" className="size-5" />ซูมเข้า</button>}
             </div>
             <div className="space-y-2 pb-[env(safe-area-inset-bottom)]">

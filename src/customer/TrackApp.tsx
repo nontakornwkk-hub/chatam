@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon';
 import { Steps } from '../ui/Steps';
 import { useNow } from '../ui/use-now';
 import { codeOf, problemOf, shopCall } from './api';
+import { LineButton } from './LineButton';
 
 const PinPicker = lazy(() => import('../map/PinPicker').then((m) => ({ default: m.PinPicker })));
 const RiderMap = lazy(() => import('../map/RiderMap').then((m) => ({ default: m.RiderMap })));
@@ -57,7 +58,7 @@ export function TrackApp() {
   }, [over, look, poll]);
   useEffect(() => { if (view) document.title = `${view.shopName} บิล ${view.queueNo}`; }, [view]);
 
-  if (view) return <Track view={view} seenAt={seenAt} onPin={pin} stale={problem ? `${problem} ข้อมูลนี้เมื่อ ${clock(seenAt)}` : null} />;
+  if (view) return <Track code={code} view={view} seenAt={seenAt} onPin={pin} stale={problem ? `${problem} ข้อมูลนี้เมื่อ ${clock(seenAt)}` : null} />;
   return (
     <main className="mx-auto flex h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       {problem ? <><p role="alert" className="text-xl font-semibold">{problem}</p><button className="btn-main min-h-14 px-8" onClick={() => void look()}>ลองอีกครั้ง</button></>
@@ -98,7 +99,7 @@ function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: Ro
   );
 }
 
-function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot) => Promise<string | null> }) {
+function Track({ code, view: v, seenAt, stale, onPin }: { code: string; view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot) => Promise<string | null> }) {
   const [pinning, setPinning] = useState(false);
   const route = stale ? null : v.route ?? null; // ข้อมูลค้างบอกเวลาถึงไม่ได้
   const s = lookOf(v, route);
@@ -118,6 +119,7 @@ function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: 
           {s.step !== null && (
             <Steps names={STEPS} at={s.step} />
           )}
+          {v.line && <LineButton line={v.line} code={code} when="ออกส่ง" />}
         </section>
         {v.rider && <Live view={v} route={route} rider={v.rider} seenAt={seenAt} />}
         {v.canPin && (

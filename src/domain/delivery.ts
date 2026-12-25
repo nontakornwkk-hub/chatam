@@ -1,3 +1,4 @@
+import type { LineOffer } from './line';
 import type { Satang } from './money';
 import type { Order } from './order';
 import type { RouteLeft } from './route';
@@ -24,7 +25,7 @@ export type DeliveryView = {
   settledAt: string | null; items: { name: string; qty: number; options: string[] }[];
   pin: Spot | null; canPin: boolean; /** มีเฉพาะตอนกำลังส่งบิลนี้ */ rider: (Spot & { at: string }) | null;
   /** มีเฉพาะตอนบิลนี้เป็นจุดถัดไปและมีหมุดบ้าน */ route: RouteLeft | null;
-  /** เวลาของเซิร์ฟเวอร์ นาฬิกามือถือลูกค้าอาจไม่ตรง */ now: string; map: MapSettings;
+  /** เวลาของเซิร์ฟเวอร์ นาฬิกามือถือลูกค้าอาจไม่ตรง */ now: string; map: MapSettings; /** null คือไม่มีแจ้งเตือนให้กด */ line: LineOffer | null;
 };
 /** อยู่ใต้ /t/ เพราะเป็นเส้นทางที่ลูกค้าเปิดได้โดยไม่ล็อกอิน */
 export const TRACK_PATH = '/t/d/';

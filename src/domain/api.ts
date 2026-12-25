@@ -1,11 +1,12 @@
 import type { DeliveryRules, MapSettings, RoundRow } from './delivery';
+import type { LineSettings } from './line';
 import type { PointRules } from './member';
 import type { Satang } from './money';
 import type { ServiceType } from './order';
 import type { ShopTable } from './table';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
-export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules; map?: MapSettings; /** รับออเดอร์จากลูกค้าที่สแกน QR */ qrOpen?: boolean };
+export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules; map?: MapSettings; /** รับออเดอร์จากลูกค้าที่สแกน QR */ qrOpen?: boolean; line?: LineSettings };
 export type Device = { id: string; name: string; isMain: boolean };
 export type Category = { id: string; name: string; sort: number };
 export type Product = {

@@ -71,15 +71,15 @@ export function EditDialog({ title, values, valid, onSave, archive, onClose, chi
   );
 }
 
-type FieldProps = { label: string; value: string; onChange: (v: string) => void; numeric?: boolean; prefix?: string; problem?: string | false; maxLength?: number };
-export function Field({ label, value, onChange, numeric, prefix, problem, maxLength = 80 }: FieldProps) {
+type FieldProps = { label: string; value: string; onChange: (v: string) => void; numeric?: boolean; prefix?: string; problem?: string | false; maxLength?: number; placeholder?: string; /** ไม่โชว์สิ่งที่พิมพ์ */ secret?: boolean };
+export function Field({ label, value, onChange, numeric, prefix, problem, maxLength = 80, placeholder, secret }: FieldProps) {
   const id = useId();
   return (
     <div>
       <label htmlFor={id} className="mb-1 block font-semibold">{label}</label>
       <div className="relative">
         {prefix && <span aria-hidden className="absolute inset-y-0 left-4 grid place-items-center text-lg font-semibold">{prefix}</span>}
-        <input id={id} className={`field text-lg ${prefix ? 'pl-10' : ''}`} value={value} maxLength={maxLength} inputMode={numeric ? 'decimal' : undefined} autoComplete="off"
+        <input id={id} className={`field text-lg ${prefix ? 'pl-10' : ''}`} value={value} maxLength={maxLength} type={secret ? 'password' : 'text'} placeholder={placeholder} inputMode={numeric ? 'decimal' : undefined} autoComplete={secret ? 'new-password' : 'off'}
           aria-describedby={problem ? `${id}-problem` : undefined} onChange={(e) => onChange(e.target.value)} />
       </div>
       {problem && <p id={`${id}-problem`} className="mt-1 text-sm font-semibold text-amber-900">{problem}</p>}

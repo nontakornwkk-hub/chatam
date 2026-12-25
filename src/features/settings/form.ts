@@ -2,13 +2,15 @@ import type { Catalog } from '../../domain/api';
 import { NO_DELIVERY } from '../../domain/delivery';
 import { isPromptPayId } from '../../domain/promptpay';
 import { type DeliveryForm, deliveryForm, readDelivery } from '../delivery/delivery-form';
-import type { Sound, Volume } from '../tables/chime';
+import { isLineSecret, isLineToken } from '../../domain/line';
+import type { Sound, Tone } from '../tables/chime';
 
-export type SectionId = 'shop' | 'rounds' | 'points' | 'payment' | 'delivery' | 'places' | 'queue' | 'tables' | 'sound' | 'device';
+export type SectionId = 'shop' | 'rounds' | 'points' | 'payment' | 'delivery' | 'places' | 'queue' | 'tables' | 'line' | 'sound' | 'device';
 export type Form = DeliveryForm & {
   shopName: string; promptpayId: string; dayCutoff: string; warnMin: string; lateMin: string;
   pointsOn: boolean; earn: string; points: string; value: string;
-  qrOpen: boolean; deviceName: string; soundOn: boolean; volume: Volume;
+  qrOpen: boolean; deviceName: string; soundOn: boolean; volume: number; toneCash: Tone; toneClaim: Tone; toneLate: Tone; repeat: boolean; quiet: boolean; quietFrom: string; quietTo: string;
+  lineSecret: string; lineToken: string; lineOut: boolean; lineDone: boolean; lineOutText: string; lineDoneText: string;
 };
 /** เฉพาะช่องที่แก้ ที่เหลือใช้ค่าล่าสุดจากร้านเสมอ */
 export type Draft = Partial<Form>;
@@ -19,11 +21,15 @@ type Call = [fn: string, args: Record<string, unknown>];
 const SHOP = ['shopName', 'promptpayId', 'dayCutoff', 'warnMin', 'lateMin'] as const;
 const POINTS = ['pointsOn', 'earn', 'points', 'value'] as const;
 const RULES = ['times', 'time', 'days', 'byKm', 'capacity', 'close', 'fee', 'free', 'within', 'perKm', 'max', 'phone'] as const;
+const LINE = ['lineSecret', 'lineToken', 'lineOut', 'lineDone', 'lineOutText', 'lineDoneText'] as const;
+const SOUND = ['soundOn', 'volume', 'toneCash', 'toneClaim', 'toneLate', 'repeat', 'quiet', 'quietFrom', 'quietTo'] as const;
 const SECTION_OF: Record<keyof Form, SectionId> = {
   shopName: 'shop', phone: 'shop', dayCutoff: 'shop', times: 'rounds', time: 'rounds', days: 'rounds', capacity: 'rounds', close: 'rounds',
   pointsOn: 'points', earn: 'points', points: 'points', value: 'points', promptpayId: 'payment',
   spot: 'delivery', byKm: 'delivery', fee: 'delivery', free: 'delivery', within: 'delivery', perKm: 'delivery', max: 'delivery',
   warnMin: 'queue', lateMin: 'queue', qrOpen: 'tables', soundOn: 'sound', volume: 'sound', deviceName: 'device',
+  toneCash: 'sound', toneClaim: 'sound', toneLate: 'sound', repeat: 'sound', quiet: 'sound', quietFrom: 'sound', quietTo: 'sound',
+  lineSecret: 'line', lineToken: 'line', lineOut: 'line', lineDone: 'line', lineOutText: 'line', lineDoneText: 'line',
 };
 
 export function savedForm({ settings: s, devices }: Catalog, deviceId: string, sound: Sound): Form {
@@ -32,6 +38,8 @@ export function savedForm({ settings: s, devices }: Catalog, deviceId: string, s
     shopName: s.shopName, promptpayId: s.promptpayId, dayCutoff: s.dayCutoff, warnMin: String(s.warnMin), lateMin: String(s.lateMin),
     pointsOn: s.points.on, earn: String(s.points.earnPer / 100), points: String(s.points.redeemPoints), value: String(s.points.redeemValue / 100),
     qrOpen: s.qrOpen !== false, deviceName: devices.find((d) => d.id === deviceId)?.name ?? '', soundOn: sound.on, volume: sound.volume,
+    toneCash: sound.cash, toneClaim: sound.claim, toneLate: sound.late, repeat: sound.repeat, quiet: sound.quiet, quietFrom: sound.from, quietTo: sound.to,
+    lineSecret: '', lineToken: '', lineOut: s.line?.outOn ?? true, lineDone: s.line?.doneOn ?? true, lineOutText: s.line?.outText ?? '', lineDoneText: s.line?.doneText ?? '',
   };
 }
 
@@ -56,6 +64,12 @@ export function review(form: Form, saved: Form, catalog: Catalog, deviceId: stri
   else if (warn !== null && warn >= late) problems.lateMin = 'สีแดงต้องมาหลังสีเหลือง';
   if (form.pointsOn) for (const key of ['earn', 'points', 'value'] as const) if (p[key] === null) problems[key] = 'ใส่ตัวเลขเต็มตั้งแต่ 1 ขึ้นไป';
 
+  const [secret, token] = [form.lineSecret.trim(), form.lineToken.trim()];
+  if (secret && !isLineSecret(secret)) problems.lineSecret = 'ต้องเป็นตัวเลขกับ a ถึง f รวม 32 ตัว';
+  if (token && !isLineToken(token)) problems.lineToken = 'รหัสไม่ครบ คัดลอกใหม่ทั้งบรรทัด';
+  for (const key of ['lineOutText', 'lineDoneText'] as const) if (!form[key].trim()) problems[key] = 'ใส่ข้อความ';
+  if (form.quiet) for (const key of ['quietFrom', 'quietTo'] as const) if (!form[key]) problems[key] = 'ใส่เวลา';
+
   const old = catalog.settings.points;
   const calls: Call[] = [];
   if (changed(SHOP)) calls.push(['save_settings', { shopName: form.shopName.trim(), promptpayId: form.promptpayId.trim(), dayCutoff: form.dayCutoff, warnMin: warn, lateMin: late }]);
@@ -65,9 +79,11 @@ export function review(form: Form, saved: Form, catalog: Catalog, deviceId: stri
   if (changed(RULES)) calls.push(['save_delivery_rules', { ...delivery.rules }]);
   if (changed(['qrOpen'])) calls.push(['set_qr_open', { open: form.qrOpen }]);
   if (changed(['deviceName'])) calls.push(['register_device', { id: deviceId, name: form.deviceName.trim() }]);
-  const sound: Sound | null = changed(['soundOn', 'volume']) ? { on: form.soundOn, volume: form.volume } : null;
+  // ไว้ท้ายสุด LINE ไม่รับรหัสแล้วหมวดอื่นยังบันทึกได้
+  if (changed(LINE)) calls.push(['save_line', { ...(secret && { secret }), ...(token && { token }), outOn: form.lineOut, doneOn: form.lineDone, outText: form.lineOutText.trim(), doneText: form.lineDoneText.trim() }]);
+  const sound: Sound | null = changed(SOUND) ? { on: form.soundOn, volume: form.volume, cash: form.toneCash, claim: form.toneClaim, late: form.toneLate, repeat: form.repeat, quiet: form.quiet, from: form.quietFrom, to: form.quietTo } : null;
   // ช่องผิดที่กันการบันทึก นับเฉพาะกลุ่มที่แก้
-  const touched = [SHOP, POINTS, [...RULES, 'spot'], ['deviceName']] as (keyof Form)[][];
+  const touched = [SHOP, POINTS, [...RULES, 'spot'], ['deviceName'], LINE, SOUND] as (keyof Form)[][];
   const wrong = touched.filter(changed).flat().find((key) => problems[key]);
   return { problems, rules: delivery.rules, calls, sound, dirty: calls.length > 0 || sound !== null, wrong: wrong ? SECTION_OF[wrong] : null };
 }

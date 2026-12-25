@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { getBackend, RejectedError } from '../../backend';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
@@ -9,23 +9,16 @@ import { refreshQueue } from '../../local/sync';
 import { refreshTableOrders, useTableOrders } from '../../local/table-orders';
 import { Dialog } from '../../ui/Dialog';
 import { ReasonForm } from '../../ui/ReasonForm';
-import { chime } from './chime';
+import { needsOwner, useAlarms } from './use-alarms';
 
 const stage = (o: TableOrder) => (o.payMethod === 'cash' ? 'รอรับเงินสด' : o.claimed ? 'แจ้งว่าโอนแล้ว' : 'รอลูกค้าโอน');
-/** เงินสดกับที่แจ้งโอนแล้วรอเจ้าของอยู่ ที่เหลือรอลูกค้า */
-const needsOwner = (o: TableOrder) => o.payMethod === 'cash' || o.claimed;
 
 /** แถบออเดอร์จากลูกค้า อยู่บนสุดของทุกแท็บ เพราะลูกค้ารออยู่ */
 export function TableOrders() {
   const orders = useTableOrders();
   const [openId, setOpenId] = useState<string | null>(null);
-  const heard = useRef(new Set<string>());
-  useEffect(() => {
-    const now = orders.filter(needsOwner).map((o) => o.id);
-    if (now.some((id) => !heard.current.has(id))) chime();
-    heard.current = new Set(now);
-  }, [orders]);
   const open = orders.find((o) => o.id === openId);
+  useAlarms(orders, open !== undefined);
   if (orders.length === 0) return null;
   return (
     <section aria-label="ออเดอร์จากลูกค้า" className="flex shrink-0 gap-2 overflow-x-auto p-0.5">

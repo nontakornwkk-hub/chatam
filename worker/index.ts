@@ -3,9 +3,10 @@ import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
-import { type Env, Refused } from './env';
+import { type Call, type Env, Refused } from './env';
+import { applyAndTell, checkLine, forgetLineLinks, lineHook, removeLine, saveLine } from './line';
 import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
-import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
+import { getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
 import { listPlaces, removePlace, savePlace } from './places';
 import { salesReport } from './reports';
 import { forgetRider, riderStatus, setRiderSpot } from './rider';
@@ -13,9 +14,10 @@ import { forgetRoutes, roundWay } from './route';
 import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
 
-const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => Promise<unknown>>([
+type Fn = (db: D1Database, args: unknown, env: Call) => Promise<unknown>;
+const functions = new Map<string, Fn>([
   ['get_bootstrap', getBootstrap],
-  ['apply_op', applyOp],
+  ['apply_op', applyAndTell],
   ['get_queue_version', getQueueVersion],
   ['get_queue', getQueue],
   ['get_order', getOrder],
@@ -44,6 +46,9 @@ const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => P
   ['rider_status', riderStatus],
   ['rider_at', setRiderSpot],
   ['set_qr_open', setQrOpen],
+  ['save_line', saveLine],
+  ['check_line', checkLine],
+  ['remove_line', removeLine],
   ['table_links', tableLinks],
   ['renew_table_link', renewTableLink],
   ['list_table_orders', listTableOrders],
@@ -52,7 +57,7 @@ const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => P
 ]);
 
 /** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR หรือเปิดลิงก์ติดตามต้องใช้ */
-const publicFunctions = new Map<string, (db: D1Database, args: unknown, env: Env) => Promise<unknown>>([
+const publicFunctions = new Map<string, Fn>([
   ['menu', shopMenu],
   ['order', sendTableOrder],
   ['orders', customerOrders],
@@ -69,16 +74,24 @@ const foreign = (c: Context<{ Bindings: Env }>) => {
   const origin = c.req.header('origin');
   return c.req.method !== 'GET' && !!origin && origin !== new URL(c.req.url).origin;
 };
-async function call(c: Context<{ Bindings: Env }>, fn: ((db: D1Database, args: unknown, env: Env) => Promise<unknown>) | undefined) {
+const callOf = (c: Context<{ Bindings: Env }>): Call => ({
+  ...c.env, origin: new URL(c.req.url).origin,
+  later: (work) => c.executionCtx.waitUntil(work.catch((e: unknown) => console.error('later', e instanceof Error ? e.message : ''))),
+});
+async function call(c: Context<{ Bindings: Env }>, fn: Fn | undefined) {
   if (!fn) return c.json({ code: 'UNKNOWN_FUNCTION' }, 404);
   if (!c.req.header('content-type')?.startsWith('application/json')) return c.json({ code: 'BAD_CONTENT_TYPE' }, 415);
   const args: unknown = await c.req.json().catch(() => {
     throw new Refused('BAD_JSON', 400);
   });
-  return c.json((await fn(c.env.DB, args, c.env)) as object);
+  return c.json((await fn(c.env.DB, args, callOf(c))) as object);
 }
 
 // เส้นทางใต้ /api/shop ต้องอยู่ก่อนด่านเจ้าของร้าน เส้นทางอื่นใต้ /api ทั้งหมดต้องเป็นเจ้าของ
+app.post('/api/shop/line', async (c) => {
+  const ok = await lineHook(c.env.DB, await c.req.arrayBuffer(), c.req.header('x-line-signature') ?? '', callOf(c));
+  return ok ? c.json({ ok }) : c.json({ code: 'BAD_SIGNATURE' }, 401);
+});
 app.post('/api/shop/:fn', async (c) => {
   if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
   c.header('cache-control', 'no-store');
@@ -115,7 +128,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
-    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB)]);
+    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB)]);
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

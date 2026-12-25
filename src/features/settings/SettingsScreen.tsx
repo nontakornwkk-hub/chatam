@@ -5,13 +5,15 @@ import { formatBaht } from '../../domain/money';
 import { useCatalog, useDeviceId } from '../../local/catalog';
 import { Dialog } from '../../ui/Dialog';
 import { FeeFields, RoundFields, RulesSummary, ShopPin } from '../delivery/DeliveryFields';
-import { Field, Pick, Picks } from '../menu/form-parts';
+import { Field } from '../menu/form-parts';
 import { saveAndRefresh } from '../menu/save';
 import { PageHeader } from '../shell/PageHeader';
-import { chime, readSound, saveSound, type Volume } from '../tables/chime';
+import { readSound, saveSound } from '../tables/chime';
 import { MainDevice, SignOut } from './DeviceSection';
 import { type Draft, type Form, readPoints, review, savedForm, type SectionId } from './form';
+import { LineFields, LineStatus } from './LineSection';
 import { Card, ToggleRow } from './parts';
+import { SoundSection } from './SoundSection';
 
 const PlaceEditor = lazy(() => import('../places/PlaceEditor').then((m) => ({ default: m.PlaceEditor })));
 const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ default: m.PinPicker })));
@@ -25,10 +27,10 @@ const SECTIONS: [SectionId, string, string][] = [
   ['places', 'สถานที่บนแผนที่', 'ร้านและจุดสังเกตที่ช่วยหาบ้าน'],
   ['queue', 'คิว', 'เวลาเตือนเมื่อลูกค้ารอนาน'],
   ['tables', 'โต๊ะ', 'การสั่งจาก QR ประจำโต๊ะ'],
+  ['line', 'LINE', 'เชื่อมต่อ LINE OA และข้อความถึงลูกค้า'],
   ['sound', 'เสียง', 'เสียงเตือนของเครื่องนี้'],
   ['device', 'อุปกรณ์', 'ชื่อเครื่อง เครื่องหลัก และออกจากระบบ'],
 ];
-const VOLUMES: [Volume, string][] = [['soft', 'เบา'], ['normal', 'ปกติ'], ['loud', 'ดัง']];
 
 type Props = { /** อยู่นอกหน้านี้ สลับแท็บแล้วสิ่งที่พิมพ์จึงไม่หาย */ draft: Draft; onDraft: (draft: Draft) => void; update: ServiceWorker | null; onTables: () => void };
 export function SettingsScreen(props: Props) {
@@ -121,13 +123,8 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
         </div>
       </Card>
     ),
-    sound: (
-      <Card title="เสียงเตือน" detail="ตั้งแยกแต่ละเครื่อง">
-        <ToggleRow label="เสียงเตือนออเดอร์จากลูกค้า" detail={form.soundOn ? 'ดังเมื่อลูกค้าสั่งจาก QR แล้วรอคุณรับเงิน' : 'ปิดเสียง ยังเห็นแถบออเดอร์บนจอ'} checked={form.soundOn} onChange={(soundOn) => set({ soundOn })} />
-        <Picks legend="ความดัง">{VOLUMES.map(([id, label]) => <Pick key={id} group="volume" label={label} checked={form.volume === id} onChange={() => set({ volume: id })} />)}</Picks>
-        <button type="button" className="btn-dark w-full" onClick={() => chime({ on: true, volume: form.volume })}>ลองฟังเสียง</button>
-      </Card>
-    ),
+    sound: <SoundSection {...parts} />,
+    line: <LineFields {...parts} line={catalog.settings.line} />,
     device: <Card title="เครื่องนี้">{text('deviceName', 'ชื่อเครื่อง', { maxLength: 60 })}</Card>,
   };
   const [, title, detail] = SECTIONS.find(([id]) => id === picked)!;
@@ -149,6 +146,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 lg:h-full">
           {message && <p role={message.ok ? 'status' : 'alert'} aria-label={message.ok ? 'ผลการบันทึก' : undefined} className={`shrink-0 rounded-2xl p-3 font-semibold ${message.ok ? 'bg-mint' : 'bg-red-100 text-red-900'}`}>{message.text}</p>}
           <div key={picked} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+            {picked === 'line' && catalog.settings.line && <LineStatus key={message?.ok ? 'saved' : 'open'} line={catalog.settings.line} onGone={() => set({ lineSecret: '', lineToken: '' })} />}
             <form id={formId} noValidate onSubmit={(e) => void save(e)} className="space-y-3">{content[picked]}</form>
             {picked === 'device' && <><MainDevice catalog={catalog} deviceId={deviceId} /><SignOut /></>}
           </div>

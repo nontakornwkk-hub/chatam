@@ -32,7 +32,7 @@ async function routeServer() {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, stop: () => server.close() };
 }
 
-export async function startServer(options: { signedIn: boolean }) {
+export async function startServer(options: { signedIn: boolean; lineUrl?: string }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'chatam-e2e-'));
   cpSync(TEMPLATE, dir, { recursive: true });
   const routes = await routeServer();
@@ -42,6 +42,7 @@ export async function startServer(options: { signedIn: boolean }) {
       OWNER_EMAIL: { type: 'plain_text', value: OWNER },
       GEOAPIFY_KEY: { type: 'plain_text', value: 'test' },
       ROUTE_URL: { type: 'plain_text', value: routes.url },
+      ...(options.lineUrl ? { LINE_URL: { type: 'plain_text' as const, value: options.lineUrl } } : {}),
       ...(options.signedIn ? { DEV_OWNER_EMAIL: { type: 'plain_text' as const, value: OWNER } } : {}),
     },
     dev: { server: { hostname: '127.0.0.1', port: 0 }, inspector: false, persist: dir, watch: false, logLevel: 'error' },

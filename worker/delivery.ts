@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { businessDay } from '../src/domain/business-day';
 import { departAt, type DeliveryStatus, type DeliveryView, type Spot, type TrackState } from '../src/domain/delivery';
-import { type Env, Refused } from './env';
+import { type Call, type Env, Refused } from './env';
+import { isLinked, lineOffer, tellLeft } from './line';
 import { day, depart, phone, selectOrders } from './orders';
 import { forgetRider } from './rider';
 import { forgetRoutes, roadMeters, wayTo } from './route';
@@ -28,7 +29,7 @@ export async function saveDeliveryRules(db: D1Database, args: unknown) {
 }
 
 /** open ใช้ทั้งเพิ่มรอบพิเศษและย้อนเมื่อกดออกส่งผิด กดซ้ำไม่เปลี่ยนเวลาที่บันทึกไว้แล้ว */
-export async function setRound(db: D1Database, args: unknown) {
+export async function setRound(db: D1Database, args: unknown, env: Call) {
   const r = roundKey.extend({ state: z.enum(['open', 'out', 'back']) }).parse(args);
   const now = new Date().toISOString();
   await db.batch([
@@ -40,6 +41,7 @@ export async function setRound(db: D1Database, args: unknown) {
     forgetRoutes(db),
     bump(db),
   ]);
+  if (r.state === 'out') env.later(tellLeft(db, env, r.day, r.depart));
   return { ok: true };
 }
 
@@ -65,7 +67,8 @@ const trackState = (status: DeliveryStatus, cooked: boolean, round: { departed_a
 /** บิลของลิงก์นี้และสถานะตอนนี้ ลิงก์ใช้ได้ถึงหนึ่งวันหลังวันส่ง */
 async function tracked(db: D1Database, code: string) {
   const [order] = await selectOrders(db, 'WHERE d.code = ?', code);
-  const settings = toSettings((await settingsQuery(db).first<SettingsRow>())!);
+  const row = (await settingsQuery(db).first<SettingsRow>())!;
+  const settings = toSettings(row);
   const d = order?.delivery;
   if (!d || d.day < businessDay(new Date(Date.now() - DAY_MS), settings.dayCutoff)) throw new Refused('LINK_EXPIRED');
   const round = await db.prepare('SELECT departed_at, returned_at FROM delivery_rounds WHERE day = ? AND depart = ?').bind(d.day, d.depart)
@@ -73,13 +76,13 @@ async function tracked(db: D1Database, code: string) {
   const state = order.status === 'cancelled' ? 'cancelled' : trackState(d.status, order.status === 'done', round);
   // ระหว่างทางเปลี่ยนหมุดไม่ได้ เพราะคนส่งอาจกำลังไปที่หมุดเดิม แต่ปักครั้งแรกได้
   const canPin = state === 'making' || state === 'ready' || (state === 'out' && !d.pin);
-  return { order, settings, d, state, canPin, departedAt: round?.departed_at ?? null };
+  return { order, row, settings, d, state, canPin, departedAt: round?.departed_at ?? null };
 }
 
 const codeSchema = z.object({ code: z.string().min(1).max(64) });
 /** ลูกค้าเปิดจากลิงก์โดยไม่ล็อกอิน เลือกส่งทีละช่อง */
 export async function trackDelivery(db: D1Database, args: unknown, env: Env): Promise<DeliveryView> {
-  const { order, settings, d, state, canPin, departedAt } = await tracked(db, codeSchema.parse(args).code);
+  const { order, row, settings, d, state, canPin, departedAt } = await tracked(db, codeSchema.parse(args).code);
   const out = state === 'out';
   const [ahead, rider] = await Promise.all([
     out ? db.prepare(`SELECT COUNT(*) n FROM deliveries d JOIN orders o ON o.id = d.order_id
@@ -93,6 +96,7 @@ export async function trackDelivery(db: D1Database, args: unknown, env: Env): Pr
     departAt: departAt(d.day, d.depart, settings.dayCutoff).toISOString(), state, ahead,
     settledAt: d.settledAt, items: order.lines.map((l) => ({ name: l.name, qty: l.qty, options: l.options.map((o) => o.name) })),
     pin: d.pin ?? null, canPin, rider, route, now: new Date().toISOString(), map: settings.map!,
+    line: state === 'making' || state === 'ready' ? lineOffer(row, 'out', await isLinked(db, order.id)) : null,
   };
 }
 

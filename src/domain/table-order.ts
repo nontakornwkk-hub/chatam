@@ -1,5 +1,6 @@
 import type { Catalog, MenuData } from './api';
 import type { CartLine } from './cart';
+import type { LineOffer } from './line';
 import type { Satang } from './money';
 import { groupsOf, makeLine, missingGroups, optionsOf } from './options';
 import type { PayMethod } from './order';
@@ -20,7 +21,7 @@ export type CustomerOrder = {
   id: string; table: string; lines: CartLine[]; note: string; total: Satang; payMethod: PayMethod; state: CustomerState;
   queueNo: string | null; reason: string | null;
   /** ข้อความใน QR พร้อมเพย์ มีเฉพาะตอนที่ยังต้องจ่าย */
-  payload: string | null;
+  payload: string | null; line: LineOffer | null;
 };
 export const isActive = (o: CustomerOrder) => o.state === 'pay' || o.state === 'checking' || o.state === 'making';
 

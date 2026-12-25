@@ -6,7 +6,9 @@ import { isPromptPayId, promptPayPayload } from '../src/domain/promptpay';
 import { type CustomerOrder, type CustomerState, linesFrom, MAX_LINES, MAX_QTY, type ShopMenu, type TableOrder } from '../src/domain/table-order';
 import { getBootstrap, getImage } from './catalog';
 import { Refused } from './env';
+import { lineOffer } from './line';
 import { applyOp } from './orders';
+import { settingsQuery, type SettingsRow } from './settings';
 
 const id = z.string().min(1).max(64);
 const text = z.string().trim().max(200);
@@ -78,15 +80,18 @@ function stateOf(r: Row, bill: OrderStatus | null): CustomerState {
 /** รหัสออเดอร์สุ่มจากมือถือลูกค้า คนอื่นเดาไม่ได้ จึงใช้แทนการล็อกอิน */
 export async function customerOrders(db: D1Database, args: unknown): Promise<CustomerOrder[]> {
   const { ids } = z.object({ ids: z.array(z.uuid()).max(20) }).parse(args);
-  const { results } = await db.prepare(`SELECT t.*, o.status bill, o.queue_prefix, o.queue_seq, (SELECT promptpay_id FROM settings WHERE id = 1) promptpay
+  const { results } = await db.prepare(`SELECT t.*, o.status bill, o.queue_prefix, o.queue_seq, EXISTS (SELECT 1 FROM line_links WHERE order_id = t.id) linked
       FROM table_orders t LEFT JOIN orders o ON o.id = t.id WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY t.created_at DESC`)
-    .bind(JSON.stringify(ids)).all<Row & { bill: OrderStatus | null; queue_prefix: 'A' | 'B' | null; queue_seq: number | null; promptpay: string }>();
+    .bind(JSON.stringify(ids)).all<Row & { bill: OrderStatus | null; queue_prefix: 'A' | 'B' | null; queue_seq: number | null; linked: number }>();
+  const settings = (await settingsQuery(db).first<SettingsRow>())!;
+  const promptpay = settings.promptpay_id;
   return results.map((r) => {
     const state = stateOf(r, r.bill);
     return {
       id: r.id, table: r.table_name, lines: JSON.parse(r.lines) as CartLine[], note: r.note, total: r.total, payMethod: r.pay_method, state,
       queueNo: r.queue_prefix && formatQueueNo(r.queue_prefix, r.queue_seq!), reason: r.reason,
-      payload: state === 'pay' && r.pay_method === 'promptpay' && isPromptPayId(r.promptpay) ? promptPayPayload(r.promptpay, r.total) : null,
+      payload: state === 'pay' && r.pay_method === 'promptpay' && isPromptPayId(promptpay) ? promptPayPayload(promptpay, r.total) : null,
+      line: state === 'pay' || state === 'checking' || state === 'making' ? lineOffer(settings, 'done', r.linked === 1) : null,
     };
   });
 }

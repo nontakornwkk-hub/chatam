@@ -5,6 +5,7 @@ import type { CustomerOrder, CustomerState } from '../domain/table-order';
 import { Icon } from '../ui/Icon';
 import { Steps } from '../ui/Steps';
 import { problemOf, shopCall } from './api';
+import { LineButton } from './LineButton';
 
 const STEPS = ['จ่ายเงิน', 'เช็กเงิน', 'กำลังทำ', 'เสร็จ'];
 const STATES: Record<CustomerState, { title: string; text: string; tone: string; /** ไม่มีคือจบโดยไม่ได้ของ */ step?: number }> = {
@@ -53,6 +54,7 @@ function Card({ order: o, onChange }: { order: CustomerOrder; onChange: () => Pr
       {o.state === 'pay' && (o.payMethod === 'cash'
         ? <p className="rounded-2xl bg-white p-4 text-center text-lg">จ่ายเงินสด <b className="text-2xl">{formatBaht(o.total)} บาท</b><br />ที่เคาน์เตอร์ บอกว่าโต๊ะ {o.table}</p>
         : <Transfer order={o} busy={busy} onPaid={() => void act('claim')} />)}
+      {o.line && <LineButton line={o.line} code={o.id} when="ทำเสร็จ" />}
       <ul className="space-y-1 rounded-2xl bg-white p-3">
         {o.lines.map((l) => (
           <li key={l.id} className="flex gap-2"><b className="min-w-6">{l.qty}</b><span className="min-w-0">{l.name}{l.options.length > 0 && <span className="block text-sm text-stone-700">{l.options.map((x) => x.name).join(', ')}</span>}{l.note && <span className="block text-sm text-amber-900">“{l.note}”</span>}</span></li>

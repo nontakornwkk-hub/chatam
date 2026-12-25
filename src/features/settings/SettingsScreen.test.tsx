@@ -1,11 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Catalog } from '../../domain/api';
 import { db } from '../../local/db';
 import { testCatalog } from '../sell/test-catalog';
-import { readSound } from '../tables/chime';
+import { DEFAULT_SOUND, readSound } from '../tables/chime';
 import type { Draft } from './form';
 import { SettingsScreen } from './SettingsScreen';
 
@@ -16,7 +16,7 @@ const go = (name: string) => user.click(within(screen.getByRole('navigation', { 
 const retype = async (name: string, text: string) => { await user.clear(box(name)); await user.type(box(name), text); };
 const shopWith = (settings: Partial<Catalog['settings']>): Catalog => {
   const c = testCatalog();
-  return { ...c, settings: { ...c.settings, delivery: { times: ['10:00'], capacity: 10, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null }, map: { shop: null }, qrOpen: true, ...settings } };
+  return { ...c, settings: { ...c.settings, delivery: { times: ['10:00'], capacity: 10, fee: 2000, phone: '', days: [0, 1, 2, 3, 4, 5, 6], closeMin: 0, freeOver: 0, km: null }, map: { shop: null }, qrOpen: true, line: { hasSecret: false, hasToken: false, name: '', ready: false, outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }, ...settings } };
 };
 let server: Catalog;
 let calls: [string, Record<string, unknown>][];
@@ -50,9 +50,9 @@ beforeEach(async () => {
   await screen.findByRole('textbox', { name: 'ชื่อร้าน' });
 });
 
-it('shows only the ten categories that do something', () => {
+it('shows only the eleven categories that do something', () => {
   const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' });
-  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'สถานที่บนแผนที่', 'คิว', 'โต๊ะ', 'เสียง', 'อุปกรณ์']);
+  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'สถานที่บนแผนที่', 'คิว', 'โต๊ะ', 'LINE', 'เสียง', 'อุปกรณ์']);
 });
 
 it('keeps what was typed while looking at another category or another tab', async () => {
@@ -149,11 +149,30 @@ it('pauses QR orders and opens the tables tab', async () => {
 
 it('keeps the sound choice on this device, even without internet', async () => {
   online = false;
-  expect(readSound()).toEqual({ on: true, volume: 'normal' });
   await go('เสียง');
-  await user.click(screen.getByRole('radio', { name: 'ดัง' }));
-  await user.click(screen.getByRole('switch', { name: 'เสียงเตือนออเดอร์จากลูกค้า' }));
+  fireEvent.change(screen.getByRole('slider', { name: 'ระดับเสียง' }), { target: { value: '90' } });
+  await user.selectOptions(screen.getByRole('combobox', { name: 'ลูกค้าแจ้งโอนแล้ว' }), 'ติ๊งสั้น');
+  await user.click(screen.getByRole('switch', { name: 'เตือนซ้ำทุก 30 วินาที' }));
+  await user.click(screen.getByRole('switch', { name: 'ปิดเสียงช่วงเวลาที่กำหนด' }));
   await user.click(button('บันทึกการเปลี่ยนแปลง'));
   await screen.findByRole('status', { name: 'ผลการบันทึก' });
-  expect(readSound()).toEqual({ on: false, volume: 'loud' });
+  expect(readSound()).toEqual({ ...DEFAULT_SOUND, volume: 90, claim: 'ding', repeat: false, quiet: true });
+});
+
+it('sends the LINE codes once, hides them, and stops a cut-off one', async () => {
+  await go('LINE');
+  expect(screen.getByRole('status', { name: 'สถานะ LINE' }).textContent).toBe('ยังไม่ได้เชื่อม');
+  const [secret, token] = [screen.getByLabelText<HTMLInputElement>('Channel secret'), screen.getByLabelText<HTMLInputElement>('Channel access token')];
+  expect(secret.type).toBe('password');
+  await user.type(token, 'short');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(screen.getByText('รหัสไม่ครบ คัดลอกใหม่ทั้งบรรทัด')).toBeTruthy();
+  expect(calls).toEqual([]);
+  await user.type(secret, 'ab'.repeat(16));
+  await user.clear(token);
+  await user.type(token, 'made-up/'.repeat(8));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await screen.findByRole('status', { name: 'ผลการบันทึก' });
+  expect(calls[0]).toEqual(['save_line', { secret: 'ab'.repeat(16), token: 'made-up/'.repeat(8), outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }]);
+  expect(token.value).toBe('');
 });

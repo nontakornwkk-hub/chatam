@@ -36,7 +36,7 @@ beforeEach(async () => {
 it('shows customers the menu and nothing private', async () => {
   const menu = await shop<ShopMenu>('menu', { code: await code() });
   expect(menu).toMatchObject({ open: true, table: '1', promptpay: true });
-  expect(Object.keys(menu).sort()).toEqual(['bestSellers', 'categories', 'login', 'open', 'optionGroups', 'options', 'products', 'promptpay', 'shopName', 'table']);
+  expect(Object.keys(menu).sort()).toEqual(['bestSellers', 'categories', 'login', 'open', 'optionGroups', 'options', 'points', 'products', 'promptpay', 'shopName', 'table']);
   expect(JSON.stringify(menu)).not.toContain('0812345678');
 });
 it('keeps everything else closed to strangers', async () => {

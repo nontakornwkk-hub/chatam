@@ -44,7 +44,7 @@ export async function shopMenu(db: D1Database, args: unknown): Promise<ShopMenu>
   const table = await tableOf(db, z.object({ code: id }).parse(args).code);
   const { settings, categories, products, optionGroups, options, bestSellers } = await getBootstrap(db);
   const login = loginOn((await settingsQuery(db).first<SettingsRow>())!);
-  return { open: settings.qrOpen !== false, shopName: settings.shopName, table: table.name, promptpay: isPromptPayId(settings.promptpayId), login, categories, products, optionGroups, options, bestSellers };
+  return { open: settings.qrOpen !== false, shopName: settings.shopName, table: table.name, promptpay: isPromptPayId(settings.promptpayId), login, points: settings.points.on ? settings.points : null, categories, products, optionGroups, options, bestSellers };
 }
 
 const orderSchema = z.object({

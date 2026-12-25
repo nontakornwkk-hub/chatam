@@ -7,6 +7,7 @@ import { useCatalog } from '../../local/catalog';
 import { useConnection } from '../../local/connection';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
+import { LineMark } from '../../ui/LineMark';
 import { Tile } from '../../ui/Tile';
 import { EditDialog, Field } from '../menu/form-parts';
 import { LineClaims } from './LineClaims';
@@ -123,8 +124,9 @@ function Detail({ member: m, rules, open, onBack, onEdit, onChange }: DetailProp
           <button className="btn-soft shrink-0" onClick={onEdit}><Icon name="edit" className="size-5" />แก้ไข</button>
         </div>
         {m.line && (
-          <div className="flex items-center gap-3 rounded-2xl bg-panel py-2 pr-2 pl-4">
-            <p className="min-w-0 flex-1 truncate">เชื่อม LINE <b>{m.line.name}</b></p>
+          <div className="flex items-center gap-3 rounded-2xl bg-panel p-2">
+            <LineMark className="size-12 rounded-[1.1rem]" />
+            <p className="min-w-0 flex-1 leading-snug"><span className="block text-sm text-stone-600">เชื่อมกับ LINE</span><b className="block truncate">{m.line.name}</b></p>
             <button className="btn-soft shrink-0" onClick={() => setUnlinking(true)}>เลิกผูก</button>
           </div>
         )}

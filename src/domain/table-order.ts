@@ -1,6 +1,7 @@
 import type { Catalog, MenuData } from './api';
 import type { CartLine } from './cart';
 import type { LineOffer } from './line';
+import type { PointRules } from './member';
 import type { Satang } from './money';
 import { groupsOf, makeLine, missingGroups, optionsOf } from './options';
 import type { PayMethod } from './order';
@@ -11,7 +12,7 @@ export type WantedLine = { productId: string; optionIds: string[]; qty: number; 
 export const MAX_LINES = 30;
 export const MAX_QTY = 20;
 
-export type ShopMenu = { open: boolean; shopName: string; table: string; promptpay: boolean; /** ล็อกอินด้วย LINE ได้ */ login: boolean } & MenuData & Pick<Catalog, 'bestSellers'>;
+export type ShopMenu = { open: boolean; shopName: string; table: string; promptpay: boolean; /** ล็อกอินด้วย LINE ได้ */ login: boolean; /** กติกาแต้ม ว่างเมื่อร้านปิดแต้ม */ points: PointRules | null } & MenuData & Pick<Catalog, 'bestSellers'>;
 
 /** ออเดอร์ที่รอเจ้าของยืนยันเงิน claimed คือลูกค้าแจ้งว่าโอนแล้ว */
 export type TableOrder = { id: string; table: OrderTable; lines: CartLine[]; note: string; total: Satang; payMethod: PayMethod; claimed: boolean; createdAt: string;

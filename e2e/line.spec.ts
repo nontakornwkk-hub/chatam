@@ -56,7 +56,7 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     const [{ code }] = await rpc<[{ code: string }]>('table_links');
     await phone.goto(`${url}/t/${code}`);
     await expect(phone.getByRole('button', { name: /^น้ำเปล่า/ })).toBeVisible();
-    await expect(phone.getByText('เข้าสู่ระบบด้วย LINE')).toHaveCount(0);
+    await expect(phone.getByRole('link', { name: /ด้วย LINE/ })).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'ตั้งค่า', exact: true }).click();
     await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: 'LINE' }).click();
@@ -65,8 +65,9 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await page.getByLabel('Channel ID (LINE Login)').fill('1234567890');
     await page.getByLabel('Channel secret (LINE Login)').fill('f'.repeat(32));
     await page.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' }).click();
-    await expect(page.getByRole('status', { name: 'สถานะ LINE', exact: true })).toHaveText('เชื่อมแล้ว · ร้านทดลอง');
-    await expect(page.getByRole('status', { name: 'สถานะ LINE Login' })).toContainText('ลองล็อกอินหนึ่งครั้ง');
+    await expect(page.getByRole('status', { name: 'สถานะ LINE', exact: true })).toHaveText('เชื่อมแล้ว');
+    await expect(page.getByRole('heading', { name: 'ร้านทดลอง' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'สถานะลูกค้าล็อกอินด้วย LINE' })).toHaveText('รอลองล็อกอิน');
     await expect(page.getByText(`${url}/api/shop/login/back`)).toBeVisible();
     await page.getByRole('status', { name: 'สถานะ LINE', exact: true }).scrollIntoViewIfNeeded();
     await shot('settings');
@@ -75,14 +76,14 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await shot('settings-login');
 
     await phone.reload();
-    await expect(phone.getByRole('link', { name: /เข้าสู่ระบบด้วย LINE/ })).toBeVisible();
+    await expect(phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ })).toBeVisible();
     await shot('phone-offer', phone);
     line.state.cancel = true;
-    await phone.getByRole('link', { name: /เข้าสู่ระบบด้วย LINE/ }).click();
+    await phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ }).click();
     await expect(phone.getByRole('alert')).toContainText('ยังไม่ได้เข้าสู่ระบบ');
     expect(phone.url()).toBe(`${url}/t/${code}`);
     line.state.cancel = false;
-    await phone.getByRole('link', { name: /เข้าสู่ระบบด้วย LINE/ }).click();
+    await phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ }).click();
     const account = phone.getByRole('dialog', { name: 'บัญชีของคุณ' });
     await expect(account.getByText('เมย์ ใจดี')).toBeVisible();
     await shot('phone-new', phone);
@@ -117,14 +118,15 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
 
     await phone.reload();
     const mine = phone.getByRole('button', { name: 'บัญชี LINE เมย์ ใจดี' });
-    await expect(mine).toContainText(/[1-9]\d*แต้ม/);
+    await expect(mine).toContainText(/[1-9]\d*แต้ม$/);
     await shot('phone-member', phone);
     await mine.click();
     await shot('phone-account', phone);
     await phone.setViewportSize({ width: 320, height: 640 });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await account.getByRole('button', { name: 'ออกจากระบบ' }).click();
-    await expect(phone.getByRole('link', { name: /เข้าสู่ระบบด้วย LINE/ })).toBeVisible();
+    await expect(phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ })).toBeVisible();
+    await shot('phone-320', phone);
     expect(errors).toEqual([]);
   } finally {
     await server.stop();
@@ -158,15 +160,24 @@ test('connects LINE from the settings page and tells a table customer the food i
     await expect(page.getByText('เหลืออีกขั้น')).toBeVisible();
     line.state.active = true;
     await page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' }).click();
-    await expect(status).toHaveText('เชื่อมแล้ว · ร้านทดลอง');
+    await expect(status).toHaveText('เชื่อมแล้ว');
     await expect(page.getByText('12 จาก 300')).toBeVisible();
+    // รหัสที่ใส่แล้วพับเป็นแถว เปิดเปลี่ยนได้โดยไม่เห็นของเดิม
+    await expect(page.getByLabel('Channel secret', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'เปลี่ยน Channel secret', exact: true }).click();
+    await expect(page.getByLabel('Channel secret', { exact: true })).toBeFocused();
     await expect(page.getByLabel('Channel secret', { exact: true })).toHaveValue('');
     await shot('line-on');
     const words = page.getByLabel('ข้อความตอนออกส่ง');
     await expect(words).toBeHidden();
     await page.getByText('ปรับข้อความถึงลูกค้า').click();
     await expect(words).toBeVisible();
+    await page.getByLabel('ข้อความตอนทำเสร็จ').scrollIntoViewIfNeeded();
+    await words.fill('ออกจากร้านแล้ว รอรับได้เลย');
+    await expect(page.getByText(/บิล A012ออกจากร้านแล้ว รอรับได้เลย/)).toBeVisible();
     await shot('line-words');
+    await words.fill('ออกจากร้านแล้ว กำลังไปส่งให้คุณ');
+    await expect(page.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' })).toBeDisabled();
 
     const rpc = async <T>(fn: string, data: object = {}) => (await (await page.request.post(`${url}/api/rpc/${fn}`, { headers: json, data })).json()) as T;
     await rpc('save_catalog', { entity: 'table', row: { id: 't1', name: '1', kind: 'camp', seats: 4, sort: 0 } });

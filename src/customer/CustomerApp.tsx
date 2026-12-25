@@ -135,7 +135,7 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
           <MenuList menu={menu} counts={counts} onPick={pick}>
             {head}
             {!menu.open && <p role="status" className="m-3 mb-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ร้านพักรับออเดอร์จากมือถืออยู่ สั่งที่เคาน์เตอร์ได้</p>}
-            {menu.login && <LineAccount code={code} />}
+            {menu.login && <LineAccount code={code} rules={menu.points} />}
             {orders.length > 0 && (
               <button className={`${active.length > 0 ? 'btn-dark' : 'btn-soft'} mx-3 mt-3 min-h-14 w-[calc(100%-1.5rem)] justify-between`} onClick={() => setView('orders')}>
                 <span className="flex items-center gap-2"><Icon name="receipt" className="size-5" />{waiting}</span><span className="flex items-center gap-1">ดู<Icon name="down" className="size-5 -rotate-90" /></span>

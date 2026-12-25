@@ -13,6 +13,7 @@ import { MainDevice, SignOut } from './DeviceSection';
 import { type Draft, type Form, readPoints, review, savedForm, type SectionId } from './form';
 import { Card, ToggleRow } from './parts';
 
+const PlaceEditor = lazy(() => import('../places/PlaceEditor').then((m) => ({ default: m.PlaceEditor })));
 const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ default: m.PinPicker })));
 
 const SECTIONS: [SectionId, string, string][] = [
@@ -21,6 +22,7 @@ const SECTIONS: [SectionId, string, string][] = [
   ['points', 'สมาชิกและแต้ม', 'กติกาการให้และแลกแต้ม'],
   ['payment', 'ชำระเงิน', 'พร้อมเพย์ที่ใช้รับเงิน'],
   ['delivery', 'จัดส่ง', 'ค่าส่งและระยะทาง'],
+  ['places', 'สถานที่บนแผนที่', 'ร้านและจุดสังเกตที่ช่วยหาบ้าน'],
   ['queue', 'คิว', 'เวลาเตือนเมื่อลูกค้ารอนาน'],
   ['tables', 'โต๊ะ', 'การสั่งจาก QR ประจำโต๊ะ'],
   ['sound', 'เสียง', 'เสียงเตือนของเครื่องนี้'],
@@ -42,6 +44,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [mapping, setMapping] = useState(false);
   const formId = useId();
   const nav = useRef<HTMLElement>(null);
   // จอแคบแถบหมวดยาวเกินจอ หมวดที่เปิดอยู่ต้องเห็นเสมอ
@@ -95,6 +98,15 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
       </Card>
     ),
     delivery: <Card title="ค่าส่ง"><FeeFields {...parts} />{form.byKm && <div className="rounded-2xl bg-white p-4">{pin}</div>}<RulesSummary rules={rules} /></Card>,
+    places: (
+      <Card title="ร้านและจุดสังเกต" detail="เห็นตอนปักหมุดบ้านทั้งฝั่งร้านและลูกค้า และเห็นจาง ๆ ในหน้าจัดส่ง">
+        <div className="flex items-center gap-3 rounded-2xl bg-white p-4 max-sm:flex-col max-sm:items-stretch">
+          <p className="min-w-0 flex-1 font-semibold">แก้แผนที่เอง<span className="block text-sm font-normal text-stone-600">เพิ่มร้านที่ขาด ย้ายจุดที่ผิด เปลี่ยนชื่อ หรือซ่อนร้านที่ปิดไปแล้ว</span></p>
+          <button type="button" className="btn-dark shrink-0" onClick={() => setMapping(true)}>เปิดแผนที่</button>
+        </div>
+        <p className="text-sm text-stone-600">รายชื่อตั้งต้นในอำเภอสะเดามาจาก <a className="underline" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noreferrer">Overture Maps</a> (Meta และ AllThePlaces) บางร้านอาจผิดที่หรือปิดไปแล้ว</p>
+      </Card>
+    ),
     queue: (
       <Card title="เตือนเมื่อรอนาน" detail="สีของการ์ดในหน้าคิว">
         <div className="grid gap-3 sm:grid-cols-2">{text('warnMin', 'เป็นสีเหลืองเมื่อรอเกิน (นาที)', { numeric: true })}{text('lateMin', 'เป็นสีแดงเมื่อรอเกิน (นาที)', { numeric: true })}</div>
@@ -151,6 +163,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
           </div>
         </Dialog>
       )}
+      {mapping && <Suspense><PlaceEditor shop={catalog.settings.map?.shop ?? null} onClose={() => setMapping(false)} /></Suspense>}
       {placing && <Suspense><PinPicker title="ตำแหน่งร้าน" confirm="ใช้ตำแหน่งนี้" spot={form.spot} shop={null} onSave={(spot) => { set({ spot }); return Promise.resolve(null); }} onClose={() => setPlacing(false)} /></Suspense>}
     </div>
   );

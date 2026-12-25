@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import { type PlaceLook, withPlaces } from './place-layer';
 
 /** แผนที่ฟรีจาก OpenStreetMap ไม่ต้องมีคีย์หรือบัตร */
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -61,8 +62,9 @@ export function withRoute(style: StyleSpecification): StyleSpecification {
   };
 }
 
-export async function loadStyle(quiet: boolean): Promise<StyleSpecification> {
+export async function loadStyle(quiet: boolean, places?: PlaceLook): Promise<StyleSpecification> {
   const res = await fetch(STYLE_URL);
   if (!res.ok) throw new Error('MAPS');
-  return withRoute(pale(thaiLabels((await res.json()) as StyleSpecification), quiet));
+  const style = withRoute(pale(thaiLabels((await res.json()) as StyleSpecification), quiet));
+  return places ? withPlaces(style, places) : style;
 }

@@ -3,6 +3,7 @@ import { type LngLatLike, Map as MapView, Marker, setWorkerUrl } from 'maplibre-
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 import type { Spot } from '../domain/delivery';
+import { placeImages, type PlaceLook } from './place-layer';
 import { loadStyle, ROUTE_ARROW } from './style';
 
 setWorkerUrl(workerUrl);
@@ -18,7 +19,7 @@ function arrowImage(): ImageData {
   return c.getImageData(0, 0, 32, 32);
 }
 
-export function useMap(start: { center: Spot; zoom: number; /** ซ่อนร้านและสถานที่ */ quiet?: boolean }) {
+export function useMap(start: { center: Spot; zoom: number; /** ซ่อนร้านและสถานที่ของแผนที่เดิม */ quiet?: boolean; /** เตรียมชั้นสถานที่ของเราไว้ให้ usePlaceLayer ใส่ข้อมูล */ places?: PlaceLook }) {
   const ref = useRef<HTMLDivElement>(null);
   const [first] = useState(start);
   const [map, setMap] = useState<MapView | null>(null);
@@ -26,7 +27,7 @@ export function useMap(start: { center: Spot; zoom: number; /** ซ่อนร�
   useEffect(() => {
     let gone = false;
     let made: MapView | undefined;
-    loadStyle(first.quiet ?? false).then((style) => {
+    loadStyle(first.quiet ?? false, first.places).then((style) => {
       if (gone) return;
       made = new MapView({
         container: ref.current!, style, center: lngLat(first.center), zoom: first.zoom,
@@ -35,7 +36,11 @@ export function useMap(start: { center: Spot; zoom: number; /** ซ่อนร�
       });
       made.touchZoomRotate.disableRotation();
       const drawn = made;
-      drawn.once('load', () => drawn.addImage(ROUTE_ARROW, arrowImage(), { pixelRatio: 2 }));
+      // ใช้ on ไม่ใช่ once เพราะ MapLibre เรียก once หลังสุด ตัวที่ใส่ข้อมูลจะหาไอคอนไม่เจอ
+      drawn.on('load', () => {
+        drawn.addImage(ROUTE_ARROW, arrowImage(), { pixelRatio: 2 });
+        if (first.places) for (const [id, image] of placeImages()) drawn.addImage(id, image, { pixelRatio: 2 });
+      });
       setMap(made);
     }).catch(() => { if (!gone) setFailed(true); }); // ไม่มีเน็ต หรือเครื่องวาดแผนที่ไม่ได้
     return () => { gone = true; made?.remove(); };

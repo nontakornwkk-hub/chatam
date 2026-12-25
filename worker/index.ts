@@ -6,6 +6,7 @@ import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, 
 import { type Env, Refused } from './env';
 import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
 import { applyOp, getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
+import { listPlaces, removePlace, savePlace } from './places';
 import { salesReport } from './reports';
 import { forgetRider, riderStatus, setRiderSpot } from './rider';
 import { forgetRoutes, roundWay } from './route';
@@ -38,6 +39,8 @@ const functions = new Map<string, (db: D1Database, args: unknown, env: Env) => P
   ['set_pin', setPin],
   ['save_map', saveMap],
   ['round_way', roundWay],
+  ['save_place', savePlace],
+  ['remove_place', removePlace],
   ['rider_status', riderStatus],
   ['rider_at', setRiderSpot],
   ['set_qr_open', setQrOpen],
@@ -57,6 +60,7 @@ const publicFunctions = new Map<string, (db: D1Database, args: unknown, env: Env
   ['withdraw', withdrawTableOrder],
   ['delivery', trackDelivery],
   ['pin', customerPin],
+  ['places', listPlaces],
 ]);
 
 const app = new Hono<{ Bindings: Env }>();

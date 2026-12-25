@@ -50,9 +50,9 @@ beforeEach(async () => {
   await screen.findByRole('textbox', { name: 'ชื่อร้าน' });
 });
 
-it('shows only the nine categories that do something', () => {
+it('shows only the ten categories that do something', () => {
   const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' });
-  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'คิว', 'โต๊ะ', 'เสียง', 'อุปกรณ์']);
+  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'สถานที่บนแผนที่', 'คิว', 'โต๊ะ', 'เสียง', 'อุปกรณ์']);
 });
 
 it('keeps what was typed while looking at another category or another tab', async () => {

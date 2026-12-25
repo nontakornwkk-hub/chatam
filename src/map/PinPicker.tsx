@@ -3,6 +3,7 @@ import type { Spot } from '../domain/delivery';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { lngLat, useMap } from './use-map';
+import { usePlaceLayer, usePlaces } from './use-places';
 
 const THAILAND = { center: { lat: 13.2, lng: 101 }, zoom: 5 };
 /** ซูมไกลกว่านี้หมุดคลาดได้หลายร้อยเมตร */
@@ -15,7 +16,8 @@ type Props = {
 
 /** หมุดอยู่กลางจอเสมอ เลื่อนแผนที่ให้หมุดตรงจุด ง่ายกว่าลากหมุดด้วยนิ้ว */
 export function PinPicker({ title, spot, shop, confirm, onSave, onRemove, onClose }: Props) {
-  const { ref, map, failed } = useMap(spot ? { center: spot, zoom: 17 } : shop ? { center: shop, zoom: 13 } : THAILAND);
+  const { ref, map, failed } = useMap({ ...(spot ? { center: spot, zoom: 17 } : shop ? { center: shop, zoom: 13 } : THAILAND), places: 'clear' });
+  usePlaceLayer(map, usePlaces().places);
   const [placed, setPlaced] = useState(spot !== null);
   const [near, setNear] = useState(spot !== null);
   const [busy, setBusy] = useState<'find' | 'save' | null>(null);

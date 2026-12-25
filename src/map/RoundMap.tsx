@@ -8,6 +8,7 @@ import { TurnIcon } from '../ui/TurnIcon';
 import { Marker } from './Marker';
 import { ROUTE } from './style';
 import { useMap } from './use-map';
+import { usePlaceLayer, usePlaces } from './use-places';
 
 export type MapStop = { id: string; number: number; name: string; at: Spot; status: DeliveryStatus };
 type Props = {
@@ -22,7 +23,8 @@ const LATER = '#f5c49b';
 /** ก่อนออกเห็นทั้งรอบ ระหว่างส่งกล้องตามหลังคนส่งและหันตามทาง */
 export function RoundMap({ shop, me, stops, nextId, paths, frame, heading, turn, label, inset, onPick }: Props) {
   const start = me ?? shop ?? stops[0]?.at;
-  const { ref, map, failed } = useMap({ center: start ?? THAILAND, zoom: start ? 13 : 5, quiet: true });
+  const { ref, map, failed } = useMap({ center: start ?? THAILAND, zoom: start ? 13 : 5, quiet: true, places: inset ? 'faint' : undefined }); // ระหว่างขี่ไม่มีร้านมาแย่งสายตา
+  usePlaceLayer(map, usePlaces(inset).places);
   const [view, setView] = useState<'follow' | 'whole' | 'free'>('follow');
   const canFollow = nextId !== null && me !== null && heading !== null;
   const following = view === 'follow' && canFollow;

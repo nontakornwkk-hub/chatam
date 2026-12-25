@@ -4,7 +4,7 @@ import { isPromptPayId } from '../../domain/promptpay';
 import { type DeliveryForm, deliveryForm, readDelivery } from '../delivery/delivery-form';
 import type { Sound, Volume } from '../tables/chime';
 
-export type SectionId = 'shop' | 'rounds' | 'points' | 'payment' | 'delivery' | 'queue' | 'tables' | 'sound' | 'device';
+export type SectionId = 'shop' | 'rounds' | 'points' | 'payment' | 'delivery' | 'places' | 'queue' | 'tables' | 'sound' | 'device';
 export type Form = DeliveryForm & {
   shopName: string; promptpayId: string; dayCutoff: string; warnMin: string; lateMin: string;
   pointsOn: boolean; earn: string; points: string; value: string;

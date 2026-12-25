@@ -1,3 +1,7 @@
+import type { Satang } from './money';
+import type { OrderStatus, ServiceType } from './order';
+import type { Address } from './shop';
+
 /** สิ่งที่เครื่องของร้านรู้เรื่อง LINE ตัวรหัสไม่เคยส่งกลับมา */
 export type LineSettings = { hasSecret: boolean; hasToken: boolean; name: string; picture: string; /** เชื่อมและรับข้อความได้จริง */ ready: boolean; outOn: boolean; doneOn: boolean; outText: string; doneText: string;
   /** ช่อง LINE Login loginOk คือมีคนล็อกอินสำเร็จแล้ว */ hasLoginId: boolean; hasLoginSecret: boolean; loginOk: boolean };
@@ -7,7 +11,10 @@ export type LineCheck = { problem: 'token' | 'webhook' | 'secret' | 'local' | nu
 export type LineOffer = { id: string; linked: boolean };
 
 /** ลูกค้าที่ล็อกอินอยู่ waiting คือเบอร์เป็นของสมาชิกเดิม รอเจ้าของยืนยัน points ว่างเมื่อร้านปิดแต้ม */
-export type LineCustomer = { name: string; picture: string; state: 'new' | 'waiting' | 'member'; phone: string | null; points: number | null };
+export type LineCustomer = { /** ชื่อที่ให้ร้านเรียก */ name: string; picture: string; state: 'new' | 'waiting' | 'member'; phone: string | null; points: number | null;
+  addresses: Address[]; /** null คือร้านยังส่งแจ้งเตือนไม่ได้ */ alerts: boolean | null };
+/** บิลเก่าของสมาชิกที่ลูกค้าเห็น */
+export type PastBill = { id: string; queueNo: string; at: string; service: ServiceType; status: OrderStatus; items: string; total: Satang; unpaid: boolean; used: number; earned: number };
 export type LineClaim = { userId: string; name: string; picture: string; memberName: string; phone: string };
 /** ผลที่ติดมากับลิงก์ตอนกลับจาก LINE again คือกลับมาคนละเบราว์เซอร์ */
 export type LoginResult = 'ok' | 'cancelled' | 'again' | 'failed';

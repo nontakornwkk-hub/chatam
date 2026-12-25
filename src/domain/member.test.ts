@@ -24,3 +24,13 @@ it('does nothing without a member or while points are off', () => {
   expect(priceSale({ ...bill(500), member: null }, rules)).toMatchObject({ total: 9000, member: null });
   expect(priceSale(bill(500), { ...rules, on: false })).toMatchObject({ total: 9000, member: null });
 });
+it('gives one point per drink and a free drink in cup mode', () => {
+  const cup: PointRules = { ...rules, mode: 'cup', cups: 10 };
+  const drinks = new Set(['p']);
+  const fries = { ...line, id: 'f', productId: 'fries', unitPrice: 3000, qty: 1 };
+  const small = { ...line, id: 's', unitPrice: 3500, qty: 1 };
+  expect(priceSale({ ...bill(9), lines: [line, fries] }, cup, drinks)).toMatchObject({ total: 12000, member: { used: 0, earned: 2, kind: 'cup' } });
+  // ฟรีแก้วที่ถูกที่สุด และแก้วฟรีไม่ได้แต้ม
+  expect(priceSale({ ...bill(10), lines: [line, small, fries] }, cup, drinks)).toMatchObject({ discount: 3500, total: 12000, member: { used: 10, earned: 2 } });
+  expect(canRedeem({ ...bill(10), lines: [fries] }, cup, drinks)).toBe('total');
+});

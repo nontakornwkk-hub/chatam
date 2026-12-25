@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Bootstrap } from '../src/domain/api';
+import type { Bootstrap, ProductBadge } from '../src/domain/api';
 import { businessDay } from '../src/domain/business-day';
 import { type ShopTable, TABLE_KINDS, type TableKind } from '../src/domain/table';
 import type { RoundRow } from '../src/domain/delivery';
@@ -17,6 +17,8 @@ const saveSchema = z.discriminatedUnion('entity', [
     entity: z.literal('product'),
     row: z.object({
       id, categoryId: id, name, price: money, soldOut: z.boolean(), imageId: id.nullable(), sort, optionGroupIds: z.array(id).max(20), archived,
+      // หน้าจอรุ่นเก่าไม่ส่งสองช่องนี้ ค่าเดิมต้องไม่หาย
+      detail: z.string().trim().max(200).optional(), badge: z.enum(['', 'new', 'value']).optional(),
     }),
   }),
   z.object({
@@ -63,6 +65,7 @@ export async function saveCatalog(db: D1Database, args: unknown) {
       upsert(db, 'products', {
         id: row.id, category_id: row.categoryId, name: row.name, price: row.price, sold_out: +row.soldOut,
         image_id: row.imageId, sort: row.sort, archived: +row.archived,
+        ...(row.detail !== undefined && { detail: row.detail }), ...(row.badge !== undefined && { badge: row.badge }),
       }),
       db.prepare('DELETE FROM product_option_groups WHERE product_id = ?').bind(row.id),
       db
@@ -76,7 +79,7 @@ export async function saveCatalog(db: D1Database, args: unknown) {
 }
 
 type CategoryRow = { id: string; name: string; sort: number };
-type ProductRow = CategoryRow & { category_id: string; price: number; sold_out: number; image_id: string | null };
+type ProductRow = CategoryRow & { category_id: string; price: number; sold_out: number; image_id: string | null; detail: string; badge: ProductBadge };
 type GroupRow = CategoryRow & { required: number; max_select: number; default_option_ids: string };
 type OptionRow = CategoryRow & { group_id: string; price_delta: number; sold_out: number };
 const rows = <T>(r: D1Result | undefined) => r!.results as T[];
@@ -109,7 +112,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
     categories: rows<CategoryRow>(categories).map((r) => ({ id: r.id, name: r.name, sort: r.sort })),
     products: rows<ProductRow>(products).map((r) => ({
       id: r.id, categoryId: r.category_id, name: r.name, price: r.price, soldOut: r.sold_out === 1, imageId: r.image_id, sort: r.sort,
-      optionGroupIds: groupIds.get(r.id) ?? [],
+      optionGroupIds: groupIds.get(r.id) ?? [], ...(r.detail && { detail: r.detail }), ...(r.badge && { badge: r.badge }),
     })),
     optionGroups: rows<GroupRow>(groups).map((r) => ({
       id: r.id, name: r.name, required: r.required === 1, maxSelect: r.max_select, defaultOptionIds: JSON.parse(r.default_option_ids), sort: r.sort,
@@ -127,7 +130,7 @@ export async function getBootstrap(db: D1Database): Promise<Bootstrap> {
 const MAX_IMAGE = 100 * 1024;
 
 /** รับเฉพาะ WebP และ JPEG โดยดูจากเนื้อไฟล์ ไม่เชื่อชนิดที่ส่งมา */
-function imageType(b: Uint8Array): string | null {
+export function imageType(b: Uint8Array): string | null {
   const text = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
   if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp';
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : null;

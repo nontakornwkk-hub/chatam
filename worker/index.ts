@@ -5,15 +5,17 @@ import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Call, type Env, Refused } from './env';
 import { applyAndTell, checkLine, forgetLineLinks, lineHook, removeLine, saveLine } from './line';
-import { answerClaim, finishLogin, forgetLineCustomers, joinWithPhone, leave, lineClaims, me, sessionOf, startLogin, unlinkLine } from './line-login';
+import { answerClaim, finishLogin, forgetLineCustomers, joinWithPhone, leave, lineClaims, me, saveProfile, sessionOf, startLogin, unlinkLine } from './line-login';
 import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
-import { getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders } from './orders';
+import { getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders, settleBills } from './orders';
 import { listPlaces, removePlace, savePlace } from './places';
 import { salesReport } from './reports';
 import { forgetRider, riderStatus, setRiderSpot } from './rider';
 import { forgetRoutes, roundWay } from './route';
-import { registerDevice, saveMap, savePointRules, saveSettings, setMainDevice, setQrOpen } from './settings';
-import { acceptTableOrder, claimPaid, clearTableOrders, customerOrders, declineTableOrder, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, withdrawTableOrder } from './table-orders';
+import { registerDevice, saveBanners, saveMap, savePickup, savePointRules, savePromos, saveSettings, setMainDevice, setQrOpen } from './settings';
+import { forgetRoads, pastBills, quoteOrder, shopSlots } from './shop';
+import { forgetSlips, getSlip } from './slips';
+import { acceptTableOrder, askTable, clearTableOrders, closeTableAsk, customerOrders, declineTableOrder, listTableAsks, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, tableView, withdrawTableOrder } from './table-orders';
 
 type Fn = (db: D1Database, args: unknown, env: Call) => Promise<unknown>;
 const functions = new Map<string, Fn>([
@@ -58,6 +60,12 @@ const functions = new Map<string, Fn>([
   ['list_table_orders', listTableOrders],
   ['accept_table_order', acceptTableOrder],
   ['decline_table_order', declineTableOrder],
+  ['list_table_asks', listTableAsks],
+  ['close_table_ask', closeTableAsk],
+  ['settle_bills', settleBills],
+  ['save_pickup', savePickup],
+  ['save_promos', savePromos],
+  ['save_banners', saveBanners],
 ]);
 
 /** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR หรือเปิดลิงก์ติดตามต้องใช้ */
@@ -65,7 +73,12 @@ const publicFunctions = new Map<string, Fn>([
   ['menu', shopMenu],
   ['order', sendTableOrder],
   ['orders', customerOrders],
-  ['claim', claimPaid],
+  ['slots', shopSlots],
+  ['quote', quoteOrder],
+  ['table', tableView],
+  ['ask', askTable],
+  ['history', pastBills],
+  ['profile', saveProfile],
   ['withdraw', withdrawTableOrder],
   ['delivery', trackDelivery],
   ['pin', customerPin],
@@ -123,6 +136,8 @@ app.put('/api/images/:id', async (c) => {
 });
 app.get('/api/images/:id', async (c) => (await getImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 
+app.get('/api/slips/:id', async (c) => (await getSlip(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
+
 // Cloudflare Access ให้ล็อกอินก่อนถึงบรรทัดนี้
 app.get('/auth/start', (c) => c.redirect('/'));
 
@@ -137,7 +152,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
-    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB), ...forgetLineCustomers(env.DB)]);
+    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB), forgetSlips(env.DB), forgetRoads(env.DB), ...forgetLineCustomers(env.DB)]);
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

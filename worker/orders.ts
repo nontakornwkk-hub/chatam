@@ -3,7 +3,7 @@ import type { OpResult, QueueVersion } from '../src/domain/api';
 import { businessDay } from '../src/domain/business-day';
 import { type CartLine, lineTotal } from '../src/domain/cart';
 import { type Delivery, isDepart, parseMapUrl } from '../src/domain/delivery';
-import { parsePhone } from '../src/domain/member';
+import { parsePhone, type PointMode } from '../src/domain/member';
 import { formatQueueNo, type Order } from '../src/domain/order';
 import type { OrderTable } from '../src/domain/table';
 import { Refused } from './env';
@@ -24,16 +24,18 @@ const line = z.object({
   options: z.array(z.object({ optionId: id, groupName: text, name: text, priceDelta: money })).max(50),
 });
 const order = z.object({
-  id, queueNo: z.string().regex(/^(A\d{3,6})?$/), source: z.enum(['counter', 'table']), service: z.enum(['dine_in', 'takeaway', 'delivery']),
+  id, queueNo: z.string().regex(/^(A\d{3,6})?$/), source: z.enum(['counter', 'table', 'online']), service: z.enum(['dine_in', 'takeaway', 'delivery']),
   lines: z.array(line).min(1).max(200), note: text, subtotal: money, discount: money, total: money,
   payMethod: z.enum(['cash', 'promptpay']), received: money.nullable(),
   // บิลที่ค้างส่งจากรุ่นก่อนยังไม่มีช่องนี้
-  member: z.object({ phone, name: z.string().trim().max(60), used: z.number().int().min(0).max(1_000_000), earned: z.number().int().min(0).max(1_000_000) })
+  member: z.object({ phone, name: z.string().trim().max(60), used: z.number().int().min(0).max(1_000_000), earned: z.number().int().min(0).max(1_000_000), kind: z.enum(['baht', 'cup']).default('baht') })
     .nullable().default(null),
+  unpaid: z.boolean().default(false), slip: id.nullish(), promo: z.string().max(20).default(''),
+  pickup: z.object({ at: time, name: z.string().trim().max(60), phone: phone.or(z.literal('')) }).nullish(),
   table: table.default(null),
   delivery: z.object({
     day, depart, name: z.string().trim().min(1).max(60), phone, address: z.string().trim().min(1).max(300),
-    mapUrl: z.string().max(500).refine((v) => v === '' || parseMapUrl(v) === v), fee: money,
+    mapUrl: z.string().max(500).refine((v) => v === '' || parseMapUrl(v) === v), fee: money, pinNote: z.string().max(120).catch('').optional(),
     // จ่ายเงินแล้ว หมุดที่ผิดต้องไม่ทำให้บิลเข้าไม่ได้
     pin: spotSchema.nullish().catch(null), meters: z.number().int().min(0).max(5_000_000).nullish().catch(null),
   }).optional(),
@@ -88,7 +90,7 @@ function checkMoney(o: Extract<ParsedOp, { kind: 'create_order' }>['order']) {
   if ((o.service === 'delivery') !== (o.delivery !== undefined)) throw new Refused('BAD_DELIVERY');
   const sum = o.lines.reduce((s, l) => s + lineTotal(l), 0);
   if (o.subtotal !== sum || o.discount > sum || o.total !== sum - o.discount + (o.delivery?.fee ?? 0)) throw new Refused('TOTAL_MISMATCH');
-  if (o.payMethod === 'cash' && (o.received ?? 0) < o.total) throw new Refused('CASH_SHORT');
+  if (!o.unpaid && o.payMethod === 'cash' && (o.received ?? 0) < o.total) throw new Refused('CASH_SHORT');
 }
 
 /** คำสั่งแรกบอกว่ามีการเปลี่ยนแปลงจริงหรือไม่ รายการย่อยส่งเป็น JSON เพื่อให้จำนวนคำสั่งคงที่ */
@@ -103,7 +105,7 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
   if (op.kind === 'cancel_order') {
     return [
       db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day)
-                  SELECT id, 'refund', pay_method, total, ?, ? FROM orders WHERE id = ? AND status <> 'cancelled'`)
+                  SELECT id, 'refund', pay_method, total, ?, ? FROM orders WHERE id = ? AND status <> 'cancelled' AND unpaid = 0`)
         .bind(at, bizDay, op.orderId),
       db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ? WHERE id = ? AND status <> 'cancelled'`).bind(op.reason, op.orderId),
     ];
@@ -127,11 +129,12 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
   return [
     db
       .prepare(`INSERT INTO orders (id, queue_prefix, queue_seq, business_day, source, service, status, note, subtotal, discount, total,
-                  pay_method, received, device_id, created_at, delivery_fee)
+                  pay_method, received, device_id, created_at, delivery_fee, unpaid, pickup_at, pickup_name, pickup_phone, promo, slip_id)
                 SELECT ?1, ?2, COALESCE(?3, (SELECT COALESCE(MAX(queue_seq), 0) + 1 FROM orders WHERE business_day = ?4 AND queue_prefix = ?2)),
-                  ?4, ?5, ?6, 'waiting', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15`)
+                  ?4, ?5, ?6, 'waiting', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21`)
       .bind(o.id, local ? 'A' : 'B', local ? Number(o.queueNo.slice(1)) : null, bizDay, o.source, o.service, o.note,
-        o.subtotal, o.discount, o.total, o.payMethod, o.received, op.deviceId, at, o.delivery?.fee ?? 0),
+        o.subtotal, o.discount, o.total, o.payMethod, o.unpaid ? null : o.received, op.deviceId, at, o.delivery?.fee ?? 0,
+        +o.unpaid, o.pickup?.at ?? null, o.pickup?.name ?? '', o.pickup?.phone ?? '', o.promo, o.slip ?? null),
     db
       .prepare(`INSERT INTO order_items (order_id, position, line_id, product_id, name, unit_price, qty, note, amount)
                 SELECT ?1, key, value ->> 'id', value ->> 'productId', value ->> 'name', value ->> 'unitPrice', value ->> 'qty',
@@ -142,20 +145,20 @@ function opStatements(db: D1Database, op: ParsedOp, at: string, bizDay: string):
                 SELECT ?1, l.key, x.key, x.value ->> 'optionId', x.value ->> 'groupName', x.value ->> 'name', x.value ->> 'priceDelta'
                 FROM json_each(?2) l, json_each(l.value, '$.options') x`)
       .bind(o.id, items),
-    db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) VALUES (?, 'sale', ?, ?, ?, ?)`)
-      .bind(o.id, o.payMethod, o.total, at, bizDay),
+    ...(o.unpaid ? [] : [db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) VALUES (?, 'sale', ?, ?, ?, ?)`)
+      .bind(o.id, o.payMethod, o.total, at, bizDay)]),
     ...(o.delivery ? [
-      db.prepare(`INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position, pin_lat, pin_lng, sold_meters, pin_meters, code)
-                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, lower(hex(randomblob(16))))`)
+      db.prepare(`INSERT INTO deliveries (order_id, day, depart, name, phone, address, map_url, position, pin_lat, pin_lng, sold_meters, pin_meters, pin_note, code)
+                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, lower(hex(randomblob(16))))`)
         .bind(o.id, o.delivery.day, o.delivery.depart, o.delivery.name, o.delivery.phone, o.delivery.address, o.delivery.mapUrl, Date.parse(at),
-          o.delivery.pin?.lat ?? null, o.delivery.pin?.lng ?? null, o.delivery.meters ?? null),
+          o.delivery.pin?.lat ?? null, o.delivery.pin?.lng ?? null, o.delivery.meters ?? null, o.delivery.pinNote ?? ''),
     ] : []),
     // ลูกค้าจ่ายเงินแล้ว บิลจึงต้องเข้าเสมอ แม้แต้มถูกใช้จากอีกเครื่องไปก่อน แต้มจะติดลบแทน
     ...(o.member ? [
       db.prepare(`INSERT INTO members (id, phone, name, joined_at, joined_day) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?)
                   ON CONFLICT (phone) DO UPDATE SET name = excluded.name WHERE members.name = ''`).bind(o.member.phone, o.member.name, at, bizDay),
-      db.prepare('UPDATE orders SET member_id = (SELECT id FROM members WHERE phone = ?), points_used = ?, points_earned = ? WHERE id = ?')
-        .bind(o.member.phone, o.member.used, o.member.earned, o.id),
+      db.prepare('UPDATE orders SET member_id = (SELECT id FROM members WHERE phone = ?), points_used = ?, points_earned = ?, points_kind = ? WHERE id = ?')
+        .bind(o.member.phone, o.member.used, o.member.earned, o.member.kind, o.id),
     ] : []),
     ...(o.table && o.service === 'dine_in' ? [setTable(db, o.id, o.table)] : []),
   ];
@@ -178,6 +181,7 @@ type OrderRow = {
   received: number | null; created_at: string; done_at: string | null; cancel_reason: string | null; lines: string;
   points_used: number; points_earned: number; member_phone: string | null; member_name: string | null;
   delivery: string | null; table_id: string | null; table_name: string | null;
+  unpaid: number; pickup_at: string | null; pickup_name: string; pickup_phone: string; promo: string; slip_id: string | null; points_kind: PointMode;
 };
 
 /** รวมรายการย่อยเป็น JSON ในคำสั่งเดียว */
@@ -201,18 +205,42 @@ export async function selectOrders(db: D1Database, tail: string, ...binds: unkno
     id: r.id, queueNo: formatQueueNo(r.queue_prefix, r.queue_seq), businessDay: r.business_day, source: r.source, service: r.service,
     status: r.status, lines: JSON.parse(r.lines) as CartLine[], note: r.note, subtotal: r.subtotal, discount: r.discount, total: r.total,
     payMethod: r.pay_method, received: r.received, createdAt: r.created_at, doneAt: r.done_at, cancelReason: r.cancel_reason,
-    member: r.member_phone === null ? null : { phone: r.member_phone, name: r.member_name!, used: r.points_used, earned: r.points_earned },
+    member: r.member_phone === null ? null : { phone: r.member_phone, name: r.member_name!, used: r.points_used, earned: r.points_earned, ...(r.points_kind === 'cup' && { kind: 'cup' as const }) },
     table: r.table_id === null ? null : { id: r.table_id, name: r.table_name! },
     ...(r.delivery && { delivery: JSON.parse(r.delivery) as Delivery }),
+    ...(r.pickup_at && { pickup: { at: r.pickup_at, name: r.pickup_name, phone: r.pickup_phone } }),
+    ...(r.unpaid === 1 && { unpaid: true }), ...(r.slip_id && { slip: r.slip_id }), ...(r.promo && { promo: r.promo }),
   }));
 }
 
-/** รวมบิลจัดส่งของวันนี้ทุกใบ และบิลเก่าที่ยังส่งไม่สำเร็จ */
+/** รวมบิลจัดส่งของวันนี้ทุกใบ บิลเก่าที่ยังส่งไม่สำเร็จ และบิลที่ยังไม่ได้รับเงิน */
 export async function getQueue(db: D1Database): Promise<Order[]> {
   const cutoff = (await db.prepare('SELECT day_cutoff FROM settings WHERE id = 1').first<string>('day_cutoff'))!;
-  return selectOrders(db, `WHERE o.status = 'waiting' OR (o.status = 'done' AND (o.done_at >= ?1
+  return selectOrders(db, `WHERE o.status = 'waiting' OR (o.status = 'done' AND (o.done_at >= ?1 OR o.unpaid = 1
       OR o.id IN (SELECT order_id FROM deliveries WHERE status <> 'delivered' UNION ALL SELECT order_id FROM deliveries WHERE day >= ?2)))
     ORDER BY o.created_at, o.id`, new Date(Date.now() - 30 * 60000).toISOString(), businessDay(new Date(), cutoff));
+}
+
+/** รับเงินของบิลที่เข้าคิวไปก่อน จะกี่ใบก็ได้ กดซ้ำไม่นับซ้ำ total กันยอดเปลี่ยนหลังลูกค้าจ่าย */
+export async function settleBills(db: D1Database, args: unknown) {
+  const a = z.object({ ids: z.array(id).min(1).max(100), payMethod: z.enum(['cash', 'promptpay']), total: money, ask: id.nullish() }).parse(args);
+  const ids = JSON.stringify(a.ids);
+  const due = `unpaid = 1 AND status <> 'cancelled' AND id IN (SELECT value FROM json_each(?1))`;
+  const sum = await db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(total), 0) total FROM orders WHERE ${due}`).bind(ids).first<{ n: number; total: number }>();
+  if (sum!.n === 0 || sum!.total !== a.total) throw new Refused('BILLS_CHANGED');
+  const cutoff = (await db.prepare('SELECT day_cutoff FROM settings WHERE id = 1').first<string>('day_cutoff'))!;
+  const now = new Date();
+  await db.batch([
+    db.prepare(`INSERT INTO payments (order_id, kind, method, amount, at, business_day) SELECT id, 'sale', ?2, total, ?3, ?4 FROM orders WHERE ${due} ON CONFLICT DO NOTHING`)
+      .bind(ids, a.payMethod, now.toISOString(), businessDay(now, cutoff)),
+    db.prepare(`UPDATE orders SET unpaid = 0, pay_method = ?2, received = CASE WHEN ?2 = 'cash' THEN total END, slip_id = COALESCE((SELECT id FROM slips WHERE id = ?3), slip_id) WHERE ${due}`).bind(ids, a.payMethod, a.ask ?? null),
+    // จ่ายแล้ว คำขอเช็คบิลของโต๊ะเดียวกันจบไปด้วย ยกเว้นเรียกพนักงาน
+    db.prepare(`UPDATE table_asks SET status = 'done' WHERE status = 'open' AND kind <> 'staff' AND table_id IN (SELECT table_id FROM order_tables WHERE order_id IN (SELECT value FROM json_each(?1)))
+        AND NOT EXISTS (SELECT 1 FROM orders o JOIN order_tables t ON t.order_id = o.id WHERE t.table_id = table_asks.table_id AND o.unpaid = 1 AND o.status <> 'cancelled')`).bind(ids),
+    ...(a.ask ? [db.prepare(`UPDATE table_asks SET status = 'done' WHERE id = ? AND status = 'open'`).bind(a.ask)] : []),
+    db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1'),
+  ]);
+  return { ok: true };
 }
 
 export async function getOrder(db: D1Database, args: unknown): Promise<Order> {

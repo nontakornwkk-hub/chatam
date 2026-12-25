@@ -108,9 +108,9 @@ export const lineOffer = (s: SettingsRow, kind: 'out' | 'done', linked: boolean)
 export const isLinked = async (db: D1Database, orderId: string) => (await db.prepare('SELECT 1 x FROM line_links WHERE order_id = ?').bind(orderId).first()) !== null;
 
 /** ลูกค้าที่ล็อกอินและเป็นเพื่อนกับร้านได้แจ้งเตือนเอง LINE บอกโปรไฟล์เฉพาะคนที่เป็นเพื่อน */
-export async function followOrder(db: D1Database, env: Call, orderId: string, userId: string) {
+export async function followOrder(db: D1Database, env: Call, orderId: string, userId: string, kind: 'out' | 'done') {
   const s = await read(db);
-  if (!lineOffer(s, 'done', false)) return;
+  if (!lineOffer(s, kind, false)) return;
   await line(env, s.line_token, 'GET', `/v2/bot/profile/${encodeURIComponent(userId)}`);
   await db.prepare('INSERT INTO line_links (order_id, user_id, at) VALUES (?, ?, ?) ON CONFLICT (order_id) DO NOTHING').bind(orderId, userId, new Date().toISOString()).run();
 }
@@ -147,7 +147,7 @@ export async function lineHook(db: D1Database, body: ArrayBuffer, signature: str
 /** จำว่าบิลนี้ใครขอแจ้งเตือน คนล่าสุดได้ไป แล้วคืนข้อความตอบ */
 async function link(db: D1Database, code: string, userId: string, s: SettingsRow, origin: string): Promise<string> {
   const found = await db.prepare(`SELECT order_id id, 1 ship FROM deliveries WHERE code = ?1 AND day >= date('now', '+7 hours', '-2 days')
-      UNION ALL SELECT id, 0 FROM table_orders WHERE id = ?1 AND status IN ('sent', 'accepted') LIMIT 1`).bind(code).first<{ id: string; ship: number }>();
+      UNION ALL SELECT id, kind = 'delivery' FROM table_orders WHERE id = ?1 AND status IN ('sent', 'accepted') LIMIT 1`).bind(code).first<{ id: string; ship: number }>();
   const [bill] = found ? await selectOrders(db, 'WHERE o.id = ?', found.id) : [];
   if (!found || bill?.status === 'cancelled') return 'ไม่พบออเดอร์นี้ หรือออเดอร์จบไปแล้ว';
   const left = found.ship ? (await db.prepare('SELECT 1 x FROM delivery_rounds r JOIN deliveries d ON d.day = r.day AND d.depart = r.depart WHERE d.order_id = ? AND r.departed_at IS NOT NULL').bind(found.id).first()) !== null : bill?.status === 'done';
@@ -159,7 +159,7 @@ async function link(db: D1Database, code: string, userId: string, s: SettingsRow
   return [
     `${s.shop_name}${bill ? ` บิล ${bill.queueNo}` : ''}`, news,
     ...(bill ? ['', ...bill.lines.map((l) => `${l.name} x${l.qty}`), `รวม ${formatBaht(bill.total)} บาท`] : []),
-    ...(found.ship ? ['', `ดูสถานะ ${origin}${trackPath(code)}`] : []),
+    ...(bill?.delivery?.code ? ['', `ดูสถานะ ${origin}${trackPath(bill.delivery.code)}`] : []),
   ].join('\n').slice(0, 4900);
 }
 

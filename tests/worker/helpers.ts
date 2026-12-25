@@ -44,3 +44,5 @@ export const cancelOp = (orderId: string, reason = 'กดผิด', at = new D
   ({ opId: crypto.randomUUID(), at, kind: 'cancel_order', orderId, reason });
 export const statusOp = (orderId: string, status: 'waiting' | 'done'): Op =>
   ({ opId: crypto.randomUUID(), at: new Date().toISOString(), kind: 'set_status', orderId, status });
+/** หัวไฟล์ JPEG ใช้แทนรูปสลิป */
+export const JPEG = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3));

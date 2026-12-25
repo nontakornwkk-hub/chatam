@@ -14,10 +14,13 @@ const RECENT = 'COALESCE(MAX(o.created_at), m.joined_at) DESC, m.id';
 const THAI_NAME = `CASE WHEN m.name GLOB '[เ-ไ]*' THEN substr(m.name, 2, 1) || substr(m.name, 1, 1) || substr(m.name, 3) ELSE lower(m.name) END`;
 const ORDER: Record<MemberSort, string> = { recent: RECENT, points: `points DESC, ${RECENT}`, name: `m.name = '', ${THAI_NAME}, ${RECENT}` };
 
+/** แต้มของบิล o ในแบบที่ร้านใช้อยู่ แต้มที่ใช้หักทันที แต้มใหม่เข้าเมื่อจ่ายแล้ว */
+export const POINTS = `COALESCE(SUM(CASE WHEN o.points_kind = (SELECT points_mode FROM settings) THEN CASE o.unpaid WHEN 1 THEN 0 ELSE o.points_earned END - o.points_used END), 0)`;
+
 /** บิลที่ยกเลิกไม่นับ แต้มที่ได้และที่ใช้จึงกลับคืนเอง */
 async function select(db: D1Database, where: string, sort: MemberSort, ...binds: unknown[]): Promise<Member[]> {
   const { results } = await db
-    .prepare(`SELECT m.*, COALESCE(SUM(o.points_earned - o.points_used), 0) points, COUNT(o.id) bills, COALESCE(SUM(o.total), 0) spent, MAX(o.created_at) last_at, l.name line_name, l.picture line_picture
+    .prepare(`SELECT m.*, ${POINTS} points, COUNT(o.id) bills, COALESCE(SUM(o.total), 0) spent, MAX(o.created_at) last_at, l.name line_name, l.picture line_picture
       FROM members m LEFT JOIN line_customers l ON l.member_id = m.id LEFT JOIN orders o ON o.member_id = m.id AND o.status <> 'cancelled'
       WHERE ${where} GROUP BY m.id ORDER BY ${ORDER[sort]} LIMIT 200`)
     .bind(...binds).all<Row>();
@@ -68,7 +71,7 @@ export async function deleteMember(db: D1Database, args: unknown) {
     db.prepare(`DELETE FROM line_links WHERE user_id ${theirs}`).bind(m.id),
     db.prepare(`UPDATE table_orders SET line_user = NULL WHERE line_user ${theirs}`).bind(m.id),
     db.prepare('DELETE FROM line_customers WHERE member_id = ?').bind(m.id),
-    db.prepare('UPDATE orders SET member_id = NULL WHERE member_id = ?').bind(m.id),
+    db.prepare(`UPDATE orders SET member_id = NULL, pickup_name = '', pickup_phone = '' WHERE member_id = ?`).bind(m.id),
     db.prepare('DELETE FROM members WHERE id = ?').bind(m.id),
   ]);
   return { ok: true };

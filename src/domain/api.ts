@@ -3,10 +3,11 @@ import type { LineSettings } from './line';
 import type { PointRules } from './member';
 import type { Satang } from './money';
 import type { ServiceType } from './order';
+import type { Banner, PickupRules, Promo } from './shop';
 import type { ShopTable } from './table';
 
 /** รูปแบบข้อมูลที่เว็บและเซิร์ฟเวอร์ใช้ร่วมกัน */
-export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules; map?: MapSettings; /** รับออเดอร์จากลูกค้าที่สแกน QR */ qrOpen?: boolean; line?: LineSettings };
+export type Settings = { shopName: string; promptpayId: string; dayCutoff: string; warnMin: number; lateMin: number; points: PointRules; delivery?: DeliveryRules; map?: MapSettings; /** รับออเดอร์จากลูกค้าที่สแกน QR */ qrOpen?: boolean; line?: LineSettings; pickup?: PickupRules; promos?: Promo[]; banners?: Banner[] };
 export type Device = { id: string; name: string; isMain: boolean };
 export type Category = { id: string; name: string; sort: number };
 export type Product = {
@@ -18,7 +19,12 @@ export type Product = {
   imageId: string | null;
   sort: number;
   optionGroupIds: string[];
+  /** คำอธิบายและป้ายที่ลูกค้าเห็น */
+  detail?: string;
+  badge?: ProductBadge;
 };
+export const BADGES = { new: 'ใหม่', value: 'คุ้ม' } as const;
+export type ProductBadge = keyof typeof BADGES | '';
 export type OptionGroup = {
   id: string;
   name: string;

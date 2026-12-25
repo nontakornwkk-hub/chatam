@@ -82,9 +82,9 @@ it('reports what members bought', async () => {
 });
 it('keeps the point rules with the shop settings', async () => {
   const rules = async () => (await rpc<Bootstrap>('get_bootstrap')).settings.points;
-  expect(await rules()).toEqual({ on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 });
+  expect(await rules()).toEqual({ on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'baht', cups: 10 });
   await rpc('save_point_rules', { on: false, earnPer: 2000, redeemPoints: 50, redeemValue: 2500 });
-  expect(await rules()).toEqual({ on: false, earnPer: 2000, redeemPoints: 50, redeemValue: 2500 });
+  expect(await rules()).toEqual({ on: false, earnPer: 2000, redeemPoints: 50, redeemValue: 2500, mode: 'baht', cups: 10 });
   expect((await post('save_point_rules', { on: true, earnPer: 0, redeemPoints: 1, redeemValue: 100 })).status).toBe(400);
   await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000 });
 });
@@ -108,4 +108,22 @@ it('pins members for every device, and sorts the list', async () => {
   await rpc('pin_member', { id: 'm1', pinned: false });
   expect(await ids({ pinned: true })).toEqual([]);
   expect((await post('list_members', { sort: 'phone' })).status).toBe(400);
+});
+it('keeps drink points apart from baht points', async () => {
+  await apply(createOp(sale(0, 5)));
+  await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'cup', cups: 10 });
+  expect((await find())!.points).toBe(0);
+  const cups = order({ member: { phone: '0812345678', name: 'เมย์', used: 0, earned: 3, kind: 'cup' } });
+  await apply(createOp(cups));
+  expect((await find())!.points).toBe(3);
+  expect((await rpc<Order>('get_order', { id: cups.id })).member).toMatchObject({ earned: 3, kind: 'cup' });
+  await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'baht', cups: 10 });
+  expect((await find())!.points).toBe(5);
+});
+it('gives points only once the bill is paid', async () => {
+  const o = order({ unpaid: true, received: null, member: { phone: '0812345678', name: 'เมย์', used: 0, earned: 5 } });
+  await apply(createOp(o));
+  expect((await find())!.points).toBe(0);
+  await rpc('settle_bills', { ids: [o.id], payMethod: 'cash', total: o.total });
+  expect((await find())!.points).toBe(5);
 });

@@ -1,8 +1,9 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Bootstrap } from '../../src/domain/api';
-import type { LineClaim, LineCustomer } from '../../src/domain/line';
+import type { LineClaim, LineCustomer, PastBill } from '../../src/domain/line';
 import type { Member } from '../../src/domain/member';
+import type { Quote, Slots } from '../../src/domain/shop';
 import type { CustomerOrder, ShopMenu, TableOrder } from '../../src/domain/table-order';
 import app from '../../worker/index';
 import { asOwner, count, statusOp } from './helpers';
@@ -50,7 +51,8 @@ async function place(cookie = '') {
   await shop('order', { code, id, lines: [{ productId: 'tea', optionIds: [], qty: 1, note: '' }], note: '', payMethod: 'cash', total: 4000 }, cookie);
   return id;
 }
-const accept = (id: string) => rpc('accept_table_order', { id, payMethod: 'cash', deviceId: 'd1' });
+const accept = (id: string) => rpc('accept_table_order', { id, deviceId: 'd1' });
+const pay = (id: string, total = 4000) => rpc('settle_bills', { ids: [id], payMethod: 'cash', total });
 const members = async () => (await rpc<{ members: Member[] }>('list_members')).members;
 const claims = () => rpc<LineClaim[]>('line_claims');
 const setup = () => rpc('save_line', { loginId: '1234567890', loginSecret: SECRET, ...TEXTS });
@@ -109,7 +111,7 @@ it('signs a customer in with LINE and shows their own picture', async () => {
   expect(set).toMatch(/HttpOnly/i);
   const cookie = await login();
   expect(forms[0]).toMatchObject({ grant_type: 'authorization_code', client_secret: SECRET });
-  expect(await me(cookie)).toEqual({ name: 'เมย์', picture: 'https://profile.line-scdn.net/U1', state: 'new', phone: null, points: null });
+  expect(await me(cookie)).toEqual({ name: 'เมย์', picture: 'https://profile.line-scdn.net/U1', state: 'new', phone: null, points: null, addresses: [], alerts: null });
   expect(await count('SELECT COUNT(*) n FROM line_sessions WHERE token = ?', cookie.split('=')[1])).toBe(0);
   await shop('leave', {}, cookie);
   expect(await me(cookie)).toBeNull();
@@ -147,11 +149,14 @@ it('makes a new phone a member at once and gives points when the money is in', a
   const before = await place(cookie);
   await accept(before);
   await shop('join', { phone: PHONE }, cookie);
+  expect((await me(cookie))!.points).toBe(0);
+  await pay(before);
   expect(await me(cookie)).toMatchObject({ state: 'member', phone: PHONE, points: 4 });
   const id = await place(cookie);
   expect((await rpc<TableOrder[]>('list_table_orders'))[0]!.customer).toEqual({ name: 'เมย์', picture: 'https://profile.line-scdn.net/U1', waiting: false });
   expect((await me(cookie))!.points).toBe(4);
   await accept(id);
+  await pay(id);
   expect((await me(cookie))!.points).toBe(8);
   await accept(await place());
   expect((await me(cookie))!.points).toBe(8);
@@ -163,7 +168,9 @@ it('asks the owner before joining a phone that already has points', async () => 
   const cookie = await login();
   await shop('join', { phone: PHONE }, cookie);
   expect(await me(cookie)).toMatchObject({ state: 'waiting', phone: PHONE, points: null });
-  await accept(await place(cookie));
+  const early = await place(cookie);
+  await accept(early);
+  await pay(early);
   expect((await members())[0]).toMatchObject({ points: 0, line: null });
   const [claim] = await claims();
   expect(claim).toEqual({ userId: 'U1', name: 'เมย์', picture: 'https://profile.line-scdn.net/U1', memberName: 'พี่เมย์', phone: PHONE });
@@ -201,6 +208,41 @@ it('tells a signed-in friend the food is done without asking, and leaves others 
   line.friend = false;
   expect(await linked(await place(cookie))).toBe(false);
   expect(await linked(await place())).toBe(false);
+});
+it('keeps the name, addresses and alert switch of a signed-in customer', async () => {
+  await rpc('save_line', { secret: SECRET, token: TOKEN, loginId: '1234567890', loginSecret: SECRET, ...TEXTS });
+  const cookie = await login();
+  const addresses = [{ id: 'a', label: 'บ้าน', text: '12 ถนนไทยจังโหลน', pin: { lat: 6.64, lng: 100.42 }, note: '' }];
+  await shop('profile', { name: 'มินตรา', alerts: false, addresses }, cookie);
+  expect(await me(cookie)).toMatchObject({ name: 'มินตรา', alerts: false, addresses });
+  const id = await place(cookie);
+  expect((await shop<CustomerOrder[]>('orders', { ids: [id] }))[0]!.line!.linked).toBe(false);
+  await login(); // ชื่อใน LINE ต้องไม่ทับชื่อที่ตั้งเอง
+  expect((await me(cookie))!.name).toBe('มินตรา');
+  expect((await fetchApp('/api/shop/profile', json({ name: 'x', alerts: true, addresses: [] }))).status).toBe(409);
+  expect(await shop('history', {})).toEqual([]);
+});
+it('gives a free drink for ten points, and never spends the same points twice', async () => {
+  await setup();
+  await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'cup', cups: 2 });
+  await rpc('save_pickup', { on: true, ship: true, from: '04:00', to: '03:50', step: 10, capacity: 500, pieceMin: 0 });
+  const cookie = await login();
+  await shop('join', { phone: PHONE }, cookie);
+  for (let i = 0; i < 2; i++) { const id = await place(cookie); await accept(id); await pay(id); }
+  expect((await me(cookie))!.points).toBe(2);
+  const lines = [{ productId: 'tea', optionIds: [], qty: 2, note: '' }];
+  const quote = () => shop<Quote>('quote', { kind: 'pickup', lines, usePoints: true }, cookie);
+  expect(await quote()).toMatchObject({ reward: 4000, total: 4000, earned: 1 });
+  const { pickup: [slot] } = await shop<Slots>('slots', {});
+  const id = crypto.randomUUID();
+  expect(await shop('order', { code: 'shop', id, kind: 'pickup', lines, note: '', payMethod: 'cash', total: 4000, usePoints: true, slot, contact: { name: 'เมย์', phone: PHONE } }, cookie)).toEqual({ ok: true });
+  expect(await quote()).toMatchObject({ reward: 0, total: 8000 });
+  await accept(id);
+  expect((await me(cookie))!.points).toBe(0);
+  await pay(id);
+  expect((await me(cookie))!.points).toBe(1);
+  expect((await shop<PastBill[]>('history', {}, cookie))[0]).toMatchObject({ id, used: 2, earned: 1, total: 4000 });
+  await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'baht', cups: 10 });
 });
 it('gives no points while the shop has them turned off', async () => {
   await setup();

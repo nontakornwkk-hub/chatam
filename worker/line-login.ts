@@ -2,10 +2,15 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { LineClaim, LineCustomer, LoginResult } from '../src/domain/line';
-import { phone } from './orders';
+import type { CartLine } from '../src/domain/cart';
+import { drinkIds } from '../src/domain/drinks';
+import { earnedFrom, modeOf } from '../src/domain/member';
+import { type Address, MAX_ADDRESSES } from '../src/domain/shop';
+import { getBootstrap } from './catalog';
 import { type Call, type Env, Refused } from './env';
-import { saveMember } from './members';
-import { settingsQuery, type SettingsRow } from './settings';
+import { POINTS, saveMember } from './members';
+import { phone } from './orders';
+import { settingsQuery, type SettingsRow, spotSchema } from './settings';
 
 const TIMEOUT_MS = 8000;
 const SESSION_DAYS = 90;
@@ -81,7 +86,7 @@ export async function finishLogin(c: C) {
   }
 }
 
-type Row = { user_id: string; name: string; picture: string; member_id: string | null; claim_phone: string | null };
+type Row = { user_id: string; name: string; picture: string; member_id: string | null; claim_phone: string | null; nick: string; alerts: number; addresses: string };
 export async function customerOf(db: D1Database, session: string | undefined): Promise<Row | null> {
   if (!session) return null;
   return db.prepare('SELECT c.* FROM line_sessions s JOIN line_customers c ON c.user_id = s.user_id WHERE s.token = ? AND s.expires_at > ?')
@@ -92,20 +97,37 @@ export async function customerOf(db: D1Database, session: string | undefined): P
 export async function me(db: D1Database, _args: unknown, env: Call): Promise<{ me: LineCustomer | null }> {
   const [c, s] = await Promise.all([customerOf(db, env.session), read(db)]);
   if (!c || !loginOn(s)) return { me: null };
-  const m = await db.prepare(`SELECT m.id, m.phone, (SELECT COALESCE(SUM(points_earned - points_used), 0) FROM orders WHERE member_id = m.id AND status <> 'cancelled') points
+  const m = await db.prepare(`SELECT m.id, m.phone, (SELECT ${POINTS} FROM orders o WHERE o.member_id = m.id AND o.status <> 'cancelled') points
       FROM members m WHERE m.id = ?1 OR (?1 IS NULL AND m.phone = ?2)`).bind(c.member_id, c.claim_phone).first<{ id: string; phone: string; points: number }>();
   const state = !m ? 'new' : c.member_id ? 'member' : 'waiting';
-  return { me: { name: c.name, picture: c.picture, state, phone: m?.phone ?? null, points: state === 'member' && s.points_on === 1 ? m!.points : null } };
+  return { me: {
+    name: c.nick || c.name, picture: c.picture, state, phone: m?.phone ?? null, points: state === 'member' && s.points_on === 1 ? m!.points : null,
+    addresses: JSON.parse(c.addresses) as Address[], alerts: s.line_ready === 1 && (s.line_out === 1 || s.line_done === 1) ? c.alerts === 1 : null,
+  } };
+}
+
+const addressSchema = z.object({ id: z.string().min(1).max(64), label: z.string().trim().min(1).max(20), text: z.string().trim().min(1).max(300), pin: spotSchema.nullable(), note: z.string().trim().max(120) });
+/** ที่อยู่แรกคือค่าเริ่มต้น */
+export async function saveProfile(db: D1Database, args: unknown, env: Call) {
+  const a = z.object({ name: z.string().trim().min(1).max(60), alerts: z.boolean().nullable(), addresses: z.array(addressSchema).max(MAX_ADDRESSES) }).parse(args);
+  const c = await customerOf(db, env.session);
+  if (!c) throw new Refused('LOGIN');
+  await db.prepare('UPDATE line_customers SET nick = ?, alerts = COALESCE(?, alerts), addresses = ? WHERE user_id = ?')
+    .bind(a.name === c.name ? '' : a.name, a.alerts === null ? null : +a.alerts, JSON.stringify(a.addresses), c.user_id).run();
+  return { ok: true };
 }
 
 /** ผูกแล้วออเดอร์ที่สั่งไว้ก่อนใส่เบอร์ได้แต้มด้วย */
 async function link(db: D1Database, userId: string, memberId: string) {
-  const s = await read(db);
+  const { settings: { points }, ...menu } = await getBootstrap(db);
+  const drinks = drinkIds(menu);
+  const { results } = points.on ? await db.prepare(`SELECT o.id, t.lines, t.total - t.fee paid FROM orders o JOIN table_orders t ON t.id = o.id WHERE o.member_id IS NULL AND t.line_user = ?`)
+    .bind(userId).all<{ id: string; lines: string; paid: number }>() : { results: [] };
   await db.batch([
     db.prepare('UPDATE line_customers SET member_id = NULL WHERE member_id = ?').bind(memberId),
     db.prepare('UPDATE line_customers SET member_id = ?, claim_phone = NULL WHERE user_id = ?').bind(memberId, userId),
-    ...(s.points_on === 1 ? [db.prepare(`UPDATE orders SET member_id = ?1, points_earned = CAST(total / ?2 AS INTEGER)
-        WHERE member_id IS NULL AND id IN (SELECT id FROM table_orders WHERE line_user = ?3)`).bind(memberId, s.points_earn_per, userId)] : []),
+    ...results.map((r) => db.prepare('UPDATE orders SET member_id = ?, points_earned = ?, points_kind = ? WHERE id = ? AND member_id IS NULL')
+      .bind(memberId, earnedFrom(points, JSON.parse(r.lines) as CartLine[], r.paid, drinks), modeOf(points), r.id)),
   ]);
 }
 
@@ -117,7 +139,7 @@ export async function joinWithPhone(db: D1Database, args: unknown, env: Call) {
   if (c.member_id) return { ok: true };
   const id = crypto.randomUUID();
   try {
-    await saveMember(db, { id, phone: a.phone, name: c.name });
+    await saveMember(db, { id, phone: a.phone, name: c.nick || c.name });
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     await db.prepare('UPDATE line_customers SET claim_phone = ? WHERE user_id = ?').bind(a.phone, c.user_id).run();

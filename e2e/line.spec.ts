@@ -144,7 +144,7 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await phone.getByRole('button', { name: 'บันทึกข้อมูล' }).click();
     await expect(phone.getByText('บันทึกแล้ว')).toBeVisible();
     await phone.reload();
-    await expect(phone.getByText('คุณเมย์', { exact: true })).toBeVisible();
+    await expect(phone.getByRole('main').getByText('คุณเมย์', { exact: true })).toBeVisible();
     await expect(phone.getByText('บ้าน · ค่าเริ่มต้น')).toBeVisible();
     await shot('phone-account', phone);
     await phone.setViewportSize({ width: 320, height: 640 });

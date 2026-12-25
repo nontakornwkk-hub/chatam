@@ -1,16 +1,16 @@
 /** ภาพแทนเมนูที่ยังไม่มีรูป แก้วสำหรับเครื่องดื่ม กล่องสำหรับของทอด */
-export function MenuArt({ drink, className = '' }: { drink: boolean; className?: string }) {
+export function MenuArt({ drink, className = '', tint: [cup, lid] = ['#E8772E', '#5A3A22'] }: { drink: boolean; className?: string; /** สีแก้วและฝา */ tint?: readonly [string, string] }) {
   return (
     <svg aria-hidden viewBox="0 0 100 112" className={className}>
       <ellipse cx="50" cy="106" rx="28" ry="4" fill="#000" opacity=".12" />
       {drink ? (
         <>
-          <path d="M20 24h60l-7 80H27z" fill="#E8772E" />
+          <path d="M20 24h60l-7 80H27z" fill={cup} />
           <rect x="29" y="32" width="6" height="56" rx="3" fill="#fff" opacity=".28" />
           <circle cx="50" cy="61" r="11.5" fill="none" stroke="#fff" strokeWidth="3" opacity=".92" />
           <path d="M46 66v-5a5 5 0 0 1 5-5h3v5a5 5 0 0 1-5 5z" fill="#fff" opacity=".92" />
-          <rect x="14" y="18" width="72" height="9" rx="4.5" fill="#5A3A22" />
-          <path d="M21 20v-3a12 12 0 0 1 12-12h34a12 12 0 0 1 12 12v3z" fill="#5A3A22" />
+          <rect x="14" y="18" width="72" height="9" rx="4.5" fill={lid} />
+          <path d="M21 20v-3a12 12 0 0 1 12-12h34a12 12 0 0 1 12 12v3z" fill={lid} />
         </>
       ) : (
         <>

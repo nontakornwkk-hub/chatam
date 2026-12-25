@@ -3,7 +3,7 @@ import { type Alarm, play, TONE_NAMES, type Tone } from '../tables/chime';
 import type { Draft, Form, Problems } from './form';
 import { Card, ToggleRow } from './parts';
 
-const ALARMS: [Alarm, 'toneCash' | 'toneClaim' | 'toneLate', string][] = [['cash', 'toneCash', 'ออเดอร์จ่ายเงินสด'], ['claim', 'toneClaim', 'ลูกค้าแจ้งโอนแล้ว'], ['late', 'toneLate', 'ออเดอร์ล่าช้า']];
+const ALARMS: [Alarm, 'toneCash' | 'toneClaim' | 'toneLate', string][] = [['cash', 'toneCash', 'ออเดอร์ใหม่และคำขอจากโต๊ะ'], ['claim', 'toneClaim', 'ลูกค้าแนบสลิปแล้ว'], ['late', 'toneLate', 'ออเดอร์ล่าช้า']];
 type Props = { form: Form; problems: Problems; set: (change: Draft) => void };
 
 export function SoundSection({ form, problems, set }: Props) {

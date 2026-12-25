@@ -70,7 +70,7 @@ export function TrackApp() {
 const STEPS = ['กำลังทำ', 'ออกส่ง', 'ใกล้ถึง', 'ส่งแล้ว'];
 type Look = { title: string; text: string; tone: string; /** ขั้นที่ถึงแล้ว null คือไม่อยู่ในลำดับปกติ */ step: number | null };
 
-function lookOf(v: DeliveryView, route: RouteLeft | null): Look {
+export function lookOf(v: DeliveryView, route: RouteLeft | null): Look {
   const today = date(v.departAt) === date(Date.now());
   const round = `ออกส่งรอบ ${v.depart}${today ? '' : ` วันที่ ${date(v.departAt)}`}`;
   const ask = v.phone ? 'โทรถามร้านได้เลย' : 'ทักถามร้านได้เลย';
@@ -87,7 +87,7 @@ function lookOf(v: DeliveryView, route: RouteLeft | null): Look {
 }
 
 /** อายุตำแหน่งคิดจากเวลาเซิร์ฟเวอร์ บวกเวลาที่หน้านี้ยังไม่ได้ข้อมูลใหม่ */
-function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: RouteLeft | null; rider: NonNullable<DeliveryView['rider']>; seenAt: string }) {
+export function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: RouteLeft | null; rider: NonNullable<DeliveryView['rider']>; seenAt: string }) {
   const age = Date.parse(v.now) - Date.parse(rider.at) + Math.max(0, useNow().getTime() - Date.parse(seenAt));
   const old = age > OLD_MS;
   return (

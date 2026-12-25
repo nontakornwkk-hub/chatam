@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import type { PointRules } from '../../domain/member';
-import { formatBaht } from '../../domain/money';
+import { needOf, type PointRules, rewardText } from '../../domain/member';
 import { Icon } from '../../ui/Icon';
 import { LineMark } from '../../ui/LineMark';
 
@@ -22,12 +21,12 @@ export const LineAvatar = ({ name, picture, className }: { name: string; picture
 
 /** แถบบอกว่าใกล้แลกได้แค่ไหน */
 export function PointsBar({ points, rules, dark }: { points: number; rules: PointRules; dark?: boolean }) {
-  const share = Math.min(1, Math.max(0, points / rules.redeemPoints));
+  const share = Math.min(1, Math.max(0, points / needOf(rules)));
   const ready = share === 1;
   return (
     <span className="block">
       <span aria-hidden className={`block h-2 overflow-hidden rounded-full ${dark ? 'bg-rail-control' : 'bg-brand-tint'}`}><span className="block h-full rounded-full bg-brand" style={{ width: `${share * 100}%` }} /></span>
-      <span className={`mt-1.5 block text-sm ${ready ? 'font-semibold' : dark ? 'text-stone-300' : 'text-stone-600'}`}>{ready ? `แลกลด ${formatBaht(rules.redeemValue)} บาทได้แล้ว` : `อีก ${rules.redeemPoints - points} แต้ม แลกลด ${formatBaht(rules.redeemValue)} บาท`}</span>
+      <span className={`mt-1.5 block text-sm ${ready ? 'font-semibold' : dark ? 'text-stone-300' : 'text-stone-600'}`}>{ready ? `แลก${rewardText(rules)}ได้แล้ว` : `อีก ${needOf(rules) - points} แต้ม แลก${rewardText(rules)}`}</span>
     </span>
   );
 }

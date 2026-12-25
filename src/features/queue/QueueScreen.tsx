@@ -71,7 +71,7 @@ function Empty({ onSell }: { onSell: () => void }) {
     <div className="card flex h-full min-h-80 flex-col items-center justify-center gap-2 p-8 text-center">
       <span className="mb-2 grid size-20 place-items-center rounded-full bg-white"><Icon name="menu" className="size-10" /></span>
       <p className="text-xl font-bold">ไม่มีออเดอร์ค้าง</p>
-      <p className="text-stone-600">เมื่อรับเงินแล้ว ออเดอร์จะขึ้นที่นี่เอง</p>
+      <p className="text-stone-600">เมื่อขายหรือกดรับออเดอร์แล้ว จะขึ้นที่นี่เอง</p>
       <button className="btn-main mt-3 min-h-14 px-8 text-lg" onClick={onSell}>ไปหน้าขาย</button>
     </div>
   );

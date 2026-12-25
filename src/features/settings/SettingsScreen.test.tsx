@@ -50,9 +50,9 @@ beforeEach(async () => {
   await screen.findByRole('textbox', { name: 'ชื่อร้าน' });
 });
 
-it('shows only the eleven categories that do something', () => {
+it('shows only the twelve categories that do something', () => {
   const nav = screen.getByRole('navigation', { name: 'หมวดตั้งค่า' });
-  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'สถานที่บนแผนที่', 'คิว', 'โต๊ะ', 'LINE', 'เสียง', 'อุปกรณ์']);
+  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['ร้าน', 'สั่งล่วงหน้า', 'รอบส่ง', 'สมาชิกและแต้ม', 'ชำระเงิน', 'จัดส่ง', 'สถานที่บนแผนที่', 'คิว', 'โต๊ะ', 'LINE', 'เสียง', 'อุปกรณ์']);
 });
 
 it('keeps what was typed while looking at another category or another tab', async () => {
@@ -78,7 +78,7 @@ it('saves every changed category with one button, and nothing else', async () =>
   expect((await screen.findByRole('status', { name: 'ผลการบันทึก' })).textContent).toBe('บันทึกแล้ว');
   expect(calls).toEqual([
     ['save_settings', { shopName: 'ชาตาม', promptpayId: '0899999999', dayCutoff: '04:00', warnMin: 5, lateMin: 12 }],
-    ['save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 7000 }],
+    ['save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 7000, mode: 'baht', cups: 10 }],
   ]);
 });
 
@@ -151,7 +151,7 @@ it('keeps the sound choice on this device, even without internet', async () => {
   online = false;
   await go('เสียง');
   fireEvent.change(screen.getByRole('slider', { name: 'ระดับเสียง' }), { target: { value: '90' } });
-  await user.selectOptions(screen.getByRole('combobox', { name: 'ลูกค้าแจ้งโอนแล้ว' }), 'ติ๊งสั้น');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'ลูกค้าแนบสลิปแล้ว' }), 'ติ๊งสั้น');
   await user.click(screen.getByRole('switch', { name: 'เตือนซ้ำทุก 30 วินาที' }));
   await user.click(screen.getByRole('switch', { name: 'ปิดเสียงช่วงเวลาที่กำหนด' }));
   await user.click(button('บันทึกการเปลี่ยนแปลง'));
@@ -190,4 +190,32 @@ it('sends the LINE codes once, hides them, and stops a cut-off one', async () =>
   await screen.findByRole('status', { name: 'ผลการบันทึก' });
   expect(calls[0]).toEqual(['save_line', { secret: 'ab'.repeat(16), token: 'made-up/'.repeat(8), outOn: true, doneOn: true, outText: 'ออกแล้ว', doneText: 'เสร็จแล้ว' }]);
   expect(token.value).toBe('');
+});
+
+it('sets the pickup rounds and a discount code, and refuses rounds that never come', async () => {
+  await go('สั่งล่วงหน้า');
+  fireEvent.change(screen.getByLabelText('รอบสุดท้าย'), { target: { value: '09:00' } });
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(screen.getByText(/รอบสุดท้ายต้องมาหลังรอบแรก/)).toBeTruthy();
+  expect(calls).toEqual([]);
+  fireEvent.change(screen.getByLabelText('รอบสุดท้าย'), { target: { value: '18:00' } });
+  await user.click(button('เพิ่มโค้ด'));
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  expect(calls).toEqual([]); // โค้ดยังว่าง
+  await user.type(box('โค้ด'), 'fries10');
+  await user.type(box('ลดกี่บาท'), '10');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await screen.findByRole('status', { name: 'ผลการบันทึก' });
+  expect(calls).toEqual([
+    ['save_pickup', { on: true, ship: true, from: '10:00', to: '18:00', step: 30, capacity: 10, pieceMin: 2 }],
+    ['save_promos', { promos: [{ code: 'FRIES10', kind: 'baht', value: 1000, min: 0, max: 0, ends: '' }] }],
+  ]);
+});
+
+it('switches points to one per cup', async () => {
+  await go('สมาชิกและแต้ม');
+  await user.click(screen.getByRole('radio', { name: 'แก้วละ 1 แต้ม' }));
+  await retype('ครบกี่แต้มได้ฟรี 1 แก้ว', '8');
+  await user.click(button('บันทึกการเปลี่ยนแปลง'));
+  await waitFor(() => expect(calls[0]?.[1]).toMatchObject({ mode: 'cup', cups: 8 }));
 });

@@ -215,7 +215,7 @@ describe('members', () => {
     reply(() => 120);
     await open();
     await pick();
-    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    await user.click(button('ใช้ 100 แต้ม ลด 50 บาท'));
     expect(total()).toBe('40');
     await user.click(button(/^เงินสด/));
     await user.click(await screen.findByRole('button', { name: 'พอดี' }));
@@ -227,7 +227,7 @@ describe('members', () => {
     reply(() => points);
     await open();
     await pick();
-    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    await user.click(button('ใช้ 100 แต้ม ลด 50 บาท'));
     points = 20;
     await user.click(button(/^เงินสด/));
     expect(await screen.findByText(/ไม่พอแล้ว/)).toBeTruthy();
@@ -238,7 +238,7 @@ describe('members', () => {
     reply(() => 120);
     await open();
     await pick();
-    await user.click(button('ใช้ 100 แต้ม ลด 50'));
+    await user.click(button('ใช้ 100 แต้ม ลด 50 บาท'));
     await user.click(button(/^เงินสด/));
     await user.click(await screen.findByRole('button', { name: 'พอดี' }));
     await user.click(await screen.findByRole('button', { name: 'บิลใหม่' }));

@@ -57,7 +57,7 @@ export function PaymentSheet({ cart, price: current, method, settings, onSold, o
   );
 }
 
-function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onPay: (received: Satang) => void }) {
+export function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onPay: (received: Satang) => void }) {
   const [text, setText] = useState('');
   const typed = parseBaht(text);
   const change = typed === null ? null : changeDue(total, typed);
@@ -82,7 +82,7 @@ function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onPay: (re
   );
 }
 
-function PromptPay({ id, total, busy, onPay }: { id: string; total: Satang; busy: boolean; onPay: () => void }) {
+export function PromptPay({ id, total, busy, onPay }: { id: string; total: Satang; busy: boolean; onPay: () => void }) {
   const [src, setSrc] = useState<string>();
   useEffect(() => void toDataURL(promptPayPayload(id, total), { width: 640, margin: 2 }).then(setSrc), [id, total]);
   return (

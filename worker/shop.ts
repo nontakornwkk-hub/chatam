@@ -126,8 +126,8 @@ export const payloadFor = (settings: Pick<Settings, 'promptpayId'>, total: numbe
 
 const quoteSchema = z.object({ kind: orderKind, lines: linesSchema, promo: z.string().trim().max(20).default(''), usePoints: z.boolean().default(false), pin: spotSchema.nullable().default(null) });
 export async function quoteOrder(db: D1Database, args: unknown, env: Call): Promise<Quote> {
-  const { settings, lines: _lines, member: _member, ...quote } = await priceOrder(db, env, quoteSchema.parse(args));
-  return { ...quote, payload: quote.needPin || quote.far ? null : payloadFor(settings, quote.total) };
+  const { settings, subtotal, discount, fee, total, promo, reward, earned, meters, far, needPin } = await priceOrder(db, env, quoteSchema.parse(args));
+  return { subtotal, discount, fee, total, promo, reward, earned, meters, far, needPin, payload: needPin || far ? null : payloadFor(settings, total) };
 }
 
 /** บิลเก่าของสมาชิกที่ล็อกอิน */

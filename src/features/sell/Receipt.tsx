@@ -3,6 +3,7 @@ import { memberName } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import { type Order, SERVICE_NAMES } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
+import { roundText } from '../queue/round-text';
 
 export function Receipt({ order, shopName }: { order: Order; shopName: string }) {
   const cancelled = order.status === 'cancelled';
@@ -10,10 +11,11 @@ export function Receipt({ order, shopName }: { order: Order; shopName: string })
     <article className="rounded-[1.4rem] border border-stone-200 bg-white p-4">
       <header className="text-center">
         <p className="text-lg font-semibold">{shopName}</p>
-        <p className="text-sm text-stone-600">ใบเสร็จรับเงิน</p>
+        <p className="text-sm text-stone-600">{order.unpaid ? 'ใบแจ้งยอด ยังไม่ได้รับเงิน' : 'ใบเสร็จรับเงิน'}</p>
         <div className="my-3 rounded-2xl bg-brand-tint p-3">
           <p className={`text-3xl leading-tight font-bold ${cancelled ? 'line-through' : ''}`}>{order.queueNo || 'รอเลขคิว'}</p>
           <p className="text-sm">{new Date(order.createdAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })} · {SERVICE_NAMES[order.service]}{order.delivery && ` รอบ ${order.delivery.depart}`}</p>
+          {order.pickup && <p className="mt-1 font-semibold">มารับ {roundText(order.pickup.at)} · {order.pickup.name}</p>}
           {order.table && <p className="mt-1 text-xl font-bold">{tableLabel(order.table)}</p>}
         </div>
         {cancelled && <p className="mb-3 rounded-2xl bg-red-100 p-2 font-semibold text-red-800">ยกเลิกแล้ว: {order.cancelReason}</p>}
@@ -27,13 +29,14 @@ export function Receipt({ order, shopName }: { order: Order; shopName: string })
         ))}
       </ul>
       <dl className="mt-3 space-y-1">
-        {order.discount > 0 && <Row label="ส่วนลด" value={`-${formatBaht(order.discount)}`} />}
+        {order.discount > 0 && <Row label={order.promo ? `ส่วนลด ${order.promo}` : 'ส่วนลด'} value={`-${formatBaht(order.discount)}`} />}
         {order.delivery && <Row label="ค่าส่ง" value={formatBaht(order.delivery.fee)} />}
         <Row label="รวม" value={`${formatBaht(order.total)} บาท`} strong />
-        <Row label={order.payMethod === 'cash' ? 'เงินสด' : 'พร้อมเพย์'} value={formatBaht(order.received ?? order.total)} />
-        {order.received !== null && <Row label="ทอน" value={formatBaht(order.received - order.total)} />}
+        {!order.unpaid && <Row label={order.payMethod === 'cash' ? 'เงินสด' : 'พร้อมเพย์'} value={formatBaht(order.received ?? order.total)} />}
+        {!order.unpaid && order.received !== null && <Row label="ทอน" value={formatBaht(order.received - order.total)} />}
         {order.member && <Row label={memberName(order.member)} value={`${order.member.used > 0 ? `ใช้ ${order.member.used} · ` : ''}ได้ ${order.member.earned} แต้ม`} />}
       </dl>
+      {order.slip && <a className="btn-soft mt-3 w-full" href={`/api/slips/${encodeURIComponent(order.slip)}`} target="_blank" rel="noreferrer">ดูสลิป</a>}
     </article>
   );
 }

@@ -3,7 +3,7 @@ import { getBackend } from '../../backend';
 import type { Settings } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
 import { formatBaht } from '../../domain/money';
-import type { Order } from '../../domain/order';
+import { type Order, owed } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
 import { db } from '../../local/db';
 import { flush } from '../../local/sync';
@@ -53,6 +53,8 @@ export function OrderHistory({ settings }: { settings: Settings }) {
   const sold = orders.filter((o) => o.status !== 'cancelled');
   const sum = (rows: Order[]) => formatBaht(rows.reduce((s, o) => s + o.total, 0));
   const cancelled = orders.length - sold.length;
+  const paid = sold.filter((o) => !o.unpaid);
+  const due = owed(orders);
 
   return (
     <div className="flex h-full gap-3">
@@ -62,9 +64,9 @@ export function OrderHistory({ settings }: { settings: Settings }) {
           <>
             <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               <Tile tone="mint" name="ขายแล้ว" value={`${sold.length} บิล`} note={cancelled > 0 ? `ยกเลิก ${cancelled} บิล` : undefined} />
-              <Tile tone="orange" name="ยอดรวม" value={`฿${sum(sold)}`} note={cancelled > 0 ? 'ไม่รวมบิลที่ยกเลิก' : undefined} />
-              <Tile tone="butter" name="เงินสด" value={`฿${sum(sold.filter((o) => o.payMethod === 'cash'))}`} />
-              <Tile tone="sky" name="พร้อมเพย์" value={`฿${sum(sold.filter((o) => o.payMethod === 'promptpay'))}`} />
+              <Tile tone="orange" name="ยอดรวม" value={`฿${sum(paid)}`} note={due > 0 ? `ยังไม่จ่าย ฿${formatBaht(due)}` : cancelled > 0 ? 'ไม่รวมบิลที่ยกเลิก' : undefined} />
+              <Tile tone="butter" name="เงินสด" value={`฿${sum(paid.filter((o) => o.payMethod === 'cash'))}`} />
+              <Tile tone="sky" name="พร้อมเพย์" value={`฿${sum(paid.filter((o) => o.payMethod === 'promptpay'))}`} />
             </div>
             <ul className="card divide-y divide-stone-200 overflow-hidden">
               {orders.map((o) => (
@@ -72,7 +74,7 @@ export function OrderHistory({ settings }: { settings: Settings }) {
                   <button aria-label={`ดูบิล ${o.queueNo || 'รอเลขคิว'} ${formatBaht(o.total)} บาท ${STATUS[o.status].label}`} aria-current={o === picked} onClick={() => { setPickedId(o.id); setOpen(true); }}
                     className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left -outline-offset-2 active:bg-stone-200 lg:aria-current:bg-brand-tint">
                     <span className="w-18 shrink-0 text-lg font-bold">{o.queueNo || 'รอเลข'}</span>
-                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {PAY[o.payMethod]}{o.table && ` · ${tableLabel(o.table)}`}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
+                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {o.unpaid ? 'ยังไม่จ่าย' : PAY[o.payMethod]}{o.table && ` · ${tableLabel(o.table)}`}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
                     <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-sm font-semibold ${STATUS[o.status].style}`}>{STATUS[o.status].label}</span>
                     <span className={`w-18 shrink-0 text-right text-lg font-semibold tabular-nums ${o.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>{formatBaht(o.total)}</span>
                   </button>

@@ -3,7 +3,9 @@ import { type CustomerOrder, isActive } from '../domain/table-order';
 import { shopCall } from './api';
 
 const KEY = 'chatam-my-orders';
-const KEEP_MS = 12 * 3600_000;
+/** ออเดอร์ล่วงหน้าอาจเป็นของพรุ่งนี้ จึงจำไว้นานกว่าที่โต๊ะแสดง */
+const KEEP_MS = 72 * 3600_000;
+const TABLE_MS = 12 * 3600_000;
 const POLL_MS = 5000;
 type Saved = { id: string; at: number };
 
@@ -45,5 +47,7 @@ export function useOrders() {
     return () => clearInterval(timer);
   }, [waiting, refresh]);
 
-  return { orders, remember, refresh };
+  /** คนต่อไปที่นั่งโต๊ะนี้ด้วยเครื่องเดิมต้องไม่เห็นบิลเมื่อวาน */
+  const recent = useCallback(() => load().filter((s) => Date.now() - s.at < TABLE_MS).map((s) => s.id), []);
+  return { orders, remember, refresh, recent };
 }

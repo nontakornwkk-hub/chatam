@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getBackend } from '../../backend';
-import type { Catalog, Category, Product } from '../../domain/api';
+import { BADGES, type Catalog, type Category, type Product, type ProductBadge } from '../../domain/api';
 import { parseBaht } from '../../domain/money';
 import { EditDialog, Field, nextSort, Pick, Picks, PRICE_PROBLEM } from './form-parts';
 import { GroupDialogs, GroupList, type OpenGroup } from './GroupPicker';
@@ -25,13 +25,15 @@ export function ProductForm({ catalog, row, start, onClose }: FormProps<Product>
   const [categoryId, setCategoryId] = useState(from?.categoryId ?? catalog.categories[0]!.id);
   const [groupIds, setGroupIds] = useState(from?.optionGroupIds ?? []);
   const [openGroup, setOpenGroup] = useState<OpenGroup>(null);
+  const [detail, setDetail] = useState(row?.detail ?? '');
+  const [badge, setBadge] = useState<ProductBadge>(row?.badge ?? '');
   const [photo, setPhoto] = useState<File | null>(null);
   const [imageId, setImageId] = useState(row?.imageId ?? null);
   const [id] = useState(row?.id ?? crypto.randomUUID());
   const amount = parseBaht(price);
   const next = (over: Partial<Product> = {}): Product => ({
     id, name: name.trim(), price: amount ?? 0, categoryId, imageId, soldOut: row?.soldOut ?? false,
-    sort: row?.sort ?? nextSort(catalog.products.filter((p) => p.categoryId === categoryId)), optionGroupIds: groupIds, ...over,
+    sort: row?.sort ?? nextSort(catalog.products.filter((p) => p.categoryId === categoryId)), optionGroupIds: groupIds, detail: detail.trim(), badge, ...over,
   });
   const save = async () => {
     let image: string | null = imageId;
@@ -48,7 +50,7 @@ export function ProductForm({ catalog, row, start, onClose }: FormProps<Product>
   return (
     <>
     <EditDialog title={row ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'} valid={name.trim() !== '' && amount !== null} onSave={save} onClose={onClose}
-      values={[name, price, categoryId, groupIds, imageId, photo?.name]}
+      values={[name, price, categoryId, groupIds, imageId, photo?.name, detail, badge]}
       archive={row ? { label: 'เลิกขาย', warning: `"${row.name}" จะหายจากหน้าขายและหน้านี้ และเอากลับมาเองไม่ได้ บิลเก่าไม่เปลี่ยน ถ้าแค่ของหมดชั่วคราว ให้กดปุ่ม "มีขาย" เป็น "หมด" แทน`,
         run: () => saveRow({ entity: 'product', row: { ...row, archived: true } }) } : undefined}>
       <PhotoPicker photo={photo} imageId={imageId} onPick={setPhoto} onClear={() => { setPhoto(null); if (!photo) setImageId(null); }} />
@@ -56,6 +58,11 @@ export function ProductForm({ catalog, row, start, onClose }: FormProps<Product>
       <Field label="ราคา" prefix="฿" value={price} onChange={setPrice} numeric problem={amount === null && PRICE_PROBLEM} />
       <Picks legend="หมวด">
         {catalog.categories.map((c) => <Pick key={c.id} group="category" label={c.name} checked={categoryId === c.id} onChange={() => setCategoryId(c.id)} />)}
+      </Picks>
+      <Field label="คำอธิบายที่ลูกค้าเห็น เว้นว่างได้" value={detail} onChange={setDetail} maxLength={200} />
+      <Picks legend="ป้ายบนหน้าลูกค้า">
+        <Pick group="badge" label="ไม่ติด" checked={badge === ''} onChange={() => setBadge('')} />
+        {(Object.keys(BADGES) as (keyof typeof BADGES)[]).map((id) => <Pick key={id} group="badge" label={BADGES[id]} checked={badge === id} onChange={() => setBadge(id)} />)}
       </Picks>
       <GroupList catalog={catalog} groupIds={groupIds} onChange={setGroupIds} onOpen={setOpenGroup} />
     </EditDialog>

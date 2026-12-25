@@ -1,40 +1,41 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import type { Product } from '../domain/api';
-import { formatBaht } from '../domain/money';
+import { BADGES, type Product } from '../domain/api';
+import { drinkIds } from '../domain/drinks';
 import type { ShopMenu } from '../domain/table-order';
-import { Icon } from '../ui/Icon';
-import { pastelOf } from '../ui/pastel';
-import { ProductPhoto } from '../ui/ProductPhoto';
+import { MenuArt } from '../ui/MenuArt';
+import { cupOf, pastelOf } from '../ui/pastel';
+import { PHOTOS, Pill, Price } from './ui';
 
 const BEST = 'best';
+const MAX_BEST = 6;
 /** ความสูงของแถบหมวดที่ติดขอบบน */
 const TABS_H = 72;
 
 type Props = { menu: ShopMenu; /** จำนวนในตะกร้าของแต่ละเมนู */ counts: Map<string, number>; onPick: (p: Product) => void; /** ส่วนบนที่เลื่อนหายไปได้ */ children: ReactNode };
 export function MenuList({ menu, counts, onPick, children }: Props) {
   const box = useRef<HTMLElement>(null);
-  const best = menu.bestSellers.flatMap((id) => menu.products.filter((p) => p.id === id)).slice(0, 8);
+  const drinks = drinkIds(menu);
+  const badged = menu.products.filter((p) => p.badge && !p.soldOut);
+  const best = [...new Set([...badged, ...menu.bestSellers.flatMap((id) => menu.products.filter((p) => p.id === id && !p.soldOut))])].slice(0, MAX_BEST);
   const sections = [
-    ...(best.length > 0 ? [{ id: BEST, name: 'ขายดี', products: best }] : []),
+    ...(best.length > 0 ? [{ id: BEST, name: 'แนะนำวันนี้', products: best }] : []),
     ...menu.categories.map((c) => ({ id: c.id, name: c.name, products: menu.products.filter((p) => p.categoryId === c.id) })).filter((s) => s.products.length > 0),
   ];
   const { at, go, tabs } = useSpy(box, sections.map((s) => s.id).join(' '));
-  const card = (p: Product, className: string) => <MenuCard key={p.id} menu={menu} product={p} count={counts.get(p.id) ?? 0} className={className} onPick={() => onPick(p)} />;
+
   return (
-    <main ref={box} className="relative min-h-0 flex-1 overflow-y-auto pb-4">
+    <main ref={box} className="relative min-h-0 flex-1 overflow-y-auto pb-28 [scrollbar-width:none]">
       {children}
       {sections.length > 1 && (
-        <div ref={tabs} className="sticky top-0 z-10 flex gap-2 overflow-x-auto bg-white p-3 [scrollbar-width:none]">
+        <div ref={tabs} className="sticky top-0 z-10 flex gap-2 overflow-x-auto bg-white px-4 py-3 [scrollbar-width:none]">
           {sections.map((s) => <button key={s.id} data-tab={s.id} className="chip" aria-pressed={at === s.id} onClick={() => go(s.id)}>{s.name}</button>)}
         </div>
       )}
       {sections.length === 0 && <p className="p-8 text-center text-stone-600">ร้านยังไม่มีเมนู</p>}
       {sections.map((s) => (
         <section key={s.id} data-section={s.id} aria-label={s.name} className="mb-6 last:mb-0" style={{ scrollMarginTop: TABS_H }}>
-          <h2 className="px-5 pb-2 text-xl font-semibold">{s.name}</h2>
-          {s.id === BEST
-            ? <div className="flex gap-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">{s.products.map((p) => card(p, 'w-40 shrink-0'))}</div>
-            : <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3 px-3 max-[343px]:grid-cols-2">{s.products.map((p) => card(p, ''))}</div>}
+          <h2 className="px-4 pb-3 text-xl font-bold">{s.name}</h2>
+          <div className="grid grid-cols-2 gap-2.5 px-4 sm:grid-cols-3">{s.products.map((p) => <MenuCard key={p.id} menu={menu} product={p} drink={drinks.has(p.id)} count={counts.get(p.id) ?? 0} onPick={() => onPick(p)} />)}</div>
         </section>
       ))}
     </main>
@@ -76,22 +77,20 @@ function useSpy(box: RefObject<HTMLElement | null>, ids: string) {
   return { at, go, tabs };
 }
 
-function MenuCard({ menu, product: p, count, className, onPick }: { menu: ShopMenu; product: Product; count: number; className: string; onPick: () => void }) {
+const badgeOf = (menu: ShopMenu, p: Product) => (p.badge ? BADGES[p.badge] : menu.bestSellers.slice(0, 3).includes(p.id) ? 'ขายดี' : null);
+
+function MenuCard({ menu, product: p, drink, count, onPick }: { menu: ShopMenu; product: Product; drink: boolean; count: number; onPick: () => void }) {
+  const badge = badgeOf(menu, p);
+  const dim = p.soldOut ? 'opacity-40 grayscale' : '';
   return (
     <button disabled={p.soldOut || !menu.open} onClick={onPick} style={{ backgroundColor: p.soldOut ? undefined : pastelOf(p.id) }}
-      className={`flex flex-col rounded-[1.75rem] bg-panel p-3 text-left -outline-offset-2 active:brightness-95 disabled:text-stone-600 ${className}`}>
-      <ProductPhoto catalog={menu} product={p} photos="/api/shop/images" className="h-24 w-full rounded-2xl" />
-      <span className="mt-2 w-full px-1 leading-snug font-semibold wrap-break-word">{p.name}</span>{' '}
-      <span className="mt-auto flex min-h-11 w-full items-end justify-between pt-1 pl-1">
-        {p.soldOut ? <span className="rounded-xl bg-red-700 px-3 py-0.5 font-semibold text-white">หมด</span> : (
-          <>
-            <span className="text-xl leading-9 font-bold tabular-nums"><span aria-hidden>฿</span>{formatBaht(p.price)}</span>
-            {menu.open && (count > 0
-              ? <span className="grid h-9 min-w-11 place-items-center rounded-xl bg-brand px-2 text-lg font-bold tabular-nums"><span className="sr-only">ในตะกร้า </span>{count}</span>
-              : <span aria-hidden className="grid h-9 w-11 place-items-center rounded-xl bg-ink text-white"><Icon name="plus" className="size-5" /></span>)}
-          </>
-        )}
-      </span>
+      className="relative flex min-h-41 flex-col items-start overflow-hidden rounded-[1.75rem] bg-panel p-3 text-left leading-snug -outline-offset-2 active:brightness-95 disabled:text-stone-600">
+      {p.imageId ? <img src={`${PHOTOS}/${p.imageId}`} alt="" loading="lazy" className={`absolute right-0 bottom-0 h-[60%] w-[58%] rounded-tl-[1.75rem] object-cover ${dim}`} />
+        : <MenuArt drink={drink} tint={cupOf(p.id)} className={`absolute right-1 bottom-1.5 h-[56%] ${dim}`} />}
+      <span className={`relative font-semibold wrap-break-word ${count > 0 ? 'pr-8' : ''}`}>{p.name}</span>{' '}
+      {badge && !p.soldOut && <span className="relative mt-1"><Pill className="bg-white px-2.5 py-0.5 text-xs">{badge}</Pill></span>}{' '}
+      <span className={`relative mt-auto rounded-xl px-2.5 py-0.5 font-bold ${p.soldOut ? 'bg-red-700 text-white' : 'bg-white'}`}>{p.soldOut ? 'หมด' : <Price v={p.price} />}</span>
+      {count > 0 && <span className="absolute top-2.5 right-2.5 grid h-7 min-w-7 place-items-center rounded-full bg-brand px-1.5 text-sm font-bold tabular-nums"><span className="sr-only">ในตะกร้า </span>{count}</span>}
     </button>
   );
 }

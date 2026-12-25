@@ -1,7 +1,9 @@
 import { formatBaht } from '../../domain/money';
 import { dueLevel, type Order, SERVICE_NAMES } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
+import { formatPhone } from '../../domain/member';
 import { Icon } from '../../ui/Icon';
+import { roundText } from './round-text';
 
 const EDGE = { ok: 'border-white', warn: 'border-amber-400', late: 'border-red-700' };
 const TIME = { ok: 'bg-panel', warn: 'bg-amber-300 text-amber-950', late: 'bg-red-700 text-white' };
@@ -18,7 +20,7 @@ export function OrderCard({ order, now, warnMin, lateMin, cutoff, onDone, onCanc
       <header>
         <div className="flex items-center justify-between gap-2">
           <span className="text-3xl font-bold">{order.queueNo || 'รอเลขคิว'}</span>
-          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{order.delivery ? `ออก ${order.delivery.depart}` : `${minutes} นาที`}{level === 'late' && ' ช้าแล้ว'}</span>
+          <span className={`rounded-xl px-3 py-1 font-semibold ${TIME[level]}`}>{order.delivery ? `ออก ${order.delivery.depart}` : order.pickup ? `รับ ${roundText(order.pickup.at, now.getTime())}` : `${minutes} นาที`}{level === 'late' && ' ช้าแล้ว'}</span>
         </div>
         {showTable && (
           <button className="btn mt-2 min-h-12 w-full justify-between bg-ink px-4 text-white active:bg-stone-700 disabled:opacity-100" disabled={!onTable} onClick={onTable}
@@ -27,10 +29,12 @@ export function OrderCard({ order, now, warnMin, lateMin, cutoff, onDone, onCanc
           </button>
         )}
         <p className="mt-1 flex items-center gap-2">
-          {!showTable && <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{SERVICE_NAMES[order.service]}</span>}
+          {!showTable && <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${order.service === 'dine_in' ? 'bg-rail text-white' : 'bg-brand-tint'}`}>{order.pickup ? 'มารับเอง' : SERVICE_NAMES[order.service]}</span>}
           <span className="text-stone-600">{pieces} ชิ้น</span>
+          {order.unpaid && <span className="rounded-lg bg-butter px-2 py-0.5 text-sm font-semibold">ยังไม่จ่าย</span>}
           <span className="ml-auto font-semibold tabular-nums">฿{formatBaht(order.total)}</span>
         </p>
+        {order.pickup && <p className="mt-1 leading-snug font-semibold wrap-break-word">{order.pickup.name}{order.pickup.phone && <a className="ml-2 inline-flex min-h-11 items-center font-normal underline" href={`tel:${order.pickup.phone}`}>{formatPhone(order.pickup.phone)}</a>}</p>}
       </header>
       <ul className="my-3 divide-y divide-stone-200 rounded-2xl bg-panel px-3">
         {order.lines.map((l) => (

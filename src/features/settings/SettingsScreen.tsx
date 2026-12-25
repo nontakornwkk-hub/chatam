@@ -11,6 +11,8 @@ import { PageHeader } from '../shell/PageHeader';
 import { readSound, saveSound } from '../tables/chime';
 import { MainDevice, SignOut } from './DeviceSection';
 import { type Draft, type Form, readPoints, review, savedForm, type SectionId } from './form';
+import { OnlineSection } from './OnlineSection';
+import { Pick as Choice, Picks } from '../menu/form-parts';
 import { LineFields, LineStatus } from './LineSection';
 import { Card, ToggleRow } from './parts';
 import { SoundSection } from './SoundSection';
@@ -20,6 +22,7 @@ const PinPicker = lazy(() => import('../../map/PinPicker').then((m) => ({ defaul
 
 const SECTIONS: [SectionId, string, string][] = [
   ['shop', 'ร้าน', 'ชื่อ เบอร์ ตำแหน่ง และเวลาเริ่มวันใหม่'],
+  ['online', 'สั่งล่วงหน้า', 'หน้าร้านออนไลน์ รอบมารับ โค้ด และป้าย'],
   ['rounds', 'รอบส่ง', 'เวลาออกส่ง วันที่ส่ง และจำนวนบิล'],
   ['points', 'สมาชิกและแต้ม', 'กติกาการให้และแลกแต้ม'],
   ['payment', 'ชำระเงิน', 'พร้อมเพย์ที่ใช้รับเงิน'],
@@ -92,6 +95,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
       </>
     ),
     rounds: <Card title="รอบส่งประจำ" detail="รอบพิเศษเฉพาะวันเพิ่มได้ในหน้าจัดส่ง"><RoundFields {...parts} /><RulesSummary rules={rules} /></Card>,
+    online: <OnlineSection {...parts} catalog={catalog} />,
     points: <Points {...parts} text={text} />,
     payment: (
       <Card title="พร้อมเพย์" detail="ใช้สร้าง QR ตามยอดบิล ทั้งหน้าขายและหน้าลูกค้า">
@@ -167,13 +171,26 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
   );
 }
 
-type PointsProps = { form: Form; set: (change: Draft) => void; text: (key: 'earn' | 'points' | 'value', label: string, rest: { numeric: boolean }) => ReactNode };
+type PointsProps = { form: Form; set: (change: Draft) => void; text: (key: 'earn' | 'points' | 'value' | 'cups', label: string, rest: { numeric: boolean }) => ReactNode };
 function Points({ form, set, text }: PointsProps) {
   const { earn, points, value } = readPoints(form);
   return (
     <Card title="แต้มสมาชิก">
       <ToggleRow label="สะสมแต้มตอนขาย" detail={form.pointsOn ? 'เปิดอยู่ ใช้กับบิลต่อไป' : 'ปิดอยู่ ปุ่มสมาชิกหายจากหน้าขาย แต้มเดิมยังอยู่ครบ'} checked={form.pointsOn} onChange={(pointsOn) => set({ pointsOn })} />
       {form.pointsOn && (
+        <Picks legend="ให้แต้มแบบไหน">
+          <Choice group="points" label="ตามยอดซื้อ" checked={form.pointsMode === 'baht'} onChange={() => set({ pointsMode: 'baht' })} />
+          <Choice group="points" label="แก้วละ 1 แต้ม" checked={form.pointsMode === 'cup'} onChange={() => set({ pointsMode: 'cup' })} />
+        </Picks>
+      )}
+      {form.pointsOn && <p className="text-sm text-stone-600">แต้มของสองแบบแยกกัน สลับแบบแล้วแต้มเดิมยังอยู่และกลับมาเมื่อสลับกลับ</p>}
+      {form.pointsOn && form.pointsMode === 'cup' && (
+        <>
+          {text('cups', 'ครบกี่แต้มได้ฟรี 1 แก้ว', { numeric: true })}
+          <p className="rounded-2xl bg-white p-4"><b className="font-semibold">นับเฉพาะเครื่องดื่ม</b> ดูจากชื่อหมวดที่มีคำว่า เครื่องดื่ม ชา กาแฟ นม โกโก้ หรือปั่น แก้วฟรีคือแก้วที่ถูกที่สุดในบิล</p>
+        </>
+      )}
+      {form.pointsOn && form.pointsMode === 'baht' && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">{text('earn', 'ได้ 1 แต้มทุก (บาท)', { numeric: true })}{text('points', 'แลกครั้งละ (แต้ม)', { numeric: true })}{text('value', 'ลดให้ (บาท)', { numeric: true })}</div>
           {earn !== null && points !== null && value !== null && (

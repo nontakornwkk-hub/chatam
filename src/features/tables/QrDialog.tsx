@@ -67,7 +67,7 @@ export function QrDialog({ tables, first, settings, onClose }: { tables: ShopTab
             onChange={(v) => void save(async () => { await getBackend().call('set_qr_open', { open: v }); await refreshCatalog(getBackend()); })} />
         </div>
         {isTrial() && <p className="rounded-2xl bg-amber-100 p-3 font-semibold text-amber-950">ตอนนี้ยังเป็นเครื่องทดลอง มือถือสแกนไม่ได้ พิมพ์ไปติดโต๊ะหลังเปิดเว็บจริงแล้ว</p>}
-        {!isPromptPayId(settings.promptpayId) && <p className="rounded-2xl bg-amber-100 p-3 font-semibold text-amber-950">ยังไม่ได้ใส่หมายเลขพร้อมเพย์ในหน้าตั้งค่า ลูกค้าจะจ่ายได้แค่เงินสด</p>}
+        {!isPromptPayId(settings.promptpayId) && <p className="rounded-2xl bg-amber-100 p-3 font-semibold text-amber-950">ยังไม่ได้ใส่หมายเลขพร้อมเพย์ในหน้าตั้งค่า ลูกค้าจะโอนจากมือถือไม่ได้</p>}
         {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-red-100 p-3 font-semibold text-red-900">{error}{!links && <button className="btn-soft" onClick={() => setTries(tries + 1)}>ลองอีกครั้ง</button>}</div>}
         {tables.length > 1 && <div className="flex gap-2 overflow-x-auto">{tables.map((t) => <button key={t.id} className="chip" aria-pressed={t.id === chosen} onClick={() => { setChosen(t.id); setRenewing(false); }}>{tableLabel(t)}</button>)}</div>}
         {qr ? (
@@ -94,8 +94,8 @@ export function QrDialog({ tables, first, settings, onClose }: { tables: ShopTab
               <p className="text-xl font-semibold">{settings.shopName}</p>
               <p className="text-4xl font-bold">{tableLabel(q.table)}</p>
               <img src={q.src} alt="" />
-              <p className="text-xl font-semibold">สแกนเพื่อสั่งและจ่ายเงิน</p>
-              <p>แล้วรอที่โต๊ะได้เลย</p>
+              <p className="text-xl font-semibold">สแกนเพื่อสั่งอาหาร</p>
+              <p>สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p>
             </section>
           ))}
         </div>, document.body)}

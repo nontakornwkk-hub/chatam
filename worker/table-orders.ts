@@ -73,9 +73,10 @@ export async function sendTableOrder(db: D1Database, args: unknown, env: Call) {
   const contact = online ? a.contact : null;
   // โต๊ะจ่ายตอนเช็คบิล ส่วนจัดส่งต้องโอนก่อนเสมอ
   const transfer = online && a.payMethod === 'promptpay';
-  if (online && (!contact || !a.slot || (a.kind === 'delivery' && (!contact.address || !transfer)) || (transfer && !a.slip))) throw new Refused('INVALID', 400);
+  if (online && (!contact || !a.slot || (a.kind === 'delivery' && !contact.address) || (transfer && !a.slip))) throw new Refused('INVALID', 400);
   const priced = await priceOrder(db, env, { kind: a.kind, lines: a.lines, promo: a.promo, usePoints: a.usePoints, pin: contact?.pin ?? null });
   const { settings, lines, total } = priced;
+  if (a.kind === 'delivery' && !transfer && total > 0) throw new Refused('INVALID', 400);
   if (!online && settings.qrOpen === false) throw new Refused('CLOSED');
   if (priced.needPin) throw new Refused('NEED_PIN');
   if (priced.far) throw new Refused('TOO_FAR');

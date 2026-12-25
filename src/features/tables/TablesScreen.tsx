@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import type { Catalog } from '../../domain/api';
-import type { Order } from '../../domain/order';
+import { formatBaht } from '../../domain/money';
+import { type Order, owed } from '../../domain/order';
 import { MAX_TABLES, type ShopTable, TABLE_KINDS, tableLabel } from '../../domain/table';
 import { useCatalog } from '../../local/catalog';
 import { db } from '../../local/db';
@@ -11,6 +12,9 @@ import type { Thumbs, View } from './scene';
 import { Stage, TableButtons } from './Stage';
 import { TableEditor } from './TableEditor';
 import { QrDialog } from './QrDialog';
+import { SettleDialog } from './SettleDialog';
+import { useUnpaid } from './unpaid';
+import { UnpaidList } from './UnpaidList';
 import { useArrange } from './use-arrange';
 import { useFood } from './use-food';
 
@@ -33,6 +37,8 @@ function Tables({ catalog }: { catalog: Catalog }) {
   const table = tables.find((t) => t.id === selected);
   const view = useMemo((): View => ({ tables, selected, food }), [tables, selected, food]);
   const orders = waiting.filter((o) => table && o.table?.id === table.id);
+  const bill = useUnpaid().find((g) => table && g.tableId === table.id);
+  const [settling, setSettling] = useState(false);
   const go = (id: string | null) => { leave(); setDeleting(false); setSelected(id === selected ? null : id); };
   const edit = (t: ShopTable) => { setDeleting(false); change(t); };
 
@@ -51,11 +57,13 @@ function Tables({ catalog }: { catalog: Catalog }) {
           {error && <p role="alert" className="rounded-2xl bg-red-100 p-3 font-semibold text-red-900">{error}</p>}
           {table ? (
             <>
+              {bill && <button className="btn-main min-h-14 w-full justify-between text-lg" onClick={() => setSettling(true)}><span>เช็คบิล{bill.orders.length > 1 && ` ${bill.orders.length} บิล`}</span><span className="tabular-nums">฿{formatBaht(owed(bill.orders))}</span></button>}
               {orders.length > 0 && <ul className="space-y-3">{orders.map((o) => <Waiting key={o.id} order={o} />)}</ul>}
               <TableEditor table={table} thumbs={thumbs} onChange={edit} />
             </>
           ) : (
             <>
+              <UnpaidList tablesOnly />
               <TableButtons view={view} pressed onTap={go} />
               <p className="text-stone-600">{tables.length === 0 ? 'เพิ่มแล้วจะเลือกโต๊ะได้ตอนขายแบบทานที่ร้าน และเลขโต๊ะจะขึ้นในคิว' : 'แตะโต๊ะเพื่อแก้ ลากโต๊ะบนภาพเพื่อย้ายที่'}</p>
             </>
@@ -73,7 +81,7 @@ function Tables({ catalog }: { catalog: Catalog }) {
                   <button className="grid size-12 place-items-center rounded-full bg-ink text-white disabled:bg-stone-200 disabled:text-stone-500" aria-label="เพิ่มที่นั่ง" disabled={table.seats >= TABLE_KINDS[table.kind].max} onClick={() => edit({ ...table, seats: table.seats + 1 })}><Icon name="plus" className="size-5" /></button>
                 </div>
               </div>
-              {orders.length > 0 ? <p className="text-sm text-stone-600">โต๊ะนี้มีออเดอร์ที่ยังทำไม่เสร็จ จึงยังลบไม่ได้</p>
+              {orders.length > 0 || bill ? <p className="text-sm text-stone-600">โต๊ะนี้มีออเดอร์ที่ยัง{orders.length > 0 ? 'ทำไม่เสร็จ' : 'ไม่จ่าย'} จึงยังลบไม่ได้</p>
                 : <button className={`${deleting ? 'btn-danger' : 'btn-soft text-red-700'} min-h-14 w-full`} onClick={() => { if (!deleting) return setDeleting(true); remove(table); setDeleting(false); setSelected(null); }}>{deleting ? 'ยืนยันลบ' : 'ลบโต๊ะ'}</button>}
             </>
           ) : (
@@ -81,6 +89,7 @@ function Tables({ catalog }: { catalog: Catalog }) {
           )}
         </footer>
       </section>
+      {settling && bill && <SettleDialog title={`เช็คบิล${bill.title}`} orders={bill.orders} onClose={() => setSettling(false)} />}
       {qr && <QrDialog tables={tables} first={selected} settings={catalog.settings} onClose={() => setQr(false)} />}
     </div>
   );

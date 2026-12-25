@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { expect, openApp, test } from './fixtures';
+import { slide } from './customer';
 import { startServer } from './server';
 
 const SECRET = '0123456789abcdef0123456789abcdef';
@@ -38,6 +39,7 @@ async function fakeLine() {
 const pictures = (page: Page) => page.route('https://pic.example/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${r.request().url().endsWith('shop') ? '#f28a3c' : '#5b8def'}"/><circle cx="48" cy="38" r="16" fill="#fff"/><path d="M16 96a32 32 0 0 1 64 0z" fill="#fff"/></svg>` }));
 
 test('a customer signs in with LINE, sees their picture, and gets the points of their old membership', async ({ browser }, info) => {
+  test.setTimeout(60_000);
   const line = await fakeLine();
   line.state.active = true;
   const server = await startServer({ signedIn: true, lineUrl: line.url });
@@ -55,8 +57,8 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await rpc('save_member', { id: 'm1', phone: '0812345678', name: 'พี่เมย์' });
     const [{ code }] = await rpc<[{ code: string }]>('table_links');
     await phone.goto(`${url}/t/${code}`);
-    await expect(phone.getByRole('button', { name: /^น้ำเปล่า/ })).toBeVisible();
-    await expect(phone.getByRole('link', { name: /ด้วย LINE/ })).toHaveCount(0);
+    await expect(phone.getByRole('button', { name: 'เริ่มสั่งอาหาร' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'บัญชีของฉัน' })).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'ตั้งค่า', exact: true }).click();
     await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: 'LINE' }).click();
@@ -76,33 +78,42 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await shot('settings-login');
 
     await phone.reload();
-    await expect(phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ })).toBeVisible();
+    const person = phone.getByRole('button', { name: 'บัญชีของฉัน' });
+    const signIn = phone.getByRole('link', { name: 'เข้าสู่ระบบด้วย LINE' });
+    await person.click();
+    await expect(signIn).toBeVisible();
     await shot('phone-offer', phone);
     line.state.cancel = true;
-    await phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ }).click();
-    await expect(phone.getByRole('alert')).toContainText('ยังไม่ได้เข้าสู่ระบบ');
+    await signIn.click();
+    await expect(phone.getByRole('dialog')).toContainText('ยังไม่ได้เข้าสู่ระบบ');
+    await phone.getByRole('button', { name: 'ปิด' }).click();
     expect(phone.url()).toBe(`${url}/t/${code}`);
     line.state.cancel = false;
-    await phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ }).click();
-    const account = phone.getByRole('dialog', { name: 'บัญชีของคุณ' });
-    await expect(account.getByText('เมย์ ใจดี')).toBeVisible();
+    await person.click();
+    await signIn.click();
+    await expect(phone.getByText('คุณเมย์ ใจดี')).toBeVisible();
     await shot('phone-new', phone);
-    await account.getByLabel('เบอร์โทรของคุณ').fill('081-234-5678');
-    await account.getByRole('button', { name: 'เริ่มสะสมแต้ม' }).click();
-    await expect(account.getByRole('status')).toContainText('รอร้านยืนยัน');
-    await expect(account.getByLabel('ใส่ผิด เปลี่ยนเบอร์')).toHaveValue('');
+    await phone.getByLabel('เบอร์โทรของคุณ').fill('081-234-5678');
+    await phone.getByRole('button', { name: 'เริ่มสะสมแต้ม' }).click();
+    await expect(phone.getByRole('status')).toContainText('รอร้านยืนยัน');
+    await expect(phone.getByLabel('ใส่ผิด เปลี่ยนเบอร์')).toHaveValue('');
     await shot('phone-waiting', phone);
-    await account.getByRole('button', { name: 'ปิด' }).click();
+    await phone.getByRole('button', { name: 'กลับ' }).click();
 
-    await phone.getByRole('button', { name: /^น้ำเปล่า/ }).click();
-    await phone.getByRole('button', { name: /^ดูตะกร้า/ }).click();
-    await phone.getByRole('radio', { name: /^เงินสด/ }).check();
-    await phone.getByRole('button', { name: /^สั่งเลย/ }).click();
+    await phone.getByRole('button', { name: 'ดูเมนู' }).or(phone.getByRole('button', { name: 'เริ่มสั่งอาหาร' })).click();
+    await phone.getByRole('button', { name: /^น้ำเปล่า/ }).first().click();
+    await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
+    await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
+    await slide(phone, 'ส่งเข้าครัว');
     await expect(phone.getByText('จะแจ้งทาง LINE เมื่อทำเสร็จ')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: /รอรับเงินสด/ }).click();
+    await page.getByRole('button', { name: /จ่ายตอนเช็คบิล/ }).click();
     await expect(page.getByRole('dialog').getByText('เมย์ ใจดี')).toBeVisible();
     await shot('owner-order');
-    await page.getByRole('button', { name: 'รับเงินสดแล้ว' }).click();
+    await page.getByRole('button', { name: 'รับออเดอร์', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'คิว' }).click();
+    await page.getByRole('button', { name: 'รับเงิน โต๊ะ 1' }).click();
+    await page.getByRole('button', { name: 'พอดี' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'สมาชิก', exact: true }).click();
@@ -116,17 +127,31 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await page.setViewportSize({ width: 390, height: 844 });
     await shot('owner-member-390');
 
+    await phone.goto(`${url}/t/shop`);
+    await phone.getByRole('button', { name: /^\d+ แต้ม$/ }).click();
+    await expect(phone.getByRole('region', { name: 'บัตรสมาชิก' })).toContainText('5แต้มสะสม');
+    await expect(phone.getByRole('region', { name: 'ประวัติการสั่ง' })).toContainText('+5 แต้ม');
+    await shot('phone-points', phone);
+    await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'cup', cups: 10 });
     await phone.reload();
-    const mine = phone.getByRole('button', { name: 'บัญชี LINE เมย์ ใจดี' });
-    await expect(mine).toContainText(/[1-9]\d*แต้ม$/);
-    await shot('phone-member', phone);
-    await mine.click();
+    await expect(phone.getByRole('region', { name: 'บัตรสมาชิก' })).toContainText('อีก 10 แต้ม แลกฟรี 1 แก้ว');
+    await shot('phone-points-cup', phone);
+    await person.last().click();
+    await phone.getByRole('button', { name: '+ เพิ่มที่อยู่' }).click();
+    await phone.getByLabel('ที่อยู่', { exact: true }).fill('99/1 ซอยสุขใจ');
+    await phone.getByRole('button', { name: 'ใช้ที่อยู่นี้' }).click();
+    await phone.getByLabel('ชื่อที่ใช้เรียก').fill('เมย์');
+    await phone.getByRole('button', { name: 'บันทึกข้อมูล' }).click();
+    await expect(phone.getByText('บันทึกแล้ว')).toBeVisible();
+    await phone.reload();
+    await expect(phone.getByText('คุณเมย์', { exact: true })).toBeVisible();
+    await expect(phone.getByText('บ้าน · ค่าเริ่มต้น')).toBeVisible();
     await shot('phone-account', phone);
     await phone.setViewportSize({ width: 320, height: 640 });
-    expect(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await account.getByRole('button', { name: 'ออกจากระบบ' }).click();
-    await expect(phone.getByRole('link', { name: /สะสมแต้มด้วย LINE/ })).toBeVisible();
+    expect(await phone.evaluate(() => [...document.querySelectorAll('main')].every((m) => m.scrollWidth <= m.clientWidth))).toBe(true);
     await shot('phone-320', phone);
+    await phone.getByRole('button', { name: 'ออกจากระบบ' }).click();
+    await expect(signIn).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await server.stop();
@@ -185,10 +210,11 @@ test('connects LINE from the settings page and tells a table customer the food i
     const [{ code }] = await rpc<[{ code: string }]>('table_links');
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'th-TH' })).newPage();
     await phone.goto(`${url}/t/${code}`);
-    await phone.getByRole('button', { name: /^น้ำเปล่า/ }).click();
-    await phone.getByRole('button', { name: /^ดูตะกร้า/ }).click();
-    await phone.getByRole('radio', { name: /^เงินสด/ }).check();
-    await phone.getByRole('button', { name: /^สั่งเลย/ }).click();
+    await phone.getByRole('button', { name: 'เริ่มสั่งอาหาร' }).click();
+    await phone.getByRole('button', { name: /^น้ำเปล่า/ }).first().click();
+    await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
+    await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
+    await slide(phone, 'ส่งเข้าครัว');
     const ask = phone.getByRole('link', { name: 'รับแจ้งเตือนทาง LINE' });
     const chat = new URL((await ask.getAttribute('href'))!);
     expect(chat.pathname).toBe('/R/oaMessage/%40123abc/');
@@ -203,7 +229,7 @@ test('connects LINE from the settings page and tells a table customer the food i
     await shot('customer-on', phone);
 
     const orders = await rpc<{ id: string }[]>('list_table_orders');
-    await rpc('accept_table_order', { id: orders[0]!.id, payMethod: 'cash', deviceId: 'd1' });
+    await rpc('accept_table_order', { id: orders[0]!.id, deviceId: 'd1' });
     await rpc('apply_op', { op: { opId: 'done-1', at: new Date().toISOString(), kind: 'set_status', orderId: orders[0]!.id, status: 'done' } });
     await expect.poll(() => line.state.pushed.length).toBe(1);
     expect(line.state.pushed[0]).toContain('ทำเสร็จแล้ว');

@@ -3,7 +3,8 @@ import { type FormEvent, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import { type Discount, lineTotal } from '../../domain/cart';
 import { feeFor, feeNote } from '../../domain/delivery-fee';
-import { canRedeem, memberName, type PointRules, type SalePrice } from '../../domain/member';
+import { drinkIds } from '../../domain/drinks';
+import { canRedeem, memberName, needOf, type PointRules, rewardText, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
 import { type PayMethod, SERVICE_NAMES } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
@@ -42,7 +43,7 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
           <button className="btn px-2 font-medium active:bg-brand-press" disabled={empty} onClick={() => void cart.hold()}><Icon name="pause" className="size-5" />พักบิล</button>
           <button className="btn px-2 font-medium active:bg-brand-press" aria-label={`บิลที่พักไว้ ${heldCount}`} disabled={heldCount === 0} onClick={() => setDialog('held')}><Icon name="recall" className="size-5" />พักไว้ {heldCount > 0 && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-ink px-1.5 text-sm text-white">{heldCount}</span>}</button>
         </div>
-        {rules.on && (cart.member ? <MemberRow cart={cart} price={price} rules={rules} /> : (
+        {rules.on && (cart.member ? <MemberRow catalog={catalog} cart={cart} price={price} rules={rules} /> : (
           <button aria-label="เลือกสมาชิก" onClick={() => setDialog('member')} className="flex min-h-16 w-full items-center gap-3 rounded-[1.25rem] bg-brand-soft px-2.5 text-left active:bg-brand-tint">
             <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="plus" className="size-5" /></span>
             <span className="leading-snug"><span className="block font-semibold">เลือกสมาชิก</span><span className="block text-sm text-stone-600">สะสมแต้ม · แลกส่วนลด</span></span>
@@ -133,10 +134,10 @@ function QtyButton({ icon, label, disabled, onClick }: { icon: 'plus' | 'minus';
   );
 }
 
-function MemberRow({ cart, price, rules }: { cart: Cart; price: SalePrice; rules: PointRules }) {
+function MemberRow({ catalog, cart, price, rules }: { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules }) {
   const member = cart.member!;
-  const state = canRedeem(cart, rules);
-  const offer = `${rules.redeemPoints} แต้ม ลด ${formatBaht(rules.redeemValue)}`;
+  const state = canRedeem(cart, rules, drinkIds(catalog));
+  const offer = `${needOf(rules)} แต้ม ${rewardText(rules)}`;
   return (
     <div role="group" aria-label="สมาชิกของบิลนี้" className="space-y-2 rounded-[1.4rem] bg-brand-soft p-3">
       <div className="flex items-center gap-2">
@@ -147,7 +148,7 @@ function MemberRow({ cart, price, rules }: { cart: Cart; price: SalePrice; rules
       {state === 'points' && <PointsBar points={member.balance!} rules={rules} />}
       {state === 'ready' && <button className="btn-soft w-full aria-pressed:border-brand aria-pressed:bg-brand" aria-pressed={cart.usePoints} onClick={() => cart.setUsePoints(!cart.usePoints)}>{cart.usePoints && <Icon name="check" className="size-5" />}{cart.usePoints ? `ใช้แล้ว ${offer}` : `ใช้ ${offer}`}</button>}
       {state === 'offline' && <p className="text-sm text-stone-600">แต้มจะเข้าเมื่อส่งบิลแล้ว</p>}
-      {state === 'total' && <p className="text-sm text-stone-600">แลกแต้มได้เมื่อยอดครบ {formatBaht(rules.redeemValue)} บาท</p>}
+      {state === 'total' && <p className="text-sm text-stone-600">{rules.mode === 'cup' ? 'ใส่เครื่องดื่มในบิลก่อน จึงแลกแก้วฟรีได้' : `แลกแต้มได้เมื่อยอดครบ ${formatBaht(rules.redeemValue)} บาท`}</p>}
     </div>
   );
 }

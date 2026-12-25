@@ -1,4 +1,5 @@
 import { type Order, prepTotals } from '../../domain/order';
+import { UnpaidList } from '../tables/UnpaidList';
 
 type Props = { waiting: Order[]; recent: Order[]; now: Date; onUndo: (order: Order) => void };
 
@@ -27,6 +28,7 @@ export function PrepPanel({ waiting, recent, now, onUndo }: Props) {
           ))}
         </ul>
       </section>
+      <UnpaidList className="shrink-0 max-lg:order-1 lg:m-3 lg:mb-0 lg:max-h-[40%] lg:overflow-y-auto" />
       {recent.length > 0 && (
         <section aria-label="เสร็จล่าสุด" className="shrink-0 rounded-[1.6rem] bg-brand-soft p-3 max-lg:order-3 lg:m-3">
           <h2 className="px-1 font-semibold">เสร็จล่าสุด</h2>

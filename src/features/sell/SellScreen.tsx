@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import type { DeliveryDraft } from '../../domain/delivery';
 import { feeFor } from '../../domain/delivery-fee';
+import { drinkIds } from '../../domain/drinks';
 import { priceSale } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
 import type { PayMethod } from '../../domain/order';
@@ -68,7 +69,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
     : active === BEST ? [...best, ...byCategory.filter((p) => !best.includes(p))] : catalog.products.filter((p) => p.categoryId === active);
   const rules = catalog.settings.points ?? POINTS_OFF;
   const rounds = useRounds(catalog);
-  const goods = priceSale(saved, rules);
+  const goods = priceSale(saved, rules, drinkIds(catalog));
   // ของในบิลเปลี่ยนได้หลังใส่ที่อยู่ ค่าส่งจึงคิดใหม่ทุกครั้ง ยกเว้นราคาที่เจ้าของพิมพ์เอง
   const home = saved.delivery;
   const cart = { ...saved, delivery: home && !home.typed ? { ...home, fee: feeFor(rounds.rules, goods.total, home.meters ?? null).fee } : home };

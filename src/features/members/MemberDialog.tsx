@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { AuthError, getBackend } from '../../backend';
-import { type BillMember, formatPhone, type Member, memberName, type MemberSort, parsePhone, type PointRules } from '../../domain/member';
+import { type BillMember, formatPhone, type Member, memberName, type MemberSort, needOf, parsePhone, type PointRules } from '../../domain/member';
 import { Dialog } from '../../ui/Dialog';
 import { Icon, type IconName } from '../../ui/Icon';
 import { pastelOf } from '../../ui/pastel';
@@ -150,7 +150,7 @@ export function MemberDialog({ rules, onPick, onClose }: Props) {
 type RowProps = { member: Member; rules: PointRules; now: number; pinned: boolean; disabled: boolean; onPick: () => void; onPin: () => void };
 function Row({ member: m, rules, now, pinned, disabled, onPick, onPin }: RowProps) {
   const name = memberName(m);
-  const share = Math.min(1, Math.max(0, m.points / rules.redeemPoints));
+  const share = Math.min(1, Math.max(0, m.points / needOf(rules)));
   return (
     <li className="flex items-center rounded-[1.5rem] border border-stone-200 bg-white transition-colors hover:border-brand has-[[data-pick]:active]:border-brand has-[[data-pick]:active]:bg-brand-soft">
       <button data-pick type="button" disabled={disabled} aria-label={`ใช้ ${name} ${m.points} แต้ม${share === 1 ? ' แลกได้' : ''}`} onClick={onPick} className="flex min-h-19 min-w-0 flex-1 items-center gap-3 rounded-[1.5rem] py-2 pl-2.5 text-left max-[359px]:gap-1 max-[359px]:pl-1.5">

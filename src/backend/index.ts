@@ -3,6 +3,8 @@ import { AuthError, type Backend, type Connection, OfflineError, RejectedError }
 
 export * from './types';
 
+/** ออกจาก Cloudflare Access แล้วกลับมาที่หน้าของร้าน */
+const leaveTo = (path: string) => window.location.assign(`/cdn-cgi/access/logout?returnTo=${encodeURIComponent(window.location.origin + path)}`);
 const POLL_MS = 3000;
 const TIMEOUT_MS = 15000;
 
@@ -77,7 +79,8 @@ export function createBackend(): Backend {
       };
     },
     signIn: () => window.location.assign('/auth/start'),
-    signOut: () => window.location.assign('/cdn-cgi/access/logout'),
+    switchAccount: () => leaveTo('/auth/start'),
+    signOut: () => leaveTo('/'),
   };
 }
 

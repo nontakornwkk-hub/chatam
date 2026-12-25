@@ -17,5 +17,7 @@ export interface Backend {
   uploadImage(id: string, file: Blob): Promise<void>;
   onQueueChange(cb: (change: Change) => void | Promise<void>, onConnection?: (c: Connection) => void): () => void;
   signIn(): void;
+  /** ออกจากบัญชีที่เข้าร้านไม่ได้ แล้วเลือกใหม่ */
+  switchAccount(): void;
   signOut(): void;
 }

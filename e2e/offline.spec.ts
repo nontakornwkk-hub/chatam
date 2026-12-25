@@ -131,3 +131,20 @@ test('status badges never cover the tabs on a phone', async ({ page, url, contex
   for (const name of ['ขาย', 'คิว', 'เมนู', 'ยอดขาย', 'ตั้งค่า'])
     await expect(page.getByRole('tab', { name, exact: true })).toBeInViewport({ ratio: 1 });
 });
+
+test('tab names keep apart on every phone size', async ({ page, url }) => {
+  await openApp(page, url);
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const names = await page.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => {
+      const range = document.createRange();
+      range.selectNode([...tab.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!);
+      const { left, right } = range.getBoundingClientRect();
+      return { left, right };
+    }));
+    expect(names).toHaveLength(8);
+    names.slice(1).forEach((name, i) => expect(name.left - names[i]!.right, `ช่องว่างหน้าแท็บที่ ${i + 2} จอ ${width}`).toBeGreaterThanOrEqual(8));
+    expect(names[0]!.left).toBeGreaterThanOrEqual(0);
+    expect(names.at(-1)!.right).toBeLessThanOrEqual(width);
+  }
+});

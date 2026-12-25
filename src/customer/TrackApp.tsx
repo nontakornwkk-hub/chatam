@@ -35,9 +35,9 @@ export function TrackApp() {
       if (codeOf(e) === 'LINK_EXPIRED') setView(null);
     }
   }, [code, show]);
-  const pin = async (spot: Spot) => {
+  const pin = async (spot: Spot, hint: string) => {
     try {
-      show(await shopCall<DeliveryView>('pin', { code, ...spot }));
+      show(await shopCall<DeliveryView>('pin', { code, ...spot, hint }));
       return null;
     } catch (e) {
       return problemOf(e);
@@ -99,7 +99,7 @@ function Live({ view: v, route, rider, seenAt }: { view: DeliveryView; route: Ro
   );
 }
 
-function Track({ code, view: v, seenAt, stale, onPin }: { code: string; view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot) => Promise<string | null> }) {
+function Track({ code, view: v, seenAt, stale, onPin }: { code: string; view: DeliveryView; seenAt: string; stale: string | null; onPin: (spot: Spot, hint: string) => Promise<string | null> }) {
   const [pinning, setPinning] = useState(false);
   const route = stale ? null : v.route ?? null; // ข้อมูลค้างบอกเวลาถึงไม่ได้
   const s = lookOf(v, route);
@@ -137,7 +137,7 @@ function Track({ code, view: v, seenAt, stale, onPin }: { code: string; view: De
           <p className="mt-3 flex justify-between border-t border-stone-300 pt-3 text-lg font-bold"><span>{v.state === 'cancelled' ? 'ยอดบิล' : 'จ่ายแล้ว'}</span><span className="tabular-nums">{formatBaht(v.total)} บาท</span></p>
         </section>
       </main>
-      {pinning && <Suspense><PinPicker title="ปักหมุดบ้าน" confirm="ยืนยันจุดนี้" spot={v.pin} shop={v.map.shop} onSave={onPin} onClose={() => setPinning(false)} /></Suspense>}
+      {pinning && <Suspense><PinPicker title="ปักหมุดบ้าน" confirm="ยืนยันจุดนี้" here hint={{ noted: v.noted }} spot={v.pin} shop={v.map.shop} onSave={onPin} onClose={() => setPinning(false)} /></Suspense>}
       {v.phone && (
         <div className="p-3 pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <a className={`${s.step === null ? 'btn-main' : 'btn-soft'} min-h-14 w-full text-lg`} href={`tel:${v.phone}`} aria-label={`โทรหาร้าน ${formatPhone(v.phone)}`}><Icon name="phone" />โทรหาร้าน</a>

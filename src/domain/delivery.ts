@@ -7,7 +7,7 @@ export type Spot = { lat: number; lng: number };
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed';
 /** สิ่งที่เจ้าของกรอกตอนรับออเดอร์ depart คือเวลาออกของรอบ เช่น 11:30 */
 export type DeliveryDraft = { day: string; depart: string; name: string; phone: string; address: string; mapUrl: string; fee: Satang; /** หมุดบ้าน */ pin?: Spot | null; /** ระยะถนนจากร้านตอนคิดเงิน null คือไม่ได้วัด */ meters?: number | null; /** เจ้าของพิมพ์ค่าส่งเอง */ typed?: boolean };
-export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string | null; settledAt: string | null; /** ลำดับจุดส่งในรอบ น้อยไปก่อน */ position: number; /** รหัสในลิงก์ติดตาม มีเมื่อเซิร์ฟเวอร์รับบิลแล้ว */ code?: string; /** ระยะถนนของหมุดปัจจุบัน ลูกค้าอาจย้ายหมุดหลังจ่าย */ pinMeters?: number | null; /** ของขึ้นรถแล้ว */ loaded?: boolean; linkSent?: boolean };
+export type Delivery = DeliveryDraft & { status: DeliveryStatus; reason: string | null; settledAt: string | null; /** ลำดับจุดส่งในรอบ น้อยไปก่อน */ position: number; /** รหัสในลิงก์ติดตาม มีเมื่อเซิร์ฟเวอร์รับบิลแล้ว */ code?: string; /** ระยะถนนของหมุดปัจจุบัน ลูกค้าอาจย้ายหมุดหลังจ่าย */ pinMeters?: number | null; /** ของขึ้นรถแล้ว */ loaded?: boolean; linkSent?: boolean; /** จุดสังเกตที่ลูกค้าพิมพ์ตอนปักหมุด */ pinNote?: string };
 /** ค่าส่งตามระยะ ราคาเริ่มต้นใช้ fee รวม within กม. แรก เกินแล้วคิดเพิ่ม กม. ละ perKm ส่งไม่เกิน max กม. */
 export type KmFee = { within: number; perKm: Satang; max: number };
 export type DeliveryRules = { times: string[]; capacity: number; fee: Satang; /** เบอร์ที่ลูกค้ากดโทรหาร้าน */ phone?: string;
@@ -23,7 +23,7 @@ export type DeliveryView = {
   shopName: string; phone: string; queueNo: string; total: Satang; depart: string; departAt: string; state: TrackState;
   /** จำนวนจุดก่อนถึงบิลนี้ มีเฉพาะตอนกำลังส่ง */ ahead: number | null;
   settledAt: string | null; items: { name: string; qty: number; options: string[] }[];
-  pin: Spot | null; canPin: boolean; /** มีเฉพาะตอนกำลังส่งบิลนี้ */ rider: (Spot & { at: string }) | null;
+  pin: Spot | null; canPin: boolean; /** มีจุดสังเกตแล้ว ไม่ส่งข้อความกลับเพราะลิงก์อาจถูกส่งต่อ */ noted: boolean; /** มีเฉพาะตอนกำลังส่งบิลนี้ */ rider: (Spot & { at: string }) | null;
   /** มีเฉพาะตอนบิลนี้เป็นจุดถัดไปและมีหมุดบ้าน */ route: RouteLeft | null;
   /** เวลาของเซิร์ฟเวอร์ นาฬิกามือถือลูกค้าอาจไม่ตรง */ now: string; map: MapSettings; /** null คือไม่มีแจ้งเตือนให้กด */ line: LineOffer | null;
 };

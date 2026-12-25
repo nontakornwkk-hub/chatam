@@ -4,6 +4,7 @@ import type { Bootstrap } from '../../src/domain/api';
 import type { DeliveryView, RiderStatus } from '../../src/domain/delivery';
 import type { Order } from '../../src/domain/order';
 import type { Leg } from '../../src/domain/route';
+import { clearOldContacts } from '../../worker/delivery';
 import worker from '../../worker/index';
 import { asOwner, createOp, order, post, rpc, send, statusOp } from './helpers';
 
@@ -39,6 +40,21 @@ it('lets the customer pin their home until the rider leaves', async () => {
   await round('out');
   expect(await shop('pin', { code, lat: 13.8, lng: 100.6 })).toMatchObject({ status: 409, body: { code: 'PIN_LOCKED' } });
   expect(await see(code)).toMatchObject({ pin: HOME, canPin: false });
+});
+it('keeps the landmark for the owner and never shows it on the link', async () => {
+  const { id, code } = await add();
+  expect((await see(code)).noted).toBe(false);
+  const res = await shop('pin', { code, ...HOME, hint: ' รั้วเขียว ' });
+  expect(res.body.noted).toBe(true);
+  expect(JSON.stringify(res.body)).not.toContain('รั้วเขียว');
+  const note = async () => (await rpc<Order>('get_order', { id })).delivery!.pinNote;
+  expect(await note()).toBe('รั้วเขียว');
+  await shop('pin', { code, ...HOME, hint: '' }); // ย้ายหมุดโดยไม่พิมพ์ใหม่ ของเดิมต้องอยู่
+  expect(await note()).toBe('รั้วเขียว');
+  expect((await shop('pin', { code, ...HOME, hint: 'ก'.repeat(121) })).status).toBe(400);
+  await env.DB.prepare("UPDATE deliveries SET day = date('now', '-40 days')").run();
+  await clearOldContacts(env.DB);
+  expect(await note()).toBe('');
 });
 it('takes a first pin even on the way, but only inside Thailand and only for a live link', async () => {
   const { code } = await add();

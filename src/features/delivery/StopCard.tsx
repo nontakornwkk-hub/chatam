@@ -77,6 +77,7 @@ export function StopMenu({ stop, kind, more, onOpen }: { stop: Stop; kind: StopM
   return (
     <Dialog sheet title={`${name} · ${d.name || 'ลบข้อมูลลูกค้าแล้ว'}`} onClose={close}>
       {d.address && <p className="mb-3">{d.address}</p>}
+      {d.pinNote && <p className="mb-3 rounded-2xl bg-butter px-3 py-2 font-semibold wrap-break-word">หน้าบ้าน: {d.pinNote}</p>}
       <div className="rounded-[1.4rem] bg-panel px-4 py-2">
         <ul className="divide-y divide-stone-200">
           {stop.lines.map((l) => (

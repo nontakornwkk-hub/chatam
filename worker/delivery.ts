@@ -57,7 +57,7 @@ export async function removeRound(db: D1Database, args: unknown) {
 }
 
 export async function clearOldContacts(db: D1Database): Promise<void> {
-  await db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '', pin_lat = NULL, pin_lng = NULL WHERE day < date('now', '+7 hours', '-30 days') AND phone <> ''`).run();
+  await db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '', pin_note = '', pin_lat = NULL, pin_lng = NULL WHERE day < date('now', '+7 hours', '-30 days') AND phone <> ''`).run();
 }
 
 const DAY_MS = 86400_000;
@@ -95,28 +95,28 @@ export async function trackDelivery(db: D1Database, args: unknown, env: Env): Pr
     shopName: settings.shopName, phone: settings.delivery?.phone ?? '', queueNo: order.queueNo, total: order.total, depart: d.depart,
     departAt: departAt(d.day, d.depart, settings.dayCutoff).toISOString(), state, ahead,
     settledAt: d.settledAt, items: order.lines.map((l) => ({ name: l.name, qty: l.qty, options: l.options.map((o) => o.name) })),
-    pin: d.pin ?? null, canPin, rider, route, now: new Date().toISOString(), map: settings.map!,
+    pin: d.pin ?? null, canPin, noted: !!d.pinNote, rider, route, now: new Date().toISOString(), map: settings.map!,
     line: state === 'making' || state === 'ready' ? lineOffer(row, 'out', await isLinked(db, order.id)) : null,
   };
 }
 
 /** คิดค่าส่งตามระยะอยู่ จึงวัดหมุดใหม่ไว้เทียบกับตอนคิดเงิน */
-async function savePin(env: Env, orderId: string, spot: Spot | null) {
+async function savePin(env: Env, orderId: string, spot: Spot | null, hint = '') {
   const db = env.DB;
   const { delivery, map } = toSettings((await settingsQuery(db).first<SettingsRow>())!);
   const meters = spot && delivery!.km && map!.shop ? await roadMeters(env, map!.shop, spot) : null;
   return db.batch([
-    db.prepare('UPDATE deliveries SET pin_lat = ?, pin_lng = ?, pin_meters = ? WHERE order_id = ?').bind(spot?.lat ?? null, spot?.lng ?? null, meters, orderId),
+    db.prepare('UPDATE deliveries SET pin_lat = ?, pin_lng = ?, pin_meters = ?, pin_note = COALESCE(NULLIF(?, \'\'), pin_note) WHERE order_id = ?').bind(spot?.lat ?? null, spot?.lng ?? null, meters, hint, orderId),
     db.prepare('UPDATE settings SET queue_version = queue_version + 1 WHERE id = 1'),
   ]);
 }
 
 /** ลูกค้าปักหมุดบ้านจากลิงก์ */
 export async function customerPin(db: D1Database, args: unknown, env: Env): Promise<DeliveryView> {
-  const { code, ...spot } = codeSchema.extend(spotSchema.shape).parse(args);
+  const { code, hint, ...spot } = codeSchema.extend(spotSchema.shape).extend({ hint: z.string().trim().max(120).optional() }).parse(args); // ช่องว่างคือคงของเดิม
   const { order, canPin } = await tracked(db, code);
   if (!canPin) throw new Refused('PIN_LOCKED');
-  await savePin(env, order.id, spot);
+  await savePin(env, order.id, spot, hint);
   return trackDelivery(db, { code }, env);
 }
 

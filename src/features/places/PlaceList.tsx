@@ -1,15 +1,10 @@
-import type { PlaceEdit, PlaceKind } from '../../domain/place';
+import type { PlaceEdit } from '../../domain/place';
 import { PLACE_LOOK } from '../../map/place-look';
+import { PlaceDot } from '../../map/PlaceDot';
 import { Icon } from '../../ui/Icon';
 
 /** tag บอกว่าเจ้าของเคยทำอะไรกับสถานที่นี้ */
 export type ListedPlace = PlaceEdit & { tag?: string };
-
-const Dot = ({ kind }: { kind: PlaceKind }) => (
-  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full text-white" style={{ background: PLACE_LOOK[kind].color }}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5"><path d={PLACE_LOOK[kind].path} /></svg>
-  </span>
-);
 
 type Props = { query: string; onQuery: (q: string) => void; found: ListedPlace[]; mine: ListedPlace[]; ready: boolean; onOpen: (p: ListedPlace) => void; onAdd: () => void };
 /** ทุกอย่างที่แตะบนแผนที่ได้ หาจากรายการนี้ได้ด้วย */
@@ -26,7 +21,7 @@ export function PlaceList({ query, onQuery, found, mine, ready, onOpen, onAdd }:
         {list.map((p) => (
           <li key={p.id}>
             <button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white px-3 py-2 text-left active:bg-stone-100" onClick={() => onOpen(p)}>
-              <Dot kind={p.kind} />
+              <PlaceDot kind={p.kind} />
               <span className="min-w-0 flex-1"><span className="block font-semibold wrap-break-word">{p.name}</span><span className="block text-sm text-stone-600">{PLACE_LOOK[p.kind].label}</span></span>
               {p.tag && <span className="shrink-0 rounded-full bg-brand-tint px-3 py-1 text-sm font-semibold">{p.tag}</span>}
             </button>

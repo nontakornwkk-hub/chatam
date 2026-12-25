@@ -191,6 +191,7 @@ function NextStop({ stop, number, total, left, denied, shared, small, onSmall }:
           {shared && <Fact icon="locate">ลูกค้าเห็นตำแหน่งคุณอยู่</Fact>}
         </ul>
       )}
+      {d.pinNote && <p className="rounded-2xl bg-butter px-3 py-2 font-semibold wrap-break-word">หน้าบ้าน: {d.pinNote}</p>}
       {stop.note && <p className="rounded-2xl bg-amber-100 px-3 py-2 font-semibold text-amber-950">{stop.note}</p>}
       {!d.pin && <div className="flex items-center gap-3 rounded-2xl bg-butter p-2 pl-3"><p className="flex-1 text-sm font-semibold">ยังไม่มีหมุด นำทางจากที่อยู่แทน</p><PinButton stop={stop} name={name} /></div>}
       {denied && <p className="rounded-2xl bg-butter px-3 py-2 text-sm font-semibold">เปิดสิทธิ์ตำแหน่งของเว็บนี้ก่อน คุณและลูกค้าจึงจะเห็นตำแหน่งบนแผนที่</p>}

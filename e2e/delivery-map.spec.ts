@@ -44,10 +44,14 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   if (shots) await phone.getByRole('button', { name: 'ปักหมุด' }).waitFor();
   await snap(phone, 'ask');
   await phone.getByRole('button', { name: 'ปักหมุด' }).click();
-  await expect(phone.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน' })).toBeEnabled();
-  await expect(phone.getByRole('button', { name: 'ยืนยันจุดนี้' })).toBeDisabled(); // ยังไม่ได้เลือกจุด
+  await expect(phone.getByRole('button', { name: 'ยืนยันจุดนี้' })).toBeEnabled(); // หาตำแหน่งให้เอง
+  // ค้นสถานที่แล้วหมุดไปที่นั่น กลับมาบ้านด้วยปุ่มตำแหน่ง
+  await phone.getByRole('searchbox').fill('สากแม่');
+  await phone.getByRole('button', { name: /^สากแม่สวย/ }).click();
+  await expect(phone.getByText('อยู่ที่ สากแม่สวย เลื่อนต่อให้ปลายหมุดตรงจุดส่ง')).toBeVisible();
   await phone.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน' }).click();
-  await expect(phone.getByRole('button', { name: 'ยืนยันจุดนี้' })).toBeEnabled();
+  await expect(phone.getByText('เลื่อนอีกนิดได้ถ้ายังไม่ตรง')).toBeVisible();
+  await phone.getByLabel(/^บ้านเลขที่/).fill('32/1 รั้วเขียว ตรงข้ามร้านซ่อมรถ');
   await snap(phone, 'pick');
   await phone.getByRole('button', { name: 'ยืนยันจุดนี้' }).click();
   await expect(phone.getByText('ปักหมุดบ้านแล้ว')).toBeVisible();
@@ -67,6 +71,7 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await shut();
   await expect(page.getByText('10 นาที (2.0 กม.)')).toBeVisible();
   await menu('A002');
+  await expect(page.getByText('หน้าบ้าน: 32/1 รั้วเขียว ตรงข้ามร้านซ่อมรถ')).toBeVisible();
   await expect(page.getByRole('link', { name: 'นำทางไป A002' })).toHaveAttribute('href', /destination=13\.7563,100\.5018/);
   await shut();
   await snap(page, 'owner');
@@ -80,10 +85,8 @@ test('the customer pins their home and watches the rider come', async ({ page, u
     await page.mouse.up();
     await expect(page.getByText('ซูมเข้าอีกให้เห็นตัวบ้าน')).toBeVisible();
     await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeDisabled(); // ซูมไกลเกินไป
-    await expect(async () => {
-      await page.mouse.wheel(0, -400);
-      await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeEnabled({ timeout: 700 });
-    }).toPass({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'ซูมเข้า' }).click();
+    await expect(page.getByRole('button', { name: 'บันทึกหมุด' })).toBeEnabled();
     await page.getByRole('button', { name: 'บันทึกหมุด' }).click();
     await page.getByRole('button', { name: 'แก้หมุด A001' }).click();
     await page.getByRole('button', { name: 'ลบหมุด' }).click();

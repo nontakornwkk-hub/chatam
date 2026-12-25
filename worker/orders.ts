@@ -192,7 +192,7 @@ export async function selectOrders(db: D1Database, tail: string, ...binds: unkno
         FROM order_items i WHERE i.order_id = o.id) AS lines, m.phone member_phone, m.name member_name, t.table_id, t.name table_name,
         CASE WHEN d.order_id IS NOT NULL THEN json_object('day', d.day, 'depart', d.depart, 'name', d.name, 'phone', d.phone, 'address', d.address,
           'mapUrl', d.map_url, 'fee', o.delivery_fee, 'status', d.status, 'reason', d.reason, 'settledAt', d.settled_at, 'position', d.position, 'code', d.code,
-          'meters', d.sold_meters, 'pinMeters', d.pin_meters, 'loaded', json(iif(d.loaded, 'true', 'false')), 'linkSent', json(iif(d.link_sent, 'true', 'false')),
+          'meters', d.sold_meters, 'pinMeters', d.pin_meters, 'pinNote', d.pin_note, 'loaded', json(iif(d.loaded, 'true', 'false')), 'linkSent', json(iif(d.link_sent, 'true', 'false')),
           'pin', json(CASE WHEN d.pin_lat IS NOT NULL THEN json_object('lat', d.pin_lat, 'lng', d.pin_lng) END)) END AS delivery
       FROM orders o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN order_tables t ON t.order_id = o.id LEFT JOIN deliveries d ON d.order_id = o.id ${tail}`)
     .bind(...binds)

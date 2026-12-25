@@ -4,6 +4,7 @@ import { formatPhone } from '../domain/member';
 import { formatBaht } from '../domain/money';
 import { distanceText, etaText, type RouteLeft } from '../domain/route';
 import { Icon } from '../ui/Icon';
+import { Steps } from '../ui/Steps';
 import { useNow } from '../ui/use-now';
 import { codeOf, problemOf, shopCall } from './api';
 
@@ -115,13 +116,7 @@ function Track({ view: v, seenAt, stale, onPin }: { view: DeliveryView; seenAt: 
             <span className="grid size-16 shrink-0 place-items-center rounded-full bg-white"><Icon name={v.state === 'delivered' ? 'check' : s.step === null ? 'phone' : 'delivery'} className="size-8" /></span>
           </div>
           {s.step !== null && (
-            <ol className="grid grid-cols-4 gap-1.5 text-center text-sm">
-              {STEPS.map((name, i) => (
-                <li key={name} aria-current={i === s.step ? 'step' : undefined} className={i === s.step ? 'font-bold' : 'text-stone-700'}>
-                  <span aria-hidden className={`mb-1.5 block h-2 rounded-full ${i <= s.step! ? 'bg-ink' : 'bg-white'}`} />{name}
-                </li>
-              ))}
-            </ol>
+            <Steps names={STEPS} at={s.step} />
           )}
         </section>
         {v.rider && <Live view={v} route={route} rider={v.rider} seenAt={seenAt} />}

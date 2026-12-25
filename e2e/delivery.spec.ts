@@ -63,8 +63,6 @@ test('runs a round from taking orders to coming back', async ({ page, url, conte
   await expect(panel.getByRole('article').first()).toHaveAccessibleName('จุดส่ง A002');
   await panel.getByRole('button', { name: 'เพิ่มเติม A001' }).click();
   await expect(page.getByRole('link', { name: 'นำทางไป A001' })).toHaveAttribute('href', /google\.com\/maps/);
-  await page.getByRole('button', { name: 'ปิด', exact: true }).click();
-  await panel.getByRole('button', { name: 'ของในบิล A001' }).click();
   await expect(page.getByText('จ่ายแล้ว 65 บาท รวมค่าส่ง 20 บาท')).toBeVisible();
   await page.getByRole('button', { name: 'ปิด', exact: true }).click();
   await tab(page, 'คิว');
@@ -73,7 +71,7 @@ test('runs a round from taking orders to coming back', async ({ page, url, conte
   await tab(page, 'จัดส่ง');
   // ลืมเช็กของหรือส่งลิงก์ ถามก่อนออก
   await panel.getByRole('button', { name: 'ของขึ้นรถแล้ว A001' }).click();
-  await expect(panel.getByText('เช็กของขึ้นรถ 1/2')).toBeVisible();
+  await expect(panel.getByText('ขึ้นรถ 1/2')).toBeVisible();
   await panel.getByRole('button', { name: 'ออกส่ง 2 จุด' }).click();
   const check = page.getByRole('dialog', { name: 'เช็กอีกนิดก่อนออก' });
   await expect(check).toContainText('ยังไม่ได้เช็กของ 1 บิลA002');

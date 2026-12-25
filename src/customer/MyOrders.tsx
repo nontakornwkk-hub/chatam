@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react';
 import { formatBaht } from '../domain/money';
 import type { CustomerOrder, CustomerState } from '../domain/table-order';
 import { Icon } from '../ui/Icon';
+import { Steps } from '../ui/Steps';
 import { problemOf, shopCall } from './api';
 
-const STATES: Record<CustomerState, { title: string; text: string; tone: string }> = {
-  pay: { title: 'รอจ่ายเงิน', text: '', tone: 'bg-brand-soft' },
-  checking: { title: 'ร้านกำลังเช็กเงิน', text: 'เมื่อร้านยืนยันแล้ว เลขคิวจะขึ้นที่นี่', tone: 'bg-butter' },
-  making: { title: 'กำลังทำ', text: 'ร้านได้รับเงินและออเดอร์แล้ว', tone: 'bg-sky' },
-  done: { title: 'เสร็จแล้ว', text: '', tone: 'bg-mint' },
+const STEPS = ['จ่ายเงิน', 'เช็กเงิน', 'กำลังทำ', 'เสร็จ'];
+const STATES: Record<CustomerState, { title: string; text: string; tone: string; /** ไม่มีคือจบโดยไม่ได้ของ */ step?: number }> = {
+  pay: { title: 'รอจ่ายเงิน', text: '', tone: 'bg-brand-tint', step: 0 },
+  checking: { title: 'ร้านกำลังเช็กเงิน', text: 'เมื่อร้านยืนยันแล้ว เลขคิวจะขึ้นที่นี่', tone: 'bg-butter', step: 1 },
+  making: { title: 'กำลังทำ', text: 'ร้านได้รับเงินและออเดอร์แล้ว', tone: 'bg-sky', step: 2 },
+  done: { title: 'เสร็จแล้ว', text: '', tone: 'bg-mint', step: 3 },
   declined: { title: 'ร้านไม่รับออเดอร์นี้', text: 'ถ้าโอนเงินไปแล้ว แจ้งที่เคาน์เตอร์ได้เลย', tone: 'bg-red-100' },
   cancelled: { title: 'ร้านยกเลิกออเดอร์นี้', text: 'สอบถามที่เคาน์เตอร์ได้เลย', tone: 'bg-red-100' },
   withdrawn: { title: 'ยกเลิกแล้ว', text: '', tone: 'bg-panel' },
@@ -47,6 +49,7 @@ function Card({ order: o, onChange }: { order: CustomerOrder; onChange: () => Pr
         <div><h3 className="text-xl font-bold">{s.title}</h3>{o.reason && <p className="font-semibold">{o.reason}</p>}{s.text && <p>{s.text}</p>}</div>
         {o.queueNo && <p className="shrink-0 rounded-2xl bg-ink px-4 py-2 text-center text-white"><span className="block text-sm">คิว</span><span className="text-2xl font-bold">{o.queueNo}</span></p>}
       </div>
+      {s.step !== undefined && <Steps names={STEPS} at={s.step} />}
       {o.state === 'pay' && (o.payMethod === 'cash'
         ? <p className="rounded-2xl bg-white p-4 text-center text-lg">จ่ายเงินสด <b className="text-2xl">{formatBaht(o.total)} บาท</b><br />ที่เคาน์เตอร์ บอกว่าโต๊ะ {o.table}</p>
         : <Transfer order={o} busy={busy} onPaid={() => void act('claim')} />)}

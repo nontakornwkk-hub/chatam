@@ -13,14 +13,14 @@ export type MapStop = { id: string; number: number; name: string; at: Spot; stat
 type Props = {
   shop: Spot | null; me: Spot | null; stops: MapStop[]; nextId: string | null; /** ช่วงแรกคือช่วงที่กำลังไป */ paths: Path[]; /** จุดที่ต้องเห็นพร้อมกัน */ frame: Spot[];
   /** ทิศของเส้นทางตรงที่อยู่ null คือยังไม่มีเส้นทางให้ตาม */ heading: number | null; turn: (Turn & { spot: Spot }) | null;
-  /** เวลาและระยะเหนือหมุดของจุดถัดไป */ label: { id: string; text: string } | null; /** เป็นกรอบในหน้า ไม่ใช่เต็มจอ */ inset?: boolean;
+  /** เวลาและระยะเหนือหมุดของจุดถัดไป */ label: { id: string; text: string } | null; /** เป็นกรอบในหน้า ไม่ใช่เต็มจอ */ inset?: boolean; /** แตะหมุดเพื่อดูบิล */ onPick?: (id: string) => void;
 };
 
 const THAILAND: Spot = { lat: 13.2, lng: 101 };
 const LATER = '#f5c49b';
 
 /** ก่อนออกเห็นทั้งรอบ ระหว่างส่งกล้องตามหลังคนส่งและหันตามทาง */
-export function RoundMap({ shop, me, stops, nextId, paths, frame, heading, turn, label, inset }: Props) {
+export function RoundMap({ shop, me, stops, nextId, paths, frame, heading, turn, label, inset, onPick }: Props) {
   const start = me ?? shop ?? stops[0]?.at;
   const { ref, map, failed } = useMap({ center: start ?? THAILAND, zoom: start ? 13 : 5, quiet: true });
   const [view, setView] = useState<'follow' | 'whole' | 'free'>('follow');
@@ -43,13 +43,13 @@ export function RoundMap({ shop, me, stops, nextId, paths, frame, heading, turn,
   // เห็นทั้งหมด: จัดกรอบใหม่เมื่อจุดที่ต้องเห็นเปลี่ยน
   const latest = useRef(frame);
   useEffect(() => { latest.current = frame; });
-  const key = `${nextId} ${me !== null} ${stops.map((s) => `${s.at.lat},${s.at.lng}`).join(' ')}`;
+  const key = `${nextId} ${me !== null} ${stops.map((s) => `${s.at.lat},${s.at.lng}`).join(' ')} ${inset ? paths.map((p) => p.length).join() : ''}`;
   const whole = view !== 'free' && !following;
   useEffect(() => {
     if (!map || !whole) return;
     const fit = () => {
       const [first, ...rest] = latest.current;
-      if (first) map.fitBounds(rest.reduce((b, s) => b.extend([s.lng, s.lat]), new LngLatBounds([first.lng, first.lat], [first.lng, first.lat])), { padding: inset ? { top: 72, bottom: 48, left: 64, right: 64 } : { top: 120, bottom: 60, left: 50, right: 50 }, maxZoom: 16, bearing: 0, pitch: 0 });
+      if (first) map.fitBounds(rest.reduce((b, s) => b.extend([s.lng, s.lat]), new LngLatBounds([first.lng, first.lat], [first.lng, first.lat])), { padding: inset ? (map.getContainer().clientHeight < 300 ? { top: 50, bottom: 34, left: 36, right: 36 } : { top: 64, bottom: 44, left: 56, right: 56 }) : { top: 120, bottom: 60, left: 50, right: 50 }, maxZoom: 16, bearing: 0, pitch: 0 });
     };
     fit();
     const l = map.on('resize', fit);
@@ -71,19 +71,20 @@ export function RoundMap({ shop, me, stops, nextId, paths, frame, heading, turn,
   }, [map, following, lat, lng, heading]);
 
   return (
-    <div role="region" aria-label="แผนที่รอบส่ง" className={`absolute inset-0 bg-panel ${inset ? 'max-md:[&_.maplibregl-ctrl-attrib]:m-0! max-md:[&_.maplibregl-ctrl-attrib]:text-[0.625rem]!' : 'max-md:[&_.maplibregl-ctrl-bottom-right]:bottom-6!'}`}>
+    <div role="region" aria-label="แผนที่รอบส่ง" className={`absolute inset-0 bg-panel ${inset ? 'max-md:[&_.maplibregl-ctrl-attrib]:m-0! max-md:[&_.maplibregl-ctrl-attrib]:text-[0.625rem]! max-md:[&_.maplibregl-ctrl-attrib-inner]:whitespace-nowrap' : 'max-md:[&_.maplibregl-ctrl-bottom-right]:bottom-6!'}`}>
       <div ref={ref} className="size-full" />
       {!map && <p role="status" className="absolute inset-0 grid place-items-center p-6 text-center font-semibold text-stone-600">{failed ? 'เปิดแผนที่ไม่ได้ แต่ยังส่งตามรายการได้' : 'กำลังเปิดแผนที่…'}</p>}
       {map && shop && <Marker map={map} at={shop}><span role="img" aria-label="ร้าน" className="grid size-10 -translate-1/2 place-items-center rounded-2xl border-3 border-white bg-ink text-white shadow-md"><Icon name="sell" className="size-5" /></span></Marker>}
       {map && stops.map((s) => {
         const next = s.id === nextId;
+        const Pin = onPick ? 'button' : 'span';
         const look = s.status === 'delivered' ? 'size-8 bg-emerald-700 text-white' : s.status === 'failed' ? 'size-8 bg-red-700 text-white' : next ? 'size-13 bg-brand text-2xl text-ink' : 'size-10 bg-ink text-lg text-white';
         return (
           <Marker key={s.id} map={map} at={s.at} top={next || label?.id === s.id}>
             {label?.id === s.id && !following && <span className="absolute -translate-x-1/2 -translate-y-[calc(100%+2.1rem)] rounded-full bg-brand px-3 py-1 text-sm font-semibold whitespace-nowrap shadow-md after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:-translate-y-px after:border-6 after:border-b-0 after:border-transparent after:border-t-brand">{label.text}</span>}
-            <span role="img" aria-label={`จุดที่ ${s.number} ${s.name}${next ? ' จุดถัดไป' : ''}`} className={`grid -translate-1/2 place-items-center rounded-full border-3 border-white font-bold shadow-md ${look}`}>
+            <Pin role={onPick ? undefined : 'img'} onClick={onPick && (() => onPick(s.id))} aria-label={`จุดที่ ${s.number} ${s.name}${next ? ' จุดถัดไป' : ''}`} className={`grid -translate-1/2 place-items-center rounded-full border-3 border-white font-bold shadow-md after:absolute after:-inset-2 after:rounded-full ${look}`}>
               {s.status === 'pending' ? s.number : <Icon name={s.status === 'delivered' ? 'check' : 'close'} className="size-4" />}
-            </span>
+            </Pin>
           </Marker>
         );
       })}

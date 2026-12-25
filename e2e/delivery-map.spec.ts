@@ -61,7 +61,10 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   // ร้านกับบ้านมีหมุด จึงเรียงตามทางให้เองและเห็นบนแผนที่ทันที
   const menu = async (bill: string) => { await panel.getByRole('button', { name: `เพิ่มเติม ${bill}` }).click(); };
   const shut = () => page.getByRole('button', { name: 'ปิด', exact: true }).click();
-  await expect(page.getByRole('img', { name: 'จุดที่ 1 A002' })).toBeVisible();
+  // แตะหมุดแล้วเห็นบิลนั้น
+  await page.getByRole('button', { name: 'จุดที่ 1 A002' }).click();
+  await expect(page.getByRole('dialog', { name: /^A002 · / })).toBeVisible();
+  await shut();
   await expect(page.getByText('10 นาที (2.0 กม.)')).toBeVisible();
   await menu('A002');
   await expect(page.getByRole('link', { name: 'นำทางไป A002' })).toHaveAttribute('href', /destination=13\.7563,100\.5018/);
@@ -69,7 +72,7 @@ test('the customer pins their home and watches the rider come', async ({ page, u
   await snap(page, 'owner');
   if (!shots) {
     await menu('A001');
-    await page.getByRole('button', { name: 'ปักหมุด A001' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'ปักหมุด A001' }).click();
     await expect(page.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน' })).toBeEnabled();
     await page.mouse.move(500, 300);
     await page.mouse.down();
@@ -85,7 +88,7 @@ test('the customer pins their home and watches the rider come', async ({ page, u
     await page.getByRole('button', { name: 'แก้หมุด A001' }).click();
     await page.getByRole('button', { name: 'ลบหมุด' }).click();
     await expect(page.getByRole('dialog', { name: 'หมุดบ้าน A001' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'ปักหมุด A001' })).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'ปักหมุด A001' })).toBeVisible();
     await shut();
   }
 

@@ -4,7 +4,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { isTrial } from '../../ui/trial';
 import { markStop } from './actions';
-import { nameOf, tool } from './StopCard';
+import { nameOf, pill } from './StopCard';
 
 /** มือถือเปิดหน้าต่างแชร์ของเครื่องให้เลือกแชต คอมพิวเตอร์คัดลอกข้อความไปวางเอง จำไว้ว่าบิลไหนส่งลิงก์แล้ว */
 export function SendLink({ stop }: { stop: Stop }) {
@@ -35,8 +35,8 @@ export function SendLink({ stop }: { stop: Stop }) {
   };
   return (
     <>
-      <button className={`${tool} ${linkSent ? 'bg-mint' : ''}`} aria-label={`ส่งลิงก์ ${name}${linkSent ? ' อีกครั้ง' : ''}`} onClick={() => void send()}><Icon name={linkSent ? 'check' : 'link'} className="size-5" />ลิงก์</button>
-      <span role="status" className="order-last basis-full px-2 pb-2 text-center text-sm font-semibold empty:hidden">{copied && (isTrial() ? 'คัดลอกแล้ว แต่นี่คือเครื่องทดลอง ลูกค้าจะเปิดลิงก์ไม่ได้' : 'คัดลอกแล้ว วางในแชตของลูกค้าได้เลย')}</span>
+      <button className={`${pill} active:brightness-95 ${linkSent ? 'bg-mint' : 'bg-panel'}`} aria-label={`ส่งลิงก์ ${name}${linkSent ? ' อีกครั้ง' : ''}`} onClick={() => void send()}><Icon name={linkSent ? 'check' : 'link'} className="size-5" />{linkSent ? 'ลิงก์' : 'ส่งลิงก์'}</button>
+      <span role="status" className="order-last basis-full px-1 text-sm font-semibold empty:hidden">{copied && (isTrial() ? 'คัดลอกแล้ว แต่นี่คือเครื่องทดลอง ลูกค้าจะเปิดลิงก์ไม่ได้' : 'คัดลอกแล้ว วางในแชตของลูกค้าได้เลย')}</span>
       {byHand && (
         <Dialog title={`ลิงก์ของ ${name}`} onClose={() => setByHand(false)}>
           <p className="mb-2">คัดลอกอัตโนมัติไม่ได้ กดค้างที่ลิงก์เพื่อคัดลอก</p>

@@ -63,13 +63,16 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
     await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
   };
   await order('A003', 'A001', 'A004', 'A002');
-  await expect(panel.getByRole('article', { name: 'จุดส่ง A002' })).toContainText('ยังไม่มีหมุด');
-  await expect(panel.getByText('6.0 กม. · ขี่ราว 30 นาที ไม่รวมเวลาหยุดส่ง')).toBeVisible();
-  await expect(page.getByRole('img', { name: 'จุดที่ 1 A003' })).toBeVisible();
+  await expect(panel.getByRole('article', { name: 'จุดส่ง A002' })).toContainText('ปักหมุด');
+  await expect(panel.getByText('6.0 กม. · ขี่ราว 30 นาที')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'จุดที่ 1 A003' })).toBeVisible();
   const leave = panel.getByRole('button', { name: 'ออกส่ง 4 จุด' });
   await expect(leave).toBeDisabled();
-  await apply({ kind: 'set_status', orderId: id.A004, status: 'done' });
-  await expect(leave).toBeEnabled({ timeout: 15_000 });
+  // ทำเสร็จจากหน้านี้ได้เลย ไม่ต้องสลับไปหน้าคิว
+  await expect(leave).toContainText('รอทำ A004 ก่อน');
+  await panel.getByRole('button', { name: 'ทำเสร็จ A004' }).click();
+  await expect(panel.getByText('ทำเสร็จ 4/4')).toBeVisible();
+  await expect(leave).toBeEnabled();
   await snap(page, '1-before');
   if (shots) {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -88,7 +91,7 @@ test('rides a round of four homes in the order of the road', async ({ page, url,
 
   // เช็กของครบแล้ว เหลือถามเรื่องลิงก์อย่างเดียว
   for (const n of ['A001', 'A002', 'A003', 'A004']) await panel.getByRole('button', { name: `ของขึ้นรถแล้ว ${n}` }).click();
-  await expect(panel.getByText('เช็กของขึ้นรถ 4/4')).toBeVisible();
+  await expect(panel.getByText('ขึ้นรถ 4/4')).toBeVisible();
   await leave.click();
   await expect(page.getByText(/ยังไม่ได้เช็กของ/)).toHaveCount(0);
   await expect(page.getByText('ยังไม่ได้ส่งลิงก์ 4 บ้าน')).toBeVisible();

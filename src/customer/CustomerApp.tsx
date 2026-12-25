@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Product } from '../domain/api';
 import { type CartLine, lineTotal } from '../domain/cart';
 import { formatBaht } from '../domain/money';
+import { groupsOf, makeLine } from '../domain/options';
 import type { PayMethod } from '../domain/order';
 import { isActive, linesFrom, MAX_LINES, MAX_QTY, type ShopMenu, type WantedLine } from '../domain/table-order';
 import { OptionSheet } from '../features/sell/OptionSheet';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
-import { pastelOf } from '../ui/pastel';
-import { ProductPhoto } from '../ui/ProductPhoto';
+import { MenuArt } from '../ui/MenuArt';
 import { codeOf, problemOf, shopCall } from './api';
 import { CartSheet } from './CartSheet';
+import { MenuList } from './MenuList';
 import { MyOrders } from './MyOrders';
 import { useOrders } from './use-orders';
 
-const BEST = 'best';
 const wantedOf = (l: CartLine): WantedLine => ({ productId: l.productId, optionIds: l.options.map((o) => o.optionId), qty: l.qty, note: l.note });
 const sameItem = (a: CartLine, b: CartLine) => {
   const [x, y] = [wantedOf(a), wantedOf(b)];
@@ -64,7 +65,6 @@ function useCustomerCart(code: string) {
 function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: () => Promise<void> }) {
   const [lines, setLines] = useCustomerCart(code);
   const { orders, remember, refresh } = useOrders();
-  const [category, setCategory] = useState(BEST);
   const [productId, setProductId] = useState<string | null>(null);
   const [view, setView] = useState<'menu' | 'orders'>('menu');
   const [cartOpen, setCartOpen] = useState(false);
@@ -79,6 +79,8 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
   }), [lines, menu]);
   const total = cart.reduce((s, c) => s + (c.gone ? 0 : lineTotal(c.line)), 0);
   const count = lines.reduce((s, l) => s + l.qty, 0);
+  const counts = new Map<string, number>();
+  for (const l of lines) counts.set(l.productId, (counts.get(l.productId) ?? 0) + l.qty);
   const active = orders.filter(isActive);
 
   const add = (line: CartLine) => {
@@ -112,56 +114,40 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
     }
   };
 
-  const best = menu.bestSellers.flatMap((id) => menu.products.filter((p) => p.id === id));
-  const sorted = menu.categories.flatMap((c) => menu.products.filter((p) => p.categoryId === c.id));
-  const products = category === BEST ? [...best, ...sorted.filter((p) => !best.includes(p))] : sorted.filter((p) => p.categoryId === category);
+  /** ไม่มีอะไรให้เลือกก็ใส่ตะกร้าเลย หมายเหตุบอกได้ในตะกร้า */
+  const pick = (p: Product) => (groupsOf(menu, p).length > 0 ? setProductId(p.id) : add(makeLine(menu, p.id, [], 1, '')));
   const product = menu.products.find((p) => p.id === productId);
+
+  const head = (
+    <header className="m-3 mb-0 flex items-center gap-3 rounded-[1.75rem] bg-brand py-3 pr-3 pl-5">
+      <div className="min-w-0 flex-1"><h1 className="truncate text-2xl leading-tight font-bold">{menu.shopName}</h1><p>สั่งได้จากโต๊ะนี้เลย</p></div>
+      <span aria-hidden className="-my-1 flex shrink-0 items-end max-[359px]:hidden"><MenuArt drink={false} className="h-14" /><MenuArt drink className="-ml-3 h-12" /></span>
+      <p className="shrink-0 rounded-2xl bg-ink px-4 py-2 text-xl font-bold text-white">โต๊ะ {menu.table}</p>
+    </header>
+  );
+  const waiting = active.some((o) => o.state === 'pay') ? 'มีออเดอร์รอจ่ายเงิน' : active.some((o) => o.state === 'checking') ? 'ร้านกำลังเช็กเงิน' : active[0] ? `กำลังทำ คิว ${active[0].queueNo}` : 'ออเดอร์ของคุณ';
 
   return (
     <div className="mx-auto flex h-dvh max-w-3xl flex-col">
-      <header className="m-3 mb-0 flex items-center justify-between gap-3 rounded-[1.75rem] bg-brand py-3 pr-3 pl-5">
-        <div className="min-w-0"><h1 className="truncate text-xl font-semibold">{menu.shopName}</h1><p>สั่งได้จากโต๊ะนี้เลย</p></div>
-        <p className="shrink-0 rounded-2xl bg-ink px-4 py-2 text-xl font-bold text-white">โต๊ะ {menu.table}</p>
-      </header>
-      {view === 'orders' ? <MyOrders orders={orders} onChange={refresh} onMenu={() => setView('menu')} /> : (
+      {view === 'orders' ? <>{head}<MyOrders orders={orders} onChange={refresh} onMenu={() => setView('menu')} /></> : (
         <>
-          {!menu.open && <p role="status" className="m-3 mb-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ร้านพักรับออเดอร์จากมือถืออยู่ สั่งที่เคาน์เตอร์ได้</p>}
-          {orders.length > 0 && (
-            <button className={`${active.length > 0 ? 'btn-dark' : 'btn-soft'} m-3 mb-0 min-h-14 justify-between`} onClick={() => setView('orders')}>
-              <span>{active.length === 0 ? 'ออเดอร์ของคุณ' : active.some((o) => o.state === 'pay') ? 'มีออเดอร์รอจ่ายเงิน' : active.some((o) => o.state === 'checking') ? 'ร้านกำลังเช็กเงิน' : `กำลังทำ คิว ${active[0]!.queueNo}`}</span><span>ดู</span>
-            </button>
-          )}
-          <div className="flex shrink-0 gap-2 overflow-x-auto p-3">
-            {[{ id: BEST, name: best.length > 0 ? 'ขายดี' : 'ทั้งหมด' }, ...menu.categories].map((c) => (
-              <button key={c.id} className="chip" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>{c.name}</button>
-            ))}
-          </div>
-          <main className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3 overflow-y-auto px-3 pb-3">
-            {products.length === 0 && <p className="col-span-full p-8 text-center text-stone-600">ยังไม่มีเมนูในหมวดนี้</p>}
-            {products.map((p) => (
-              <button key={p.id} disabled={p.soldOut || !menu.open} onClick={() => setProductId(p.id)} style={{ backgroundColor: p.soldOut ? undefined : pastelOf(p.id) }}
-                className="flex flex-col gap-1 rounded-[1.75rem] bg-panel p-3 pb-2.5 text-left -outline-offset-2 active:brightness-95 disabled:text-stone-600">
-                <span className="min-h-[2.6em] w-full px-1 leading-[1.3] font-semibold wrap-break-word">{p.name}</span>{' '}
-                <ProductPhoto catalog={menu} product={p} photos="/api/shop/images" className="aspect-3/2 w-full rounded-2xl" />
-                <span className="mt-auto flex min-h-9 w-full items-center justify-between pl-1">
-                  {p.soldOut ? <span className="rounded-xl bg-red-700 px-3 py-0.5 font-semibold text-white">หมด</span> : (
-                    <>
-                      <span className="text-xl font-bold tabular-nums"><span aria-hidden>฿</span>{formatBaht(p.price)}</span>
-                      {menu.open && <span aria-hidden className="grid h-9 w-11 place-items-center rounded-xl bg-ink text-white"><Icon name="plus" className="size-5" /></span>}
-                    </>
-                  )}
-                </span>
+          <MenuList menu={menu} counts={counts} onPick={pick}>
+            {head}
+            {!menu.open && <p role="status" className="m-3 mb-0 rounded-2xl bg-amber-200 px-4 py-3 text-center font-semibold">ร้านพักรับออเดอร์จากมือถืออยู่ สั่งที่เคาน์เตอร์ได้</p>}
+            {orders.length > 0 && (
+              <button className={`${active.length > 0 ? 'btn-dark' : 'btn-soft'} mx-3 mt-3 min-h-14 w-[calc(100%-1.5rem)] justify-between`} onClick={() => setView('orders')}>
+                <span className="flex items-center gap-2"><Icon name="receipt" className="size-5" />{waiting}</span><span className="flex items-center gap-1">ดู<Icon name="down" className="size-5 -rotate-90" /></span>
               </button>
-            ))}
-          </main>
+            )}
+          </MenuList>
           {count > 0 && (
-            <div className="p-3 pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <button className="btn-main min-h-14 w-full justify-between text-lg" onClick={() => { setError(null); setCartOpen(true); }}><span>ดูตะกร้า {count} ชิ้น</span><span>{formatBaht(total)} บาท</span></button>
             </div>
           )}
         </>
       )}
-      {product && <OptionSheet catalog={menu} product={product} onClose={() => setProductId(null)} onAdd={(line) => { add(line); setProductId(null); }} />}
+      {product && <OptionSheet catalog={menu} product={product} photos="/api/shop/images" onClose={() => setProductId(null)} onAdd={(line) => { add(line); setProductId(null); }} />}
       {cartOpen && count > 0 && <CartSheet cart={cart} total={total} menu={menu} busy={busy} error={error} onQty={setQty} onSend={(m, note) => void send(m, note)} onClose={() => { if (!busy) setCartOpen(false); }} />}
       {error && !cartOpen && <Dialog title="เพิ่มไม่ได้" onClose={() => setError(null)}><p>{error}</p></Dialog>}
     </div>

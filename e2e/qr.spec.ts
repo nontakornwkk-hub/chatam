@@ -79,6 +79,35 @@ test('a customer pays cash, changes their mind, or finds an old QR', async ({ pa
   await expect(phone.getByText(/QR นี้ใช้ไม่ได้แล้ว/)).toBeVisible();
 });
 
+test('the whole menu is one list, and plain items go straight into the cart', async ({ page, url, browser }) => {
+  const rpc = async <T>(fn: string, data: object = {}) => (await (await page.request.post(`${url}/api/rpc/${fn}`, { headers: json, data })).json()) as T;
+  await rpc('save_catalog', { entity: 'table', row: { id: 't1', name: '1', kind: 'camp', seats: 4, sort: 0 } });
+  await rpc('save_catalog', { entity: 'product', row: { id: 'water', categoryId: 'milk', name: 'น้ำเปล่า', price: 1000, soldOut: false, imageId: null, sort: 9, optionGroupIds: [] } });
+  const [{ code }] = await rpc<[{ code: string }]>('table_links');
+  const phone = await (await browser.newContext(PHONE)).newPage();
+  await phone.goto(`${url}/t/${code}`);
+  const [first, last] = [phone.getByRole('button', { name: 'ชา', exact: true }), phone.getByRole('button', { name: 'นม', exact: true })];
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await last.click();
+  await expect(phone.getByRole('heading', { name: 'นม' })).toBeInViewport();
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
+  // ไม่มีอะไรให้เลือก กดครั้งเดียวเข้าตะกร้า และการ์ดบอกจำนวน
+  const water = phone.getByRole('button', { name: /^น้ำเปล่า/ });
+  await water.click();
+  await water.click();
+  await expect(phone.getByRole('dialog')).toHaveCount(0);
+  await expect(water).toHaveAccessibleName(/ในตะกร้า 2$/);
+  await expect(phone.getByRole('button', { name: /^ดูตะกร้า 2 ชิ้น/ })).toBeVisible();
+  // เลื่อนกลับขึ้นไป แท็บตามหมวดที่เห็น
+  await phone.getByRole('heading', { name: 'ChaTam' }).scrollIntoViewIfNeeded();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  // แผ่นล่างปิดได้ด้วยการแตะข้างนอก
+  await phone.getByRole('button', { name: /^ดูตะกร้า/ }).click();
+  await expect(phone.getByRole('dialog', { name: 'ตะกร้าของคุณ' })).toBeVisible();
+  await phone.mouse.click(195, 20);
+  await expect(phone.getByRole('dialog')).toHaveCount(0);
+});
+
 test('prints one card per table', async ({ page, url }) => {
   for (const i of [1, 2, 3, 4, 5]) await page.request.post(`${url}/api/rpc/save_catalog`, { headers: json, data: { entity: 'table', row: { id: `t${i}`, name: String(i), kind: 'camp', seats: 4, sort: i } } });
   await page.addInitScript(() => { window.print = () => {}; });

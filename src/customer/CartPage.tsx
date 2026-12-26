@@ -60,7 +60,6 @@ function useQuote(args: object | null, reload: () => Promise<void>) {
 
 /** ทั้งตะกร้า การรับของ และชำระเงินอยู่หน้าเดียว ส่วนที่ครบแล้วพับเหลือแถวเดียว */
 export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip, onItem, reload, onSent, onBack }: Props) {
-  const [note, setNote] = useStored(`chatam-note-${code}`, '');
   const [saved, setSaved] = useStored<Place>('chatam-contact', NOWHERE, () => localStorage);
   const [method, setMethod] = useStored<PayMethod>('chatam-pay', 'promptpay');
   const [promo, setPromo] = useStored('chatam-promo', '');
@@ -123,7 +122,7 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const send = async () => {
     if (busy || stop) return;
     const order = {
-      code, lines, note: note.trim(), total,
+      code, lines, note: '', total,
       ...(online && { kind: mode, payMethod: pay, slot: { day: slot!.day, time: slot!.time }, contact: delivery ? { address: place.address.trim(), pin: place.pin, note: place.note } : null, promo, usePoints, ...(pay === 'promptpay' && { slip: slip!.data }) }),
     };
     // เนื้อหาเดิมใช้รหัสเดิม กดซ้ำจึงไม่เกิดสองออเดอร์
@@ -135,7 +134,6 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
     remember(id);
     try {
       await shopCall('order', { ...order, id });
-      setNote('');
       setPromo('');
       setUsePoints(false);
       setPaying(null);
@@ -186,13 +184,7 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const found = promo && normalCode(typed) === promo ? (quote ?? last)?.promo : null;
   const applied = found && !found.problem ? found : null;
   const wrong = quote ? found?.problem : null;
-  const noteRow = (
-    <label className={extra}>
-      <Mark name="edit" on={!!note.trim()} />
-      <span className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">บอกร้านเพิ่มเติม</span>
-        <input className={bare} disabled={busy} maxLength={150} autoComplete="off" placeholder={online ? 'เช่น แยกน้ำแข็ง' : 'เช่น ขอช้อนเพิ่ม'} value={note} onChange={(e) => setNote(e.target.value)} /></span>
-    </label>
-  );
+  const byPoints = (last?.discount ?? 0) - (last?.promo && !last.promo.problem ? last.promo.amount : 0);
   return (
     <Page title="ตะกร้า" foot={foot} onBack={leave} top={online && mode && (
       <>
@@ -220,7 +212,7 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
           <ul className="space-y-4">{cart.items.map((c) => <Item key={c.line.id} menu={menu} item={c} frozen={frozen} onQty={(n) => cart.setQty(c.line.id, n)} onEdit={() => onItem(c.line.productId, c.line.id)} />)}</ul>
           {!locked && <button type="button" className="min-h-11 w-full rounded-full border border-dashed border-stone-400 font-semibold active:bg-stone-200" onClick={leave}>+ เพิ่มเมนู</button>}
         </section>
-        {!online && <><Extras>{noteRow}</Extras><p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p></>}
+        {!online && <p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p>}
 
         {online && mode && (
           <>
@@ -232,31 +224,37 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
               </div>
             )}
 
-            <Extras>
-              {noteRow}
-              {!locked && (applied ? (
-                <div className={extra}>
-                  <Mark name="tag" on />
-                  <p role="status" className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">โค้ดส่วนลด</span><span className="block wrap-break-word text-green-800">ใช้โค้ด {promo} ลด {formatBaht(applied.amount)} บาท</span></p>
-                  <button type="button" className={`${small} bg-panel`} aria-label={`เอาโค้ด ${promo} ออก`} disabled={frozen} onClick={() => { setTyped(''); setPromo(''); }}>เอาออก</button>
-                </div>
-              ) : (
-                <form className={extra} onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
-                  <Mark name="tag" />
-                  <label className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">โค้ดส่วนลด</span>
-                    <input aria-invalid={!!wrong} className={`${bare} uppercase placeholder:normal-case`} disabled={frozen} maxLength={20} placeholder="มีโค้ดใส่ตรงนี้" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
-                    {wrong && <span role="status" className="block text-sm font-semibold text-red-800">{PROMO_PROBLEMS[wrong]}</span>}</label>
-                  {typed.trim() && <button className="min-h-11 shrink-0 rounded-[1rem] bg-ink px-4 text-sm font-semibold text-white" disabled={frozen}>ใช้โค้ด</button>}
+            <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3">
+              <dl className="space-y-1 *:flex *:justify-between *:gap-3">
+                <div><dt>ค่าสินค้า {cart.count} ชิ้น</dt><dd><Price v={last?.subtotal ?? cart.total} /></dd></div>
+                {applied && <div className="items-center"><dt className="flex min-w-0 flex-1 items-center gap-1"><span role="status" className="min-w-0 wrap-break-word">โค้ด {promo}</span>{!locked && <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-4" aria-label={`เอาโค้ด ${promo} ออก`} disabled={frozen} onClick={() => { setTyped(''); setPromo(''); }}>เอาออก</button>}</dt><dd className="font-semibold text-green-800">-<Price v={applied.amount} /></dd></div>}
+                {byPoints > 0 && <div><dt>ส่วนลดจากแต้ม</dt><dd className="font-semibold text-green-800">-<Price v={byPoints} /></dd></div>}
+                {delivery && <div><dt>ค่าส่ง{last?.meters ? ` ${(last.meters / 1000).toFixed(1)} กม.` : ''}</dt><dd>{!last ? 'กำลังคิด…' : last.needPin ? 'รอเลือกที่ส่ง' : last.far ? 'ไกลเกินระยะส่ง' : last.fee ? <Price v={last.fee} /> : 'ส่งฟรี'}</dd></div>}
+              </dl>
+              {!locked && !applied && (
+                <form className="py-1" onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
+                  <div className="flex items-center gap-3">
+                    <label htmlFor="promo-code" className="shrink-0">โค้ดส่วนลด</label>
+                    <span className="flex min-w-0 flex-1 rounded-[1rem] bg-panel has-focus-visible:outline-2">
+                      <input id="promo-code" aria-invalid={!!wrong} className="min-h-11 w-full min-w-0 flex-1 bg-transparent px-3 text-right uppercase outline-none placeholder:text-stone-600 placeholder:normal-case" disabled={frozen} maxLength={20} placeholder="ใส่โค้ด" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
+                      {typed.trim() && <button className="min-h-11 shrink-0 rounded-[1rem] bg-ink px-4 text-sm font-semibold text-white" disabled={frozen}>ใช้โค้ด</button>}
+                    </span>
+                  </div>
+                  {wrong && <p role="status" className="mt-1 text-right text-sm font-semibold text-red-800">{PROMO_PROBLEMS[wrong]}</p>}
                 </form>
-              ))}
+              )}
               {!locked && canUse && (
-                <label className={`${extra} cursor-pointer`}>
-                  <Mark name="star" on={usePoints} />
-                  <span className="min-w-0 flex-1 leading-snug"><b className="block text-sm font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span>
+                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 py-1 leading-snug">
+                  <span>ใช้ {needOf(rules)} แต้ม {rewardText(rules)}<span className="block text-sm text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span>
                   <input type="checkbox" className="size-5 shrink-0" disabled={frozen} checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
                 </label>
               )}
-            </Extras>
+              <dl className="mt-1 *:flex *:justify-between *:gap-3">
+                <div className="border-t border-stone-200 pt-1.5 text-lg font-bold"><dt>รวม</dt><dd><Price v={total} /></dd></div>
+              </dl>
+              {short > 0 && !locked && <div className="mt-2 rounded-2xl bg-sky px-3 py-2 text-sm font-semibold">สั่งอีก {formatBaht(short)} บาท ส่งฟรี<span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full bg-ink" style={{ width: `${(goods / freeOver) * 100}%` }} /></span></div>}
+              {menu.login && quote && quote.earned > 0 && <p className="mt-1 text-sm text-stone-600">ได้ {quote.earned} แต้มเมื่อชำระแล้ว</p>}
+            </section>
 
             {!free && (
               <section aria-label="วิธีชำระเงิน" className="space-y-2.5">
@@ -268,17 +266,6 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
                   : <p className="grid min-h-40 place-items-center rounded-[1.5rem] bg-white p-4 text-center text-stone-600">{stop?.at ? 'กรอกข้อมูลให้ครบ แล้ว QR จะขึ้นตรงนี้' : stop?.text}</p>)}
               </section>
             )}
-
-            <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3">
-              <dl className="space-y-1 *:flex *:justify-between *:gap-3">
-                <div><dt>ค่าสินค้า {cart.count} ชิ้น</dt><dd><Price v={last?.subtotal ?? cart.total} /></dd></div>
-                {last && last.discount > 0 && <div><dt>ส่วนลด{promo && last.promo && !last.promo.problem ? ` ${promo}` : ''}</dt><dd>-<Price v={last.discount} /></dd></div>}
-                {delivery && <div><dt>ค่าส่ง{last?.meters ? ` ${(last.meters / 1000).toFixed(1)} กม.` : ''}</dt><dd>{!last ? 'กำลังคิด…' : last.needPin ? 'รอเลือกที่ส่ง' : last.far ? 'ไกลเกินระยะส่ง' : last.fee ? <Price v={last.fee} /> : 'ส่งฟรี'}</dd></div>}
-                <div className="border-t border-stone-200 pt-1.5 text-lg font-bold"><dt>รวม</dt><dd><Price v={total} /></dd></div>
-              </dl>
-              {short > 0 && !locked && <div className="mt-2 rounded-2xl bg-sky px-3 py-2 text-sm font-semibold">สั่งอีก {formatBaht(short)} บาท ส่งฟรี<span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full bg-ink" style={{ width: `${(goods / freeOver) * 100}%` }} /></span></div>}
-              {menu.login && quote && quote.earned > 0 && <p className="mt-1 text-sm text-stone-600">ได้ {quote.earned} แต้มเมื่อชำระแล้ว</p>}
-            </section>
           </>
         )}
         {suggested.length > 0 && menu.open && <Suggest title="สั่งคู่กันไหม" menu={menu} products={suggested} onAdd={add} />}
@@ -389,9 +376,3 @@ function Item({ menu, item: { line: l, gone }, frozen, onQty, onEdit }: { menu: 
     </li>
   );
 }
-
-/** เรื่องที่ไม่ทำก็ได้ รวมเป็นการ์ดเดียว แถวละเรื่อง */
-const Extras = ({ children }: { children: ReactNode }) => <section aria-label="บอกร้านและส่วนลด" className="divide-y divide-stone-200 overflow-hidden rounded-[1.5rem] bg-white">{children}</section>;
-const extra = 'flex min-h-17 items-center gap-3 px-3.5 py-2.5 has-focus-visible:bg-orange-50';
-const bare = 'min-h-8 w-full bg-transparent outline-none placeholder:text-stone-500';
-const Mark = ({ name, on }: { name: IconName; on?: boolean }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${on ? 'bg-brand' : 'bg-panel'}`}><Icon name={name} className="size-5" /></span>;

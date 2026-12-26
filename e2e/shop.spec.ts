@@ -61,9 +61,10 @@ test('a customer orders ahead with a code and a slip, and follows it to ready', 
   for (const again of [true, false]) {
     await phone.getByLabel('โค้ดส่วนลด').fill('fries10');
     await phone.getByRole('button', { name: 'ใช้โค้ด', exact: true }).click();
-    await expect(phone.getByText('ใช้โค้ด FRIES10 ลด 10 บาท')).toBeVisible();
+    await expect(phone.getByText('โค้ด FRIES10', { exact: true })).toBeVisible();
     if (again) await phone.getByRole('button', { name: 'เอาโค้ด FRIES10 ออก' }).click();
   }
+  await expect(phone.getByText('บอกร้านเพิ่มเติม')).toHaveCount(0);
   await narrow(phone, 'extras-ok');
   // บันทึก QR ไปโอนแล้วแก้อะไรไม่ได้ แม้มือถือโหลดหน้าใหม่ตอนสลับไปแอปธนาคาร
   const save = async () => { const file = phone.waitForEvent('download'); await phone.getByRole('link', { name: 'บันทึกรูป QR' }).click(); expect((await file).suggestedFilename()).toBe('promptpay-108.png'); };

@@ -14,10 +14,10 @@ import { Foot, PHOTOS, Pill, Price, RoundButton } from './ui';
 const ruleOf = (g: OptionGroup, picked: number) =>
   g.required ? `จำเป็น · เลือก ${g.maxSelect === 1 ? 1 : `${picked}/${g.maxSelect}`}` : `ไม่บังคับ · เลือกแล้ว ${picked}${g.maxSelect < MAX_OPTIONS ? `/${g.maxSelect}` : ''}`;
 
-export function ItemPage({ menu, product, onAdd, onBack }: { menu: ShopMenu; product: Product; onAdd: (line: CartLine) => void; onBack: () => void }) {
-  const [selected, setSelected] = useState(() => defaultSelection(menu, product));
-  const [qty, setQty] = useState(1);
-  const [note, setNote] = useState('');
+export function ItemPage({ menu, product, editing, onAdd, onBack }: { menu: ShopMenu; product: Product; /** รายการในตะกร้าที่กลับมาแก้ */ editing?: CartLine; onAdd: (line: CartLine) => void; onBack: () => void }) {
+  const [selected, setSelected] = useState(() => (editing ? groupsOf(menu, product).flatMap((g) => optionsOf(menu, g)).filter((o) => !o.soldOut && editing.options.some((x) => x.optionId === o.id)).map((o) => o.id) : defaultSelection(menu, product)));
+  const [qty, setQty] = useState(editing?.qty ?? 1);
+  const [note, setNote] = useState(editing?.note ?? '');
   const missing = missingGroups(menu, product, selected)[0];
   const line = makeLine(menu, product.id, selected, qty, note);
   const drinks = drinkIds(menu);
@@ -66,7 +66,7 @@ export function ItemPage({ menu, product, onAdd, onBack }: { menu: ShopMenu; pro
           <span className="min-w-6 text-center text-lg font-bold tabular-nums" aria-live="polite">{qty}</span>
           <button className={step} aria-label="อีกหนึ่งชิ้น" disabled={qty >= MAX_QTY} onClick={() => setQty(qty + 1)}><Icon name="plus" className="size-5" /></button>
           <button className="btn-main ml-1 min-h-12 min-w-0 flex-1 justify-between rounded-[1.35rem] px-4" disabled={!!missing} onClick={() => onAdd(line)}>
-            <span className="truncate">{missing ? `เลือก${missing.name}ก่อน` : 'ใส่ตะกร้า'}</span>{' '}<Price v={lineTotal(line)} />
+            <span className="truncate">{missing ? `เลือก${missing.name}ก่อน` : editing ? 'บันทึก' : 'ใส่ตะกร้า'}</span>{' '}<Price v={lineTotal(line)} />
           </button>
         </div>
       </Foot>

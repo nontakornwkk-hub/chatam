@@ -92,9 +92,17 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
   useEffect(() => { if (result === 'ok') go('account'); }, [result, go]);
 
   const refresh = async () => { await Promise.all([online ? refreshOrders() : table.refresh(), reloadMe()]); };
+  /** ย้อนกลับจากหน้าออเดอร์ต้องไม่เจอตะกร้าหรือหน้าโอนที่สั่งไปแล้ว */
+  const sent = () => {
+    const next = () => go(online ? 'orders' : 'table', { replace: true });
+    if (route.page !== 'pay') return next();
+    window.addEventListener('popstate', next, { once: true });
+    window.history.back();
+  };
   const shown = online ? orders : table.view?.orders ?? [];
   const product = route.page === 'item' ? menu.products.find((p) => p.id === route.item && !p.soldOut) : undefined;
-  const atTable = !online && route.page !== 'menu' && route.page !== 'item' && route.page !== 'cart';
+  const editing = route.line ? cart.items.find((c) => c.line.id === route.line)?.line : undefined;
+  const atTable = !online && route.page !== 'menu' && route.page !== 'item' && route.page !== 'cart' && route.page !== 'pay';
   const covered = !['home', 'table', 'menu'].includes(route.page);
   const news = newsCount(shown);
 
@@ -127,9 +135,9 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
           </>
         )}
       </div>
-      {product && <ItemPage key={product.id} menu={menu} product={product} onBack={back} onAdd={(line) => { const no = cart.add(line); if (no) setError(no); else back(); }} />}
+      {product && <ItemPage key={product.id} menu={menu} product={product} editing={editing} onBack={back} onAdd={(line) => { if (editing) { cart.replace(editing.id, line); back(); return; } const no = cart.add(line); if (no) setError(no); else back(); }} />}
       {route.page === 'item' && !product && <Gone onBack={back} />}
-      {route.page === 'cart' && <CartPage code={code} menu={menu} cart={cart} me={me} online={online ? round : null} remember={remember} reload={reload} onBack={back} onSent={() => { go(online ? 'orders' : 'table', { replace: true }); void refresh().catch(() => {}); }} />}
+      {(route.page === 'cart' || route.page === 'pay') && <CartPage code={code} menu={menu} cart={cart} me={me} online={online ? round : null} remember={remember} paying={route.page === 'pay'} onPay={() => go('pay')} onEdit={(line) => go('item', { item: line.productId, line: line.id })} reload={reload} onBack={back} onSent={() => { sent(); void refresh().catch(() => {}); }} />}
       {route.page === 'orders' && <OrdersPage menu={menu} orders={shown} signedIn={me?.state === 'member'} refresh={refresh} onBack={back} />}
       {route.page === 'points' && <PointsPage code={code} me={me} rules={menu.points} reload={reloadMe} onAccount={() => go('account')} onBack={back} />}
       {route.page === 'account' && <AccountPage code={code} menu={menu} me={me} reload={reloadMe} onBack={back} />}

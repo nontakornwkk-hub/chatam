@@ -21,10 +21,15 @@ export function useCart(code: string, menu: ShopMenu) {
     return null;
   };
   const setQty = (id: string, qty: number) => setLines(qty < 1 ? lines.filter((l) => l.id !== id) : lines.map((l) => (l.id === id ? { ...l, qty } : l)));
+  /** แก้แล้วเหมือนรายการอื่นให้รวมกัน */
+  const replace = (id: string, line: CartLine) => {
+    const same = lines.find((l) => l.id !== id && sameItem(l, line));
+    setLines(same ? lines.filter((l) => l.id !== id).map((l) => (l === same ? { ...l, qty: Math.min(MAX_QTY, l.qty + line.qty) } : l)) : lines.map((l) => (l.id === id ? { ...line, id } : l)));
+  };
   const counts = new Map<string, number>();
   for (const l of lines) counts.set(l.productId, (counts.get(l.productId) ?? 0) + l.qty);
   return {
-    items, counts, add, setQty, clear: () => setLines([]),
+    items, counts, add, replace, setQty, clear: () => setLines([]),
     total: items.reduce((s, c) => s + (c.gone ? 0 : lineTotal(c.line)), 0), count: lines.reduce((s, l) => s + l.qty, 0),
   };
 }

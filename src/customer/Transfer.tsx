@@ -22,11 +22,12 @@ async function readSlip(file: File): Promise<Slip> {
 }
 
 /** ลูกค้าใช้เครื่องเดียวกันทั้งดู QR และโอน จึงต้องบันทึกรูปไปเปิดในแอปธนาคาร */
-export function Transfer({ total, payload, shopName, slip, disabled, onSlip }: { total: Satang; payload: string; shopName: string; slip: Slip | null; disabled?: boolean; onSlip: (s: Slip | null) => void }) {
+export function Transfer({ total, payload, shopName, slip, disabled, inputId: fixed, onSlip }: { inputId?: string; total: Satang; payload: string; shopName: string; slip: Slip | null; disabled?: boolean; onSlip: (s: Slip | null) => void }) {
   const [src, setSrc] = useState<string>();
   const [problem, setProblem] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const inputId = useId();
+  const own = useId();
+  const inputId = fixed ?? own;
   useEffect(() => { let on = true; void toDataURL(payload, { width: 720, margin: 2 }).then((s) => { if (on) setSrc(s); }); return () => { on = false; }; }, [payload]);
   const pick = async (file: File | undefined) => {
     if (!file) return;

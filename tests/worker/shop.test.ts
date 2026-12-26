@@ -36,13 +36,17 @@ afterEach(() => vi.useRealTimers());
 
 it('opens the online shop without giving away anything private', async () => {
   const menu = await shop<ShopMenu>('menu', { code: 'shop' });
-  expect(menu).toMatchObject({ open: true, table: '', online: { fee: 2000, slots: { pickup: [{ time: '10:30', left: 5 }, { time: '11:00' }, { time: '11:30' }, { time: '12:00' }], delivery: [{ time: '11:30' }, { time: '17:00' }] } } });
+  expect(menu).toMatchObject({ open: true, table: '', online: { promo: true, fee: 2000, slots: { pickup: [{ time: '10:30', left: 5 }, { time: '11:00' }, { time: '11:30' }, { time: '12:00' }], delivery: [{ time: '11:30' }, { time: '17:00' }] } } });
   expect(menu.products[0]).toMatchObject({ detail: 'หอมชาแท้', badge: 'new' });
   expect(JSON.stringify(menu)).not.toMatch(/0812345678|TEA10/);
 });
 it('offers tomorrow once today is over', async () => {
   vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
   expect((await slots()).pickup[0]).toMatchObject({ day: '2026-12-26', time: '10:00' });
+});
+it('asks for a code only while one can still be used', async () => {
+  vi.setSystemTime(new Date('2027-01-01T03:05:00Z'));
+  expect((await shop<ShopMenu>('menu', { code: 'shop' })).online!.promo).toBe(false);
 });
 it('counts what is already in a round, and the wait before it', async () => {
   const id = await place();

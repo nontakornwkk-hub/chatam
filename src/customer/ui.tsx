@@ -24,7 +24,8 @@ export function Page({ title, onBack, right, foot, children }: { title: string; 
         <h1 className="min-w-0 flex-1 truncate text-center text-xl font-bold">{title}</h1>
         {right ?? <span className="size-12" />}
       </header>
-      <main className={`min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-width:none] ${foot ? 'pb-28' : 'pb-6'}`}>{children}</main>
+      {/* relative กันข้อความสำหรับโปรแกรมอ่านจอดันทั้งหน้าให้เลื่อนหลุดหัว */}
+      <main className={`relative min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-width:none] ${foot ? 'pb-28' : 'pb-6'}`}>{children}</main>
       {foot && <Foot>{foot}</Foot>}
     </div>
   );

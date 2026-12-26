@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { businessDay } from '../src/domain/business-day';
 import type { OpResult } from '../src/domain/api';
 import type { CartLine } from '../src/domain/cart';
 import { drinkIds } from '../src/domain/drinks';
@@ -53,7 +54,7 @@ export async function shopMenu(db: D1Database, args: unknown): Promise<ShopMenu>
   return {
     open: table ? settings.qrOpen !== false : slots!.pickup.length + slots!.delivery.length > 0, shopName: settings.shopName, phone: rules?.phone ?? '', table: table?.name ?? '', seats: table?.seats ?? 0,
     promptpay: isPromptPayId(settings.promptpayId), login, points: settings.points.on ? settings.points : null,
-    online: slots && { slots, pickup, fee: rules?.fee ?? 0, freeOver: rules?.freeOver ?? 0, byKm: !!rules?.km && !!settings.map?.shop, banners: settings.banners ?? [], map: settings.map ?? { shop: null } },
+    online: slots && { slots, pickup, fee: rules?.fee ?? 0, freeOver: rules?.freeOver ?? 0, byKm: !!rules?.km && !!settings.map?.shop, banners: settings.banners ?? [], promo: (settings.promos ?? []).some((p) => !p.ends || p.ends >= businessDay(new Date(), settings.dayCutoff)), map: settings.map ?? { shop: null } },
     categories, products, optionGroups, options, bestSellers,
   };
 }

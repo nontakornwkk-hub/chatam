@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type Page = 'home' | 'table' | 'menu' | 'item' | 'cart' | 'orders' | 'points' | 'account';
-export type Route = { page: Page; item?: string };
+export type Page = 'home' | 'table' | 'menu' | 'item' | 'cart' | 'pay' | 'orders' | 'points' | 'account';
+export type Route = { page: Page; item?: string; /** รายการในตะกร้าที่กำลังแก้ */ line?: string };
 type Saved = Route & { depth: number };
 
 const read = (first: Page): Saved => {
@@ -18,8 +18,8 @@ export function useRoute(first: Page) {
     return () => window.removeEventListener('popstate', pop);
   }, [first]);
   /** replace ใช้เมื่อย้อนกลับมาหน้านี้แล้วไม่มีความหมาย เช่น ตะกร้าที่สั่งไปแล้ว */
-  const go = useCallback((page: Page, { item, replace }: { item?: string; replace?: boolean } = {}) => {
-    const next: Saved = { page, ...(item && { item }), depth: read(first).depth + (replace ? 0 : 1) };
+  const go = useCallback((page: Page, { item, line, replace }: { item?: string; line?: string; replace?: boolean } = {}) => {
+    const next: Saved = { page, ...(item && { item }), ...(line && { line }), depth: read(first).depth + (replace ? 0 : 1) };
     window.history[replace ? 'replaceState' : 'pushState'](next, '');
     setRoute(next);
   }, [first]);

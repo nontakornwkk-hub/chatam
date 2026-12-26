@@ -118,14 +118,15 @@ function AddressDialog({ address, known, first, shop, onSave, onRemove, onClose 
   const ok = a.label.trim() !== '' && a.text.trim() !== '';
   return (
     <Dialog sheet title={known ? 'แก้ที่อยู่' : 'เพิ่มที่อยู่'} onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok) onSave({ ...a, label: a.label.trim(), text: a.text.trim() }, main); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok) onSave({ ...a, label: a.label.trim(), text: a.text.trim(), note: a.note.trim() }, main); }}>
         <label className="block"><span className="mb-1 block font-semibold">ชื่อที่อยู่</span><input className="field" maxLength={20} value={a.label} onChange={(e) => setA({ ...a, label: e.target.value })} /></label>
-        <label className="block"><span className="mb-1 block font-semibold">ที่อยู่</span><textarea className="field min-h-24 resize-none py-3" maxLength={300} placeholder="บ้านเลขที่ ซอย ถนน จุดสังเกต" value={a.text} onChange={(e) => setA({ ...a, text: e.target.value })} /></label>
+        <label className="block"><span className="mb-1 block font-semibold">ที่อยู่</span><textarea className="field min-h-24 resize-none py-3" maxLength={300} placeholder="บ้านเลขที่ ซอย ถนน" value={a.text} onChange={(e) => setA({ ...a, text: e.target.value })} /></label>
+        <label className="block"><span className="mb-1 block font-semibold">จุดสังเกต</span><input className="field" maxLength={120} autoComplete="off" placeholder="เช่น รั้วเขียว ตรงข้ามร้านซ่อมรถ" value={a.note} onChange={(e) => setA({ ...a, note: e.target.value })} /></label>
         <button type="button" className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold ${a.pin ? 'bg-mint' : 'bg-butter'}`} onClick={() => setPinning(true)}><Icon name="navigate" />{a.pin ? 'ปักหมุดแล้ว แตะเพื่อแก้' : 'ปักหมุดบนแผนที่'}</button>
         {!first && <label className="flex min-h-12 items-center gap-3"><input type="checkbox" className="size-5" checked={main} onChange={(e) => setMain(e.target.checked)} />ใช้เป็นค่าเริ่มต้น</label>}
         <div className="flex gap-2">{known && <button type="button" className="btn-soft min-h-14 text-red-700" onClick={onRemove}>ลบ</button>}<button className="btn-main min-h-14 flex-1" disabled={!ok}>ใช้ที่อยู่นี้</button></div>
       </form>
-      {pinning && <Suspense><PinPicker title="ปักหมุดที่ส่ง" confirm="ยืนยันจุดนี้" here hint={{ noted: !!a.note }} spot={a.pin} shop={shop} onSave={(pin, note) => { setA({ ...a, pin, ...(note && { note }) }); return Promise.resolve(null); }} onClose={() => setPinning(false)} /></Suspense>}
+      {pinning && <Suspense><PinPicker title="ปักหมุดที่ส่ง" confirm="ยืนยันจุดนี้" here spot={a.pin} shop={shop} onSave={(pin) => { setA({ ...a, pin }); return Promise.resolve(null); }} onClose={() => setPinning(false)} /></Suspense>}
     </Dialog>
   );
 }

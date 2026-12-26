@@ -16,7 +16,7 @@ export const MAX_QTY = 20;
 
 export type ShopMenu = { open: boolean; shopName: string; phone: string; /** ว่างคือร้านออนไลน์ */ table: string; seats: number; promptpay: boolean; /** ล็อกอินด้วย LINE ได้ */ login: boolean; /** กติกาแต้ม ว่างเมื่อร้านปิดแต้ม */ points: PointRules | null;
   /** มีเฉพาะร้านออนไลน์ */ online: OnlineShop | null } & MenuData & Pick<Catalog, 'bestSellers'>;
-export type OnlineShop = { slots: Slots; pickup: PickupRules; /** ค่าส่งเริ่มต้น */ fee: Satang; freeOver: Satang; byKm: boolean; banners: Banner[]; map: MapSettings };
+export type OnlineShop = { slots: Slots; pickup: PickupRules; /** ค่าส่งเริ่มต้น */ fee: Satang; freeOver: Satang; byKm: boolean; banners: Banner[]; /** มีโค้ดส่วนลดที่ยังไม่หมดอายุ */ promo: boolean; map: MapSettings };
 
 /** ออเดอร์ที่รอเจ้าของกดรับ claimed คือลูกค้าแนบสลิปแล้ว */
 export type TableOrder = { id: string; kind: OrderKind; table: OrderTable; lines: CartLine[]; note: string; discount: Satang; fee: Satang; total: Satang; payMethod: PayMethod; claimed: boolean; createdAt: string;

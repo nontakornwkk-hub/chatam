@@ -42,8 +42,12 @@ test('a customer orders ahead with a code and a slip, and follows it to ready', 
   await phone.getByRole('button', { name: 'แก้ เฟรนช์ฟรายส์' }).click();
   await phone.getByRole('button', { name: 'อีกหนึ่งชิ้น' }).click();
   await phone.getByRole('button', { name: /^บันทึก/ }).click();
-  await expect(phone.getByRole('region', { name: 'สรุปยอด' })).toContainText('ค่าสินค้า 3 ชิ้น');
+  await expect(phone.getByRole('button', { name: /^ต่อไป เลือกวิธีรับ ฿177/ })).toBeVisible();
   await phone.getByRole('button', { name: 'ลด เฟรนช์ฟรายส์' }).click();
+  await narrow(phone, 'cart');
+  await phone.getByRole('button', { name: /^ต่อไป เลือกวิธีรับ/ }).click();
+  await expect(phone.getByRole('heading', { name: 'การรับของ' })).toBeVisible();
+  await expect(phone.getByRole('region', { name: 'รอบมารับ' }).getByRole('button', { name: time })).toHaveAttribute('aria-pressed', 'true');
   // แตะปุ่มล่างแล้วพาไปช่องที่ยังขาด
   await phone.getByRole('button', { name: /^ใส่ชื่อก่อน/ }).click();
   await expect(phone.getByLabel('ชื่อ', { exact: true })).toBeFocused();
@@ -51,27 +55,25 @@ test('a customer orders ahead with a code and a slip, and follows it to ready', 
   await phone.getByRole('button', { name: /^ใส่เบอร์โทรให้ครบก่อน/ }).click();
   await expect(phone.getByLabel('เบอร์โทร')).toBeFocused();
   await phone.getByLabel('เบอร์โทร').fill('081-234-5678');
+  await narrow(phone, 'receive');
+  await phone.getByRole('button', { name: /^ต่อไป ชำระเงิน/ }).click();
+  await expect(phone.getByRole('heading', { name: 'ชำระเงิน', exact: true })).toBeVisible();
   await phone.getByLabel('โค้ดส่วนลด').fill('nope');
   await phone.getByRole('button', { name: 'ใช้โค้ด' }).click();
   await expect(phone.getByText('ไม่มีโค้ดนี้')).toBeVisible();
   await phone.getByLabel('โค้ดส่วนลด').fill('fries10');
   await phone.getByRole('button', { name: 'ใช้โค้ด' }).click();
   await expect(phone.getByText('ใช้โค้ด FRIES10 ลด 10 บาท')).toBeVisible();
-  await narrow(phone, 'cart');
-  await phone.getByRole('region', { name: 'สรุปยอด' }).scrollIntoViewIfNeeded();
-  await snap(phone, 'cart-end');
-  await phone.getByRole('button', { name: /^ไปชำระเงิน ฿108/ }).click();
-  await expect(phone.getByRole('heading', { name: 'ชำระเงิน' })).toBeVisible();
   await narrow(phone, 'pay');
   const picker = phone.waitForEvent('filechooser');
   await phone.getByRole('button', { name: /^แนบสลิปเพื่อยืนยัน ฿108/ }).click();
   await (await picker).setFiles(await slipPhoto(phone));
   const send = phone.getByRole('button', { name: 'ยืนยันคำสั่งซื้อ' });
   await expect(send).toHaveText(/เลื่อนเพื่อสั่ง · ฿108/);
-  // ย้อนไปดูตะกร้าแล้วสลิปต้องไม่หาย ข้อมูลผู้รับพับเหลือแถวเดียวเมื่อเปิดใหม่
+  // ย้อนไปแก้การรับของแล้วสลิปต้องไม่หาย
   await phone.goBack();
-  await expect(phone.getByRole('heading', { name: 'ตะกร้า' })).toBeVisible();
-  await phone.getByRole('button', { name: /^ไปชำระเงิน/ }).click();
+  await expect(phone.getByRole('heading', { name: 'การรับของ' })).toBeVisible();
+  await phone.getByRole('button', { name: /^ต่อไป ชำระเงิน/ }).click();
   await expect(phone.getByText('แนบสลิปแล้ว')).toBeVisible();
   await snap(phone, 'pay-slip');
   await slide(phone, 'ยืนยันคำสั่งซื้อ');
@@ -107,10 +109,12 @@ test('a customer pays at pickup, and the owner takes the money later', async ({ 
   await phone.getByRole('button', { name: /^ชาไทย/ }).first().click();
   await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
   await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
+  await phone.getByRole('button', { name: /^ต่อไป เลือกวิธีรับ/ }).click();
   await phone.getByLabel('ชื่อ', { exact: true }).fill('ก้อย');
   await phone.getByLabel('เบอร์โทร').fill('0812345678');
+  await phone.getByRole('button', { name: /^ต่อไป ชำระเงิน/ }).click();
   await expect(phone.getByLabel('โค้ดส่วนลด')).toHaveCount(0); // ร้านไม่มีโค้ด
-  await phone.getByRole('radio', { name: /ชำระที่ร้านตอนรับ/ }).check({ force: true });
+  await phone.getByRole('radio', { name: /จ่ายที่ร้าน/ }).check({ force: true });
   await slide(phone, 'ยืนยันคำสั่งซื้อ');
   await expect(phone.getByText('ชำระที่ร้านตอนรับ')).toBeVisible();
   // รอบที่เต็มเลือกไม่ได้
@@ -145,34 +149,42 @@ test('a customer has it delivered by distance after pinning their home', async (
   await phone.getByRole('button', { name: /^ชาไทย/ }).first().click();
   await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
   await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
+  await phone.getByRole('button', { name: /^ต่อไป เลือกวิธีรับ/ }).click();
   await phone.getByLabel('ชื่อ', { exact: true }).fill('มินตรา');
   await phone.getByLabel('เบอร์โทร').fill('0812345678');
-  // เริ่มจากตำแหน่งปัจจุบันเองโดยไม่ต้องกด
+  // เริ่มจากตำแหน่งปัจจุบันเองโดยไม่ต้องกด และไม่มีแผนที่
   const where = phone.getByRole('region', { name: 'ที่จัดส่ง' });
-  await expect(where.getByRole('button', { name: 'เลื่อนหมุดที่ส่ง' })).toBeVisible({ timeout: 10_000 });
-  await expect(where.getByRole('button', { name: 'ตำแหน่งปัจจุบัน' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(phone.getByText(/^ค่าส่ง 2\.0 กม\.$/)).toBeVisible();
+  const [here, own] = [where.getByRole('button', { name: /^ตำแหน่งปัจจุบัน/ }), where.getByRole('button', { name: /^ปักหมุดเองบนแผนที่/ })];
+  const next = (sum: string) => phone.getByRole('button', { name: new RegExp(`^ต่อไป ชำระเงิน ฿${sum}`) });
+  await expect(here).toHaveAccessibleName(/ใกล้|ได้ตำแหน่งแล้ว/, { timeout: 10_000 });
+  await expect(here).toHaveAttribute('aria-pressed', 'true');
+  await expect(phone.locator('canvas')).toHaveCount(0);
   await phone.getByRole('button', { name: /^ใส่ที่อยู่ก่อน/ }).click();
   await expect(where.getByLabel('ที่อยู่')).toBeFocused();
   await where.getByLabel('ที่อยู่').fill('99/1 ซอยสุขใจ');
   await where.getByLabel('จุดสังเกต').fill('รั้วเขียว ตรงข้ามร้านซ่อมรถ');
-  await where.getByRole('button', { name: 'เลื่อนหมุดที่ส่ง' }).click();
+  await expect(next('70')).toBeVisible();
+  await narrow(phone, 'receive-here');
+  await own.click();
   await phone.getByRole('button', { name: 'ยืนยันจุดนี้' }).click();
   await expect(phone.getByRole('dialog')).toHaveCount(0);
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  await expect(here).toHaveAttribute('aria-pressed', 'false');
   await expect(where.getByLabel('จุดสังเกต')).toHaveValue('รั้วเขียว ตรงข้ามร้านซ่อมรถ');
-  await narrow(phone, 'cart-delivery');
-  expect(await phone.getByRole('heading', { name: 'ตะกร้า' }).evaluate((h) => h.getBoundingClientRect().top)).toBeGreaterThan(0); // หัวต้องไม่หลุดจอ
+  await narrow(phone, 'receive-pin');
+  expect(await phone.getByRole('heading', { name: 'การรับของ' }).evaluate((h) => h.getBoundingClientRect().top)).toBeGreaterThan(0); // หัวต้องไม่หลุดจอ
   // ไปอยู่อีกที่แล้วหาตำแหน่งใหม่ ที่อยู่เดิมต้องไม่ติดไปกับหมุดใหม่
   await phone.evaluate(() => { navigator.geolocation.getCurrentPosition = () => {}; }); // ไม่เอาตำแหน่งที่เบราว์เซอร์จำไว้
   await phone.context().setGeolocation({ latitude: 6.65, longitude: 100.43 });
-  await where.getByRole('button', { name: 'ตำแหน่งปัจจุบัน' }).click();
+  await here.click();
   await expect(where.getByLabel('ที่อยู่')).toHaveValue('', { timeout: 10_000 });
   await phone.context().setGeolocation({ latitude: 6.64, longitude: 100.43 });
-  await where.getByRole('button', { name: 'ตำแหน่งปัจจุบัน' }).click();
+  await here.click();
   await where.getByLabel('ที่อยู่').fill('99/1 ซอยสุขใจ'); // พิมพ์ระหว่างรอตำแหน่งต้องไม่หาย
   await where.getByLabel('จุดสังเกต').fill('รั้วเขียว ตรงข้ามร้านซ่อมรถ');
-  await expect(phone.getByText(/^ค่าส่ง 2\.0 กม\.$/)).toBeVisible({ timeout: 10_000 });
-  await phone.getByRole('button', { name: /^ไปชำระเงิน/ }).click();
+  await next('70').click({ timeout: 10_000 });
+  await expect(phone.getByText(/^ค่าส่ง 2\.0 กม\.$/)).toBeVisible();
+  await narrow(phone, 'pay-delivery');
   await phone.getByLabel(/แนบสลิปการโอน/).setInputFiles(await slipPhoto(phone));
   await slide(phone, 'ยืนยันคำสั่งซื้อ');
   await expect(phone.getByText('ร้านกำลังตรวจสอบสลิป').first()).toBeVisible();

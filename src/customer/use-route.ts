@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type Page = 'home' | 'table' | 'menu' | 'item' | 'cart' | 'pay' | 'orders' | 'points' | 'account';
+export type Page = 'home' | 'table' | 'menu' | 'item' | 'cart' | 'receive' | 'pay' | 'orders' | 'points' | 'account';
 export type Route = { page: Page; item?: string; /** รายการในตะกร้าที่กำลังแก้ */ line?: string };
 type Saved = Route & { depth: number };
 

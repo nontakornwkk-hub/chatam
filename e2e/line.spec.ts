@@ -132,6 +132,23 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await expect(phone.getByRole('region', { name: 'บัตรสมาชิก' })).toContainText('5แต้มสะสม');
     await expect(phone.getByRole('region', { name: 'ประวัติการสั่ง' })).toContainText('+5 แต้ม');
     await shot('phone-points', phone);
+    // ใช้แต้มในแผ่นส่วนลดของตะกร้า
+    await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 5, redeemValue: 500, mode: 'baht', cups: 10 });
+    await phone.reload();
+    await phone.getByRole('button', { name: 'กลับ' }).click();
+    await phone.getByRole('button', { name: /^น้ำเปล่า/ }).first().click();
+    await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
+    await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
+    await shot('phone-saving-before', phone);
+    await phone.getByRole('button', { name: 'ส่วนลดและแต้ม' }).click();
+    await phone.getByRole('checkbox', { name: /^ใช้ 5 แต้ม/ }).check();
+    await expect(phone.getByRole('dialog').getByRole('button', { name: /^เสร็จแล้ว/ })).toBeVisible();
+    await shot('phone-saving-sheet', phone);
+    await phone.getByRole('button', { name: /^เสร็จแล้ว/ }).click();
+    await expect(phone.getByRole('region', { name: 'สรุปยอด' })).toContainText('ส่วนลดจากแต้ม');
+    await shot('phone-saving-after', phone);
+    await phone.getByRole('button', { name: 'กลับ' }).click();
+    await phone.getByRole('button', { name: /^\d+ แต้ม$/ }).click();
     await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'cup', cups: 10 });
     await phone.reload();
     await expect(phone.getByRole('region', { name: 'บัตรสมาชิก' })).toContainText('อีก 10 แต้ม แลกฟรี 1 แก้ว');

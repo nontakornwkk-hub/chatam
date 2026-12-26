@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Product } from '../domain/api';
-import { lineTotal } from '../domain/cart';
+import { type CartLine, lineTotal } from '../domain/cart';
 import type { LineCustomer } from '../domain/line';
 import { needOf, rewardText } from '../domain/member';
 import { formatBaht } from '../domain/money';
@@ -265,7 +265,9 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
               </section>
             )}
 
-            <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3">
+            <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3.5">
+              <h2 className="text-lg font-semibold">รายละเอียดคำสั่งซื้อ</h2>
+              <ul className="my-2.5 space-y-2.5 border-b border-stone-200 pb-3">{cart.items.filter((c) => !c.gone).map((c) => <Detail key={c.line.id} line={c.line} />)}</ul>
               <dl className="space-y-1 *:flex *:justify-between *:gap-3">
                 <div><dt>ค่าสินค้า {cart.count} ชิ้น</dt><dd><Price v={last?.subtotal ?? cart.total} /></dd></div>
                 {applied && <div><dt className="min-w-0 wrap-break-word">โค้ด {promo}</dt><dd className="font-semibold text-green-800">-<Price v={applied.amount} /></dd></div>}
@@ -329,6 +331,19 @@ function Row({ icon, title, detail, label, onEdit }: { icon: IconName; title: st
       <p className="min-w-0 flex-1 wrap-break-word"><b className="block font-semibold">{title}</b>{detail && <span className="block text-sm text-stone-700">{detail}</span>}</p>
       {onEdit && <button type="button" aria-label={label} className={`${small} bg-panel`} onClick={onEdit}>แก้</button>}
     </div>
+  );
+}
+
+/** หนึ่งรายการในสรุปยอด แยกราคาเมนูกับตัวเลือกที่คิดเงินเพิ่ม บวกกันได้เท่ายอดของรายการ */
+function Detail({ line: l }: { line: CartLine }) {
+  const free = l.options.filter((o) => o.priceDelta === 0).map((o) => o.name).join(' · ');
+  return (
+    <li className="leading-snug">
+      <p className="flex justify-between gap-3"><span className="min-w-0 wrap-break-word"><span className="tabular-nums">{l.qty} ×</span> {l.name}</span><Price v={l.unitPrice * l.qty} /></p>
+      {free && <p className="text-sm text-stone-600">{free}</p>}
+      {l.options.filter((o) => o.priceDelta !== 0).map((o) => <p key={o.optionId} className="flex justify-between gap-3 text-sm text-stone-600"><span className="min-w-0 wrap-break-word">{o.priceDelta > 0 ? '+ ' : ''}{o.name}</span><span className="shrink-0">{o.priceDelta < 0 && '-'}<Price v={Math.abs(o.priceDelta) * l.qty} /></span></p>)}
+      {l.note && <p className="text-sm text-amber-900">“{l.note}”</p>}
+    </li>
   );
 }
 

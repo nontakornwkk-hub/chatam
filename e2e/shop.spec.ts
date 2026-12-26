@@ -69,7 +69,11 @@ test('a customer orders ahead with a code and a slip, and follows it to ready', 
     await expect(saving.getByText('ลด 10 บาท')).toBeVisible();
     if (again) await saving.getByRole('button', { name: 'เอาโค้ด FRIES10 ออก' }).click();
   }
-  await expect(phone.getByRole('region', { name: 'สรุปยอด' })).toContainText('โค้ด FRIES10');
+  const bill = phone.getByRole('region', { name: 'สรุปยอด' });
+  await expect(bill).toContainText('โค้ด FRIES10');
+  await expect(bill.getByRole('listitem')).toHaveText(['2 × เฟรนช์ฟรายส์฿118 บาท']);
+  await bill.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await narrow(phone, 'bill');
   await expect(phone.getByText('บอกร้านเพิ่มเติม')).toHaveCount(0);
   await narrow(phone, 'extras-ok');
   // บันทึก QR ไปโอนแล้วแก้อะไรไม่ได้ แม้มือถือโหลดหน้าใหม่ตอนสลับไปแอปธนาคาร

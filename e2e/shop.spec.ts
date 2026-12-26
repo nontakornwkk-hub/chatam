@@ -54,22 +54,21 @@ test('a customer orders ahead with a code and a slip, and follows it to ready', 
   await expect(phone.getByRole('region', { name: 'สั่งคู่กันไหม' }).getByRole('button', { name: /เฟรนช์ฟรายส์/ })).toHaveCount(0);
   await narrow(phone, 'cart');
   // โค้ดที่พิมพ์ค้างไว้ต้องไม่ถูกลืม
-  const saving = phone.getByRole('button', { name: /^(โค้ดส่วนลด|ส่วนลดและแต้ม)$/ });
-  await saving.click();
-  const panel = phone.getByRole('dialog');
-  await panel.getByRole('textbox').fill('nope');
-  await panel.getByRole('button', { name: /^เสร็จแล้ว/ }).click();
-  await expect(phone.getByText('NOPE · ไม่มีโค้ดนี้')).toBeVisible();
+  const saving = phone.getByRole('region', { name: 'ส่วนลด', exact: true });
+  await saving.getByRole('button', { name: 'โค้ดส่วนลด' }).click();
+  await expect(phone.getByRole('dialog')).toHaveCount(0);
+  await saving.getByRole('textbox').fill('nope');
+  await narrow(phone, 'extras-typing');
+  await phone.getByRole('heading', { name: 'วิธีชำระเงิน' }).click();
+  await expect(saving.getByText('NOPE · ไม่มีโค้ดนี้')).toBeVisible();
   await narrow(phone, 'extras-wrong');
-  await saving.click();
   for (const again of [true, false]) {
-    await panel.getByRole('textbox').fill('fries10');
-    await panel.getByRole('button', { name: 'ใช้โค้ด', exact: true }).click();
-    await expect(panel.getByText('ลด 10 บาท')).toBeVisible();
-    if (again) await panel.getByRole('button', { name: 'เอาโค้ด FRIES10 ออก' }).click();
+    await saving.getByRole('button', { name: 'โค้ดส่วนลด' }).click();
+    await saving.getByRole('textbox').fill('fries10');
+    await saving.getByRole('button', { name: 'ใช้โค้ด', exact: true }).click();
+    await expect(saving.getByText('ลด 10 บาท')).toBeVisible();
+    if (again) await saving.getByRole('button', { name: 'เอาโค้ด FRIES10 ออก' }).click();
   }
-  await narrow(phone, 'extras-sheet');
-  await panel.getByRole('button', { name: 'เสร็จแล้ว · ฿108' }).click();
   await expect(phone.getByRole('region', { name: 'สรุปยอด' })).toContainText('โค้ด FRIES10');
   await expect(phone.getByText('บอกร้านเพิ่มเติม')).toHaveCount(0);
   await narrow(phone, 'extras-ok');

@@ -96,7 +96,7 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const canUse = rules && me?.points != null && me.points >= needOf(rules);
   const choosing = delivery && !locked && (placing || !placed || !!quote?.far);
   const applyCode = () => { setPromo(normalCode(typed)); setTyped(normalCode(typed)); };
-  // โค้ดที่พิมพ์ค้างไว้ใช้ให้เลยตอนปิดแผ่น แถวในตะกร้าบอกผล
+  // โค้ดที่พิมพ์ค้างไว้ใช้ให้เลยเมื่อแตะที่อื่น แถวเดิมบอกผล
   const doneSaving = () => { applyCode(); setSaving(false); };
 
   const missing: (Stop | false | null | undefined)[] = !online ? [] : [
@@ -186,7 +186,6 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const found = promo && normalCode(typed) === promo ? (quote ?? last)?.promo : null;
   const applied = found && !found.problem ? found : null;
   const wrong = quote ? found?.problem : null;
-  const saveTitle = rules && menu.login ? 'ส่วนลดและแต้ม' : 'โค้ดส่วนลด';
   const byPoints = (last?.discount ?? 0) - (last?.promo && !last.promo.problem ? last.promo.amount : 0);
   return (
     <Page title="ตะกร้า" foot={foot} onBack={leave} top={online && mode && (
@@ -227,12 +226,33 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
               </div>
             )}
 
-            <button type="button" aria-label={saveTitle} aria-describedby="cart-saving" disabled={frozen} onClick={() => setSaving(true)} className="flex min-h-16 w-full items-center gap-3 rounded-[1.5rem] bg-white py-2.5 pr-3 pl-3 text-left leading-snug active:bg-stone-200">
-              <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${last?.discount ? 'bg-brand' : 'bg-brand-tint'}`}><Icon name="tag" className="size-5" /></span>
-              <span className="min-w-0 flex-1"><b className="block font-semibold">{saveTitle}</b><span id="cart-saving" role="status" className={`block text-sm wrap-break-word ${wrong ? 'font-semibold text-red-800' : 'text-stone-700'}`}>{wrong ? `${promo} · ${PROMO_PROBLEMS[wrong]}` : [applied && `โค้ด ${promo}`, byPoints > 0 && `ใช้ ${needOf(rules!)} แต้ม`].filter(Boolean).join(' · ') || (canUse ? `มี ${me!.points} แต้ม ใช้ลดได้` : 'ใส่โค้ด')}</span></span>
-              {last && last.discount > 0 && <span className="shrink-0 font-semibold text-green-800">-<Price v={last.discount} /></span>}
-              {!frozen && <Icon name="next" className="size-5 shrink-0" />}
-            </button>
+            <section aria-label="ส่วนลด" className="space-y-2.5">
+              {applied ? (
+                <div className={saveRow}>
+                  <SaveIcon name="tag" on />
+                  <p role="status" className="min-w-0 flex-1 wrap-break-word"><b className="block font-semibold">โค้ด {promo}</b><span className="block text-sm font-semibold text-green-800">ลด {formatBaht(applied.amount)} บาท</span></p>
+                  {!locked && <button type="button" className={`${small} bg-panel`} aria-label={`เอาโค้ด ${promo} ออก`} disabled={busy} onClick={() => { setTyped(''); setPromo(''); }}>เอาออก</button>}
+                </div>
+              ) : saving && !frozen ? (
+                <form className={`${saveRow} outline-2 outline-brand`} onSubmit={(e) => { e.preventDefault(); doneSaving(); }}>
+                  <SaveIcon name="tag" />
+                  <input aria-label="โค้ดส่วนลด" autoFocus className="min-h-11 w-full min-w-0 flex-1 bg-transparent uppercase outline-none placeholder:text-stone-600 placeholder:normal-case" maxLength={20} placeholder="พิมพ์โค้ดส่วนลด" autoComplete="off" enterKeyHint="done" value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={doneSaving} />
+                  {typed.trim() && <button className={`${small} bg-ink text-white active:bg-stone-800`}>ใช้โค้ด</button>}
+                </form>
+              ) : !locked && (
+                <button type="button" aria-label="โค้ดส่วนลด" aria-describedby="cart-saving" disabled={busy} onClick={() => setSaving(true)} className={`${saveRow} w-full text-left active:bg-stone-200`}>
+                  <SaveIcon name="tag" />
+                  <span className="min-w-0 flex-1"><b className="block font-semibold">โค้ดส่วนลด</b><span id="cart-saving" role="status" className={`block text-sm wrap-break-word ${wrong ? 'font-semibold text-red-800' : 'text-stone-700'}`}>{wrong ? `${promo} · ${PROMO_PROBLEMS[wrong]}` : 'แตะเพื่อพิมพ์โค้ด'}</span></span>
+                </button>
+              )}
+              {!locked && canUse && (
+                <label className={`${saveRow} cursor-pointer`}>
+                  <SaveIcon name="star" on={usePoints} />
+                  <span className="min-w-0 flex-1"><b className="block font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-sm text-stone-700">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span>
+                  <input type="checkbox" className="mr-1.5 size-6 shrink-0" disabled={busy} checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
+                </label>
+              )}
+            </section>
 
             {!free && (
               <section aria-label="วิธีชำระเงิน" className="space-y-2.5">
@@ -270,34 +290,6 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
           </div>
         </Dialog>
       )}
-      {saving && online && !locked && (
-        <Dialog sheet title={saveTitle} onClose={doneSaving}>
-          <div className="space-y-3">
-            {applied ? (
-              <div className="flex min-h-16 items-center gap-3 rounded-[1.25rem] bg-panel py-2 pr-2 pl-4 leading-snug">
-                <p role="status" className="min-w-0 flex-1 wrap-break-word"><b className="block font-semibold">โค้ด {promo}</b><span className="block text-sm font-semibold text-green-800">ลด {formatBaht(applied.amount)} บาท</span></p>
-                <button type="button" className={`${small} bg-white`} aria-label={`เอาโค้ด ${promo} ออก`} onClick={() => { setTyped(''); setPromo(''); }}>เอาออก</button>
-              </div>
-            ) : (
-              <form onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
-                <label htmlFor="promo-code" className="mb-1.5 block font-semibold">โค้ดส่วนลด</label>
-                <div className="flex gap-2">
-                  <input id="promo-code" data-autofocus={!canUse || undefined} aria-invalid={!!wrong} className="field min-w-0 flex-1 uppercase placeholder:normal-case" maxLength={20} placeholder="ใส่โค้ด" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
-                  <button className="btn-dark shrink-0">ใช้โค้ด</button>
-                </div>
-                {wrong && <p role="status" className="mt-1.5 text-sm font-semibold text-red-800">{PROMO_PROBLEMS[wrong]}</p>}
-              </form>
-            )}
-            {canUse && (
-              <label className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-[1.25rem] bg-panel px-4 py-2 leading-snug">
-                <span><b className="block font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-sm text-stone-700">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span>
-                <input type="checkbox" className="size-6 shrink-0" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
-              </label>
-            )}
-            <button type="button" className="btn-main min-h-14 w-full" onClick={doneSaving}>เสร็จแล้ว · {sum}</button>
-          </div>
-        </Dialog>
-      )}
       {unlocking && (
         <Dialog title="แก้ออเดอร์" onClose={() => setUnlocking(false)}>
           <p>ถ้าโอนเงินไปแล้ว อย่าเพิ่งแก้ โทรหาร้านก่อน ยอดในสลิปจะได้ตรงกับบิล</p>
@@ -311,6 +303,8 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
 const sheet = '-mx-4 -mb-28 min-h-[calc(100%+7rem)] space-y-6 rounded-t-[2rem] bg-panel px-4 pt-6 pb-28';
 const heading = 'px-0.5 text-lg font-semibold';
 const small = 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[1rem] px-3 text-sm font-semibold active:bg-stone-200';
+const saveRow = 'flex min-h-16 items-center gap-3 rounded-[1.5rem] bg-white py-2.5 pr-2 pl-3 leading-snug';
+const SaveIcon = ({ name, on }: { name: IconName; on?: boolean }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${on ? 'bg-brand' : 'bg-brand-tint'}`}><Icon name={name} className="size-5" /></span>;
 /** ปุ่มล่างของหน้า เทาคือยังขาดอะไรอยู่ แตะแล้วพาไปทำ ส้มคือสั่งได้ */
 const Bar = ({ children, sum, main, disabled, onClick }: { children: string; sum: string; main?: boolean; disabled: boolean; onClick: () => void }) => (
   <button type="button" disabled={disabled} onClick={onClick} className={`flex h-15 w-full items-center justify-center rounded-full px-5 text-lg font-semibold whitespace-pre shadow-xl ${main && !disabled ? 'bg-brand active:bg-brand-press' : 'bg-stone-300 text-stone-700 active:bg-stone-400'}`}>

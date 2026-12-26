@@ -140,11 +140,7 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
     await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
     await shot('phone-saving-before', phone);
-    await phone.getByRole('button', { name: 'ส่วนลดและแต้ม' }).click();
     await phone.getByRole('checkbox', { name: /^ใช้ 5 แต้ม/ }).check();
-    await expect(phone.getByRole('dialog').getByRole('button', { name: /^เสร็จแล้ว/ })).toBeVisible();
-    await shot('phone-saving-sheet', phone);
-    await phone.getByRole('button', { name: /^เสร็จแล้ว/ }).click();
     await expect(phone.getByRole('region', { name: 'สรุปยอด' })).toContainText('ส่วนลดจากแต้ม');
     await shot('phone-saving-after', phone);
     await phone.getByRole('button', { name: 'กลับ' }).click();

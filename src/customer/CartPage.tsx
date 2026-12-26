@@ -67,7 +67,6 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const [typed, setTyped] = useState(promo);
   const [usePoints, setUsePoints] = useStored('chatam-use-points', false);
   const [paying, setPaying] = useStored<Paying | null>('chatam-paying', null);
-  const [noting, setNoting] = useState(note !== '');
   const [unlocking, setUnlocking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,6 +183,16 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
   const freeOver = menu.online?.freeOver ?? 0;
   const short = delivery && last && last.fee > 0 && !last.far && !last.needPin && freeOver > goods ? freeOver - goods : 0;
 
+  const found = promo && normalCode(typed) === promo ? (quote ?? last)?.promo : null;
+  const applied = found && !found.problem ? found : null;
+  const wrong = quote ? found?.problem : null;
+  const noteRow = (
+    <label className={extra}>
+      <Mark name="edit" on={!!note.trim()} />
+      <span className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">บอกร้านเพิ่มเติม</span>
+        <input className={bare} disabled={busy} maxLength={150} autoComplete="off" placeholder={online ? 'เช่น แยกน้ำแข็ง' : 'เช่น ขอช้อนเพิ่ม'} value={note} onChange={(e) => setNote(e.target.value)} /></span>
+    </label>
+  );
   return (
     <Page title="ตะกร้า" foot={foot} onBack={leave} top={online && mode && (
       <>
@@ -210,10 +219,8 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
         <section aria-label="รายการ" className="space-y-4">
           <ul className="space-y-4">{cart.items.map((c) => <Item key={c.line.id} menu={menu} item={c} frozen={frozen} onQty={(n) => cart.setQty(c.line.id, n)} onEdit={() => onItem(c.line.productId, c.line.id)} />)}</ul>
           {!locked && <button type="button" className="min-h-11 w-full rounded-full border border-dashed border-stone-400 font-semibold active:bg-stone-200" onClick={leave}>+ เพิ่มเมนู</button>}
-          {noting ? <label className="block"><span className="mb-1.5 block px-0.5 font-semibold">บอกร้านเพิ่มเติม</span><input autoFocus={!note} disabled={busy} className="field border-transparent" value={note} maxLength={150} placeholder={online ? 'เช่น แยกน้ำแข็ง' : 'เช่น ขอช้อนเพิ่ม'} onChange={(e) => setNote(e.target.value)} /></label>
-            : <button type="button" className="mx-auto -my-2 block min-h-11 px-3 text-sm font-semibold underline underline-offset-4" onClick={() => setNoting(true)}>บอกร้านเพิ่มเติม</button>}
         </section>
-        {!online && <p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p>}
+        {!online && <><Extras>{noteRow}</Extras><p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p></>}
 
         {online && mode && (
           <>
@@ -225,17 +232,31 @@ export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip,
               </div>
             )}
 
-            {!locked && <section aria-label="ส่วนลด" className="space-y-2">
-              <form className="flex rounded-full bg-white p-0.5 has-focus-visible:outline-2" onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
-                <input aria-label="โค้ดส่วนลด" className="min-w-0 flex-1 bg-transparent px-4 uppercase outline-none placeholder:normal-case" disabled={frozen} maxLength={20} placeholder="ใส่โค้ดส่วนลด" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
-                <button className="min-h-11 shrink-0 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:bg-stone-500" disabled={frozen || !typed.trim()}>ใช้โค้ด</button>
-              </form>
-              {promo && quote?.promo && <p role="status" className={`px-3 text-sm font-semibold ${quote.promo.problem ? 'text-red-800' : 'text-green-800'}`}>{quote.promo.problem ? PROMO_PROBLEMS[quote.promo.problem] : `ใช้โค้ด ${promo} ลด ${formatBaht(quote.promo.amount)} บาท`}</p>}
-              {canUse && (
-                <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-[1.25rem] bg-white px-4 py-2 leading-snug"><input type="checkbox" className="size-5 shrink-0" disabled={frozen} checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
-                  <span><b className="block font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-sm text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span></label>
+            <Extras>
+              {noteRow}
+              {!locked && (applied ? (
+                <div className={extra}>
+                  <Mark name="tag" on />
+                  <p role="status" className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">โค้ดส่วนลด</span><span className="block wrap-break-word text-green-800">ใช้โค้ด {promo} ลด {formatBaht(applied.amount)} บาท</span></p>
+                  <button type="button" className={`${small} bg-panel`} aria-label={`เอาโค้ด ${promo} ออก`} disabled={frozen} onClick={() => { setTyped(''); setPromo(''); }}>เอาออก</button>
+                </div>
+              ) : (
+                <form className={extra} onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
+                  <Mark name="tag" />
+                  <label className="min-w-0 flex-1 leading-snug"><span className="block text-sm font-semibold">โค้ดส่วนลด</span>
+                    <input aria-invalid={!!wrong} className={`${bare} uppercase placeholder:normal-case`} disabled={frozen} maxLength={20} placeholder="มีโค้ดใส่ตรงนี้" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
+                    {wrong && <span role="status" className="block text-sm font-semibold text-red-800">{PROMO_PROBLEMS[wrong]}</span>}</label>
+                  {typed.trim() && <button className="min-h-11 shrink-0 rounded-[1rem] bg-ink px-4 text-sm font-semibold text-white" disabled={frozen}>ใช้โค้ด</button>}
+                </form>
+              ))}
+              {!locked && canUse && (
+                <label className={`${extra} cursor-pointer`}>
+                  <Mark name="star" on={usePoints} />
+                  <span className="min-w-0 flex-1 leading-snug"><b className="block text-sm font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span>
+                  <input type="checkbox" className="size-5 shrink-0" disabled={frozen} checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
+                </label>
               )}
-            </section>}
+            </Extras>
 
             {!free && (
               <section aria-label="วิธีชำระเงิน" className="space-y-2.5">
@@ -368,3 +389,9 @@ function Item({ menu, item: { line: l, gone }, frozen, onQty, onEdit }: { menu: 
     </li>
   );
 }
+
+/** เรื่องที่ไม่ทำก็ได้ รวมเป็นการ์ดเดียว แถวละเรื่อง */
+const Extras = ({ children }: { children: ReactNode }) => <section aria-label="บอกร้านและส่วนลด" className="divide-y divide-stone-200 overflow-hidden rounded-[1.5rem] bg-white">{children}</section>;
+const extra = 'flex min-h-17 items-center gap-3 px-3.5 py-2.5 has-focus-visible:bg-orange-50';
+const bare = 'min-h-8 w-full bg-transparent outline-none placeholder:text-stone-500';
+const Mark = ({ name, on }: { name: IconName; on?: boolean }) => <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${on ? 'bg-brand' : 'bg-panel'}`}><Icon name={name} className="size-5" /></span>;

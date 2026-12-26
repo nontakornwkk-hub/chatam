@@ -86,6 +86,6 @@ export function DeliveryPlace({ place, set, menu, me }: { place: Place; set: (c:
 }
 
 const Line = ({ id, label, hint, max, value, onChange }: { id: string; label: string; hint: string; max: number; value: string; onChange: (v: string) => void }) => (
-  <label className="block py-2.5"><span className="block text-sm font-semibold">{label}</span>
-    <input id={id} className="min-h-8 w-full bg-transparent placeholder:text-stone-500" autoComplete="off" maxLength={max} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} /></label>
+  <label className="-mx-4 block px-4 py-2.5 last:rounded-b-[1.5rem] has-focus-visible:bg-orange-50"><span className="block text-sm font-semibold">{label}</span>
+    <input id={id} className="min-h-8 w-full bg-transparent outline-none placeholder:text-stone-500" autoComplete="off" maxLength={max} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} /></label>
 );

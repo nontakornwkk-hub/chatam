@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type Page = 'home' | 'table' | 'menu' | 'item' | 'cart' | 'receive' | 'pay' | 'orders' | 'points' | 'account';
+const PAGES = ['home', 'table', 'menu', 'item', 'cart', 'orders', 'points', 'account'] as const;
+export type Page = (typeof PAGES)[number];
 export type Route = { page: Page; item?: string; /** รายการในตะกร้าที่กำลังแก้ */ line?: string };
 type Saved = Route & { depth: number };
 
 const read = (first: Page): Saved => {
   const s = window.history.state as Saved | null;
-  return s?.page ? s : { page: first, depth: 0 };
+  if (!s?.page) return { page: first, depth: 0 };
+  // หน้าที่เปิดค้างไว้ก่อนอัปเดตอาจอยู่ในหน้าที่ไม่มีแล้ว
+  return PAGES.includes(s.page) ? s : { page: 'cart', depth: s.depth };
 };
 
 /** จำหน้าไว้ในประวัติของเบราว์เซอร์ ปุ่มย้อนกลับของมือถือจึงใช้ได้ทุกหน้า */

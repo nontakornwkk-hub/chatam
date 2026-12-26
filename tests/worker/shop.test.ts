@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Order } from '../../src/domain/order';
 import type { Quote, Slots } from '../../src/domain/shop';
 import type { CustomerOrder, ShopMenu, TableOrder } from '../../src/domain/table-order';
+import { clearOldContacts } from '../../worker/delivery';
 import { cancelOp, count, JPEG, post, rpc, send, statusOp } from './helpers';
 
 const TEL = '0811111111';
@@ -36,17 +37,13 @@ afterEach(() => vi.useRealTimers());
 
 it('opens the online shop without giving away anything private', async () => {
   const menu = await shop<ShopMenu>('menu', { code: 'shop' });
-  expect(menu).toMatchObject({ open: true, table: '', online: { promo: true, fee: 2000, slots: { pickup: [{ time: '10:30', left: 5 }, { time: '11:00' }, { time: '11:30' }, { time: '12:00' }], delivery: [{ time: '11:30' }, { time: '17:00' }] } } });
+  expect(menu).toMatchObject({ open: true, table: '', online: { fee: 2000, slots: { pickup: [{ time: '10:30', left: 5 }, { time: '11:00' }, { time: '11:30' }, { time: '12:00' }], delivery: [{ time: '11:30' }, { time: '17:00' }] } } });
   expect(menu.products[0]).toMatchObject({ detail: 'หอมชาแท้', badge: 'new' });
   expect(JSON.stringify(menu)).not.toMatch(/0812345678|TEA10/);
 });
 it('offers tomorrow once today is over', async () => {
   vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
   expect((await slots()).pickup[0]).toMatchObject({ day: '2026-12-26', time: '10:00' });
-});
-it('asks for a code only while one can still be used', async () => {
-  vi.setSystemTime(new Date('2027-01-01T03:05:00Z'));
-  expect((await shop<ShopMenu>('menu', { code: 'shop' })).online!.promo).toBe(false);
 });
 it('counts what is already in a round, and the wait before it', async () => {
   const id = await place();
@@ -117,6 +114,20 @@ it('delivers only what is paid, with a fee by distance', async () => {
   expect(near).toMatchObject({ fee: 2500, total: 10500, far: false });
   expect(await quote({ lat: 6.9, lng: 100.42 })).toMatchObject({ far: true, payload: null });
   expect(await count('SELECT COUNT(*) n FROM road_cache')).toBe(2);
+});
+it('takes orders without asking for a name or phone, and forgets the address later', async () => {
+  const pickup = await place({ contact: null });
+  await accept(pickup);
+  expect(await bill(pickup)).toMatchObject({ pickup: { name: 'ลูกค้าออนไลน์', phone: '' } });
+  const ship = { kind: 'delivery', slot: { day: '2026-12-25', time: '11:30' }, payMethod: 'promptpay', slip: JPEG, total: 10000 };
+  const id = await place({ ...ship, contact: { address: home.address, note: home.note } });
+  await accept(id);
+  expect((await bill(id)).delivery).toMatchObject({ name: 'ลูกค้าออนไลน์', phone: '', address: home.address });
+  expect((await shopPost('order', wish({ ...ship, contact: null }))).status).toBe(400);
+  await env.DB.batch([env.DB.prepare(`UPDATE deliveries SET day = '2020-01-01'`), env.DB.prepare(`UPDATE orders SET pickup_at = '2020-01-01T00:00:00.000Z' WHERE pickup_at IS NOT NULL`)]);
+  await clearOldContacts(env.DB);
+  expect((await bill(id)).delivery).toMatchObject({ name: '', address: '', pinNote: '' });
+  expect((await bill(pickup)).pickup).toMatchObject({ name: '' });
 });
 it('stops one phone from flooding the shop', async () => {
   for (let i = 0; i < 3; i++) await place({ lines: tea(1), total: 4000 });

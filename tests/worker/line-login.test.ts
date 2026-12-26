@@ -187,6 +187,24 @@ it('asks the owner before joining a phone that already has points', async () => 
   await rpc('unlink_line', { id: 'm1' });
   expect((await me(cookie))!.state).toBe('new');
 });
+it('puts the LINE name and phone on an online order, and limits each account', async () => {
+  await setup();
+  await rpc('save_pickup', { on: true, ship: false, from: '04:00', to: '03:50', step: 10, capacity: 50, pieceMin: 2 });
+  const cookie = await login();
+  const buy = async () => {
+    const id = crypto.randomUUID();
+    const { pickup } = await shop<Slots>('slots', {});
+    const { day, time } = pickup[2]!;
+    const res = await shop<{ code?: string }>('order', { code: 'shop', id, kind: 'pickup', lines: [{ productId: 'tea', optionIds: [], qty: 1, note: '' }], note: '', payMethod: 'cash', total: 4000, slot: { day, time } }, cookie);
+    return res.code ?? id;
+  };
+  const contactOf = async (id: string) => (await rpc<TableOrder[]>('list_table_orders')).find((o) => o.id === id)!.contact;
+  expect(await contactOf(await buy())).toMatchObject({ name: 'เมย์', phone: '' });
+  await shop('join', { phone: PHONE }, cookie);
+  expect(await contactOf(await buy())).toMatchObject({ name: 'เมย์', phone: PHONE });
+  await buy();
+  expect(await buy()).toBe('TOO_MANY');
+});
 it('forgets the LINE account together with the member', async () => {
   await setup();
   const cookie = await login();

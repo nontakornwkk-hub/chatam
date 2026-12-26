@@ -19,6 +19,9 @@ const MOVED_M = 150;
 const FRESH_MS = 5 * 60_000;
 const NEAR_M = 200;
 
+/** เคยใช้ตำแหน่งปัจจุบันไว้นานแล้ว ต้องหาใหม่ */
+export const isStale = (p: Place) => p.from === 'here' && Date.now() - (p.foundAt ?? 0) > FRESH_MS;
+
 /** เลือกที่ส่งได้สามทาง ตำแหน่งปัจจุบัน ปักหมุดเอง หรือที่อยู่ในบัญชี */
 export function DeliveryPlace({ place, set, menu, me }: { place: Place; set: (c: Partial<Place>) => void; menu: ShopMenu; me: LineCustomer | null }) {
   const { pin, from } = place;
@@ -57,7 +60,7 @@ export function DeliveryPlace({ place, set, menu, me }: { place: Place; set: (c:
     });
   }, [halt, move]);
   // ยังไม่เคยบอกที่ส่ง หรือเคยใช้ตำแหน่งปัจจุบันไว้นานแล้ว หาให้เลย
-  const [auto] = useState(() => (from === 'here' ? Date.now() - (place.foundAt ?? 0) > FRESH_MS : !pin && !place.address));
+  const [auto] = useState(() => isStale(place) || (!pin && !place.address));
   useEffect(() => {
     const timer = auto ? setTimeout(locate) : undefined;
     return () => { clearTimeout(timer); stop.current?.(); stop.current = null; };

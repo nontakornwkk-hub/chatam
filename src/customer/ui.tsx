@@ -16,7 +16,7 @@ export function RoundButton({ icon, label, onClick, count = 0, className = 'bord
 }
 
 /** หน้าเต็มจอ หัวกลาง ปุ่มกลับซ้าย foot ลอยอยู่ขอบล่าง */
-export function Page({ title, onBack, right, foot, children }: { title: string; onBack: () => void; right?: ReactNode; foot?: ReactNode; children: ReactNode }) {
+export function Page({ title, onBack, right, top, foot, children }: { title: string; onBack: () => void; right?: ReactNode; /** แถบใต้หัวที่ไม่เลื่อนตาม */ top?: ReactNode; foot?: ReactNode; children: ReactNode }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-white">
       <header className="flex items-center gap-3 px-4 py-3">
@@ -24,6 +24,7 @@ export function Page({ title, onBack, right, foot, children }: { title: string; 
         <h1 className="min-w-0 flex-1 truncate text-center text-xl font-bold">{title}</h1>
         {right ?? <span className="size-12" />}
       </header>
+      {top && <div className="space-y-2 px-4 pb-3">{top}</div>}
       {/* relative กันข้อความสำหรับโปรแกรมอ่านจอดันทั้งหน้าให้เลื่อนหลุดหัว */}
       <main className={`relative min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-width:none] ${foot ? 'pb-28' : 'pb-6'}`}>{children}</main>
       {foot && <Foot>{foot}</Foot>}

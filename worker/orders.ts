@@ -34,7 +34,7 @@ const order = z.object({
   pickup: z.object({ at: time, name: z.string().trim().max(60), phone: phone.or(z.literal('')) }).nullish(),
   table: table.default(null),
   delivery: z.object({
-    day, depart, name: z.string().trim().min(1).max(60), phone, address: z.string().trim().min(1).max(300),
+    day, depart, name: z.string().trim().min(1).max(60), phone: phone.or(z.literal('')), address: z.string().trim().min(1).max(300),
     mapUrl: z.string().max(500).refine((v) => v === '' || parseMapUrl(v) === v), fee: money, pinNote: z.string().max(120).catch('').optional(),
     // จ่ายเงินแล้ว หมุดที่ผิดต้องไม่ทำให้บิลเข้าไม่ได้
     pin: spotSchema.nullish().catch(null), meters: z.number().int().min(0).max(5_000_000).nullish().catch(null),

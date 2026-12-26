@@ -17,10 +17,6 @@ export async function narrow(page: Page, name: string) {
   await snap(page, `${name}-320`);
   await page.setViewportSize(PHONE.viewport);
 }
-/** คีย์บอร์ดใช้แทนการเลื่อนได้ */
-export async function slide(page: Page, name: string) {
-  const button = page.getByRole('button', { name, exact: true });
-  await expect(button).toBeEnabled();
-  await button.press('Enter');
-}
+/** ปุ่มล่างของตะกร้า มียอดต่อท้ายชื่อ */
+export const send = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name} · ฿`) }).click();
 export const slipPhoto = async (page: Page) => ({ name: 'slip.png', mimeType: 'image/png', buffer: await page.screenshot() });

@@ -58,8 +58,8 @@ export async function removeRound(db: D1Database, args: unknown) {
 
 export async function clearOldContacts(db: D1Database): Promise<void> {
   await db.batch([
-    db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '', pin_note = '', pin_lat = NULL, pin_lng = NULL WHERE day < date('now', '+7 hours', '-30 days') AND phone <> ''`),
-    db.prepare(`UPDATE orders SET pickup_name = '', pickup_phone = '' WHERE pickup_at < ? AND pickup_phone <> ''`).bind(new Date(Date.now() - 30 * DAY_MS).toISOString()),
+    db.prepare(`UPDATE deliveries SET name = '', phone = '', address = '', map_url = '', pin_note = '', pin_lat = NULL, pin_lng = NULL WHERE day < date('now', '+7 hours', '-30 days') AND address <> ''`),
+    db.prepare(`UPDATE orders SET pickup_name = '', pickup_phone = '' WHERE pickup_at < ? AND pickup_name <> ''`).bind(new Date(Date.now() - 30 * DAY_MS).toISOString()),
   ]);
 }
 

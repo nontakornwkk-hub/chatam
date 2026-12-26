@@ -1,6 +1,6 @@
 import { expect, openApp, test } from './fixtures';
 import type { Order } from '../src/domain/order';
-import { json, narrow, PHONE, slipPhoto, slide, snap } from './customer';
+import { json, narrow, PHONE, slipPhoto, send as sendOrder, snap } from './customer';
 
 test('a table orders twice, asks for the bill and pays once with a slip', async ({ page, url, browser }) => {
   test.setTimeout(60_000);
@@ -28,7 +28,7 @@ test('a table orders twice, asks for the bill and pays once with a slip', async 
     await phone.reload(); // ตะกร้าและหน้าที่เปิดอยู่ต้องไม่หาย
     await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
     await snap(phone, 'table-cart');
-    await slide(phone, 'ส่งเข้าครัว');
+    await sendOrder(phone, 'ส่งเข้าครัว');
     await expect(phone.getByRole('article', { name: /^ครั้งที่/ }).first()).toContainText('รอร้านรับ');
   };
   await order('เริ่มสั่งอาหาร');
@@ -86,7 +86,7 @@ test('a customer changes their mind, the owner takes cash at the counter, and an
     await phone.getByRole('button', { name: /^ชาไทย/ }).first().click();
     await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
     await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
-    await slide(phone, 'ส่งเข้าครัว');
+    await sendOrder(phone, 'ส่งเข้าครัว');
   };
   await order('เริ่มสั่งอาหาร');
   await phone.getByRole('button', { name: 'ยกเลิกออเดอร์นี้' }).click();

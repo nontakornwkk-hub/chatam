@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { businessDay } from '../src/domain/business-day';
 import type { OpResult } from '../src/domain/api';
 import type { CartLine } from '../src/domain/cart';
 import { drinkIds } from '../src/domain/drinks';
@@ -21,9 +20,10 @@ const id = z.string().min(1).max(64);
 const text = z.string().trim().max(200);
 const byId = z.object({ id });
 
-/** กันคนที่ได้ลิงก์ไปส่งออเดอร์รัว ๆ ร้านออนไลน์นับทั้งร้าน แล้วจำกัดต่อเบอร์อีกชั้น */
+/** กันคนที่ได้ลิงก์ไปส่งออเดอร์รัว ๆ ร้านออนไลน์นับทั้งร้าน แล้วจำกัดต่อเบอร์และต่อบัญชี LINE อีกชั้น */
 const LIMITS = { table: { open: 5, hourly: 30 }, online: { open: 40, hourly: 80 } };
-const MAX_PER_PHONE = 3;
+const MAX_PER_PERSON = 3;
+const NO_NAME = 'ลูกค้าออนไลน์';
 
 type Row = {
   id: string; table_id: string; table_name: string; lines: string; note: string; total: number; pay_method: PayMethod;
@@ -54,12 +54,13 @@ export async function shopMenu(db: D1Database, args: unknown): Promise<ShopMenu>
   return {
     open: table ? settings.qrOpen !== false : slots!.pickup.length + slots!.delivery.length > 0, shopName: settings.shopName, phone: rules?.phone ?? '', table: table?.name ?? '', seats: table?.seats ?? 0,
     promptpay: isPromptPayId(settings.promptpayId), login, points: settings.points.on ? settings.points : null,
-    online: slots && { slots, pickup, fee: rules?.fee ?? 0, freeOver: rules?.freeOver ?? 0, byKm: !!rules?.km && !!settings.map?.shop, banners: settings.banners ?? [], promo: (settings.promos ?? []).some((p) => !p.ends || p.ends >= businessDay(new Date(), settings.dayCutoff)), map: settings.map ?? { shop: null } },
+    online: slots && { slots, pickup, fee: rules?.fee ?? 0, freeOver: rules?.freeOver ?? 0, byKm: !!rules?.km && !!settings.map?.shop, banners: settings.banners ?? [], map: settings.map ?? { shop: null } },
     categories, products, optionGroups, options, bestSellers,
   };
 }
 
-const contactSchema = z.object({ name: z.string().trim().min(1).max(60), phone, address: z.string().trim().max(300).default(''), pin: spotSchema.nullable().default(null), note: z.string().trim().max(120).default('') });
+/** หน้าลูกค้าไม่ถามชื่อและเบอร์แล้ว สองช่องนี้มาจากหน้าที่เปิดค้างไว้ก่อนเปลี่ยนเท่านั้น */
+const contactSchema = z.object({ name: z.string().trim().max(60).default(''), phone: phone.or(z.literal('')).default(''), address: z.string().trim().max(300).default(''), pin: spotSchema.nullable().default(null), note: z.string().trim().max(120).default('') });
 const orderSchema = z.object({
   code: id, id: z.uuid(), kind: orderKind.default('table'), note: text, total: z.number().int().min(0), lines: linesSchema,
   payMethod: z.enum(['cash', 'promptpay']).default('cash'), slip: slipSchema.nullish(),
@@ -71,10 +72,11 @@ export async function sendTableOrder(db: D1Database, args: unknown, env: Call) {
   if (online !== (a.code === SHOP_CODE)) throw new Refused('BAD_LINK');
   const table = online ? null : await tableOf(db, a.code);
   if (await get(db, a.id)) return { ok: true }; // ส่งซ้ำเพราะเน็ตหลุดตอนรอคำตอบ
-  const contact = online ? a.contact : null;
+  const customer = await customerOf(db, env.session);
+  const contact = online ? await contactFor(db, customer, contactSchema.parse(a.contact ?? {})) : null;
   // โต๊ะจ่ายตอนเช็คบิล ส่วนจัดส่งต้องโอนก่อนเสมอ
   const transfer = online && a.payMethod === 'promptpay';
-  if (online && (!contact || !a.slot || (a.kind === 'delivery' && !contact.address) || (transfer && !a.slip))) throw new Refused('INVALID', 400);
+  if (online && (!a.slot || (a.kind === 'delivery' && !contact?.address) || (transfer && !a.slip))) throw new Refused('INVALID', 400);
   const priced = await priceOrder(db, env, { kind: a.kind, lines: a.lines, promo: a.promo, usePoints: a.usePoints, pin: contact?.pin ?? null });
   const { settings, lines, total } = priced;
   if (a.kind === 'delivery' && !transfer && total > 0) throw new Refused('INVALID', 400);
@@ -88,13 +90,12 @@ export async function sendTableOrder(db: D1Database, args: unknown, env: Call) {
   const slot = online ? await findSlot(db, settings, a.kind, a.slot!, pieces, transfer) : null;
   const note = total === a.total ? a.note : `${a.note} (ลูกค้าเห็นยอด ${(a.total / 100).toFixed(2)} บาทตอนโอน)`.trim();
 
-  const n = (await db.prepare(`SELECT COALESCE(SUM(t.created_at > ?1), 0) hourly, COALESCE(SUM(${PENDING.replaceAll('?', '?2')}), 0) open, COALESCE(SUM(t.phone = ?3 AND ?3 <> '' AND ${PENDING.replaceAll('?', '?2')}), 0) same
+  const n = (await db.prepare(`SELECT COALESCE(SUM(t.created_at > ?1), 0) hourly, COALESCE(SUM(${PENDING.replaceAll('?', '?2')}), 0) open, COALESCE(SUM(((t.phone = ?3 AND ?3 <> '') OR t.line_user = ?6) AND ${PENDING.replaceAll('?', '?2')}), 0) same
       FROM table_orders t WHERE t.table_id = ?4 AND MAX(t.created_at, COALESCE(t.slot_at, t.created_at)) > ?5`)
-    .bind(ago(3600_000), ago(OPEN_MS), contact?.phone ?? '', table?.id ?? '', ago(2 * 86400_000)).first<{ hourly: number; open: number; same: number }>())!;
+    .bind(ago(3600_000), ago(OPEN_MS), contact?.phone ?? '', table?.id ?? '', ago(2 * 86400_000), online ? customer?.user_id ?? null : null).first<{ hourly: number; open: number; same: number }>())!;
   const limit = LIMITS[online ? 'online' : 'table'];
-  if (n.open >= limit.open || n.hourly >= limit.hourly || n.same >= MAX_PER_PHONE) throw new Refused('TOO_MANY');
+  if (n.open >= limit.open || n.hourly >= limit.hourly || n.same >= MAX_PER_PERSON) throw new Refused('TOO_MANY');
 
-  const customer = await customerOf(db, env.session);
   const now = new Date().toISOString();
   await db.batch([
     db.prepare(`INSERT INTO table_orders (id, table_id, table_name, lines, note, total, pay_method, created_at, line_user, claimed_at, kind, slot_at, slot_day, slot_time, pieces, contact, phone, discount, fee, promo, points_used)
@@ -107,6 +108,12 @@ export async function sendTableOrder(db: D1Database, args: unknown, env: Call) {
   ]);
   if (customer?.alerts) env.later(followOrder(db, env, a.id, customer.user_id, a.kind === 'delivery' ? 'out' : 'done'));
   return { ok: true };
+}
+
+/** ชื่อและเบอร์มาจากบัญชี LINE เบอร์ที่รอยืนยันก็ใช้โทรได้ */
+async function contactFor(db: D1Database, customer: Awaited<ReturnType<typeof customerOf>>, given: z.infer<typeof contactSchema>) {
+  const known = customer?.member_id ? await db.prepare('SELECT phone FROM members WHERE id = ?').bind(customer.member_id).first<string>('phone') : customer?.claim_phone;
+  return { ...given, name: given.name || customer?.nick || customer?.name || NO_NAME, phone: given.phone || known || '' };
 }
 
 /** รอบที่ลูกค้าเลือก คนที่โอนแล้วไม่ถูกปฏิเสธเพราะรอบเต็มหรือเพิ่งปิดรับระหว่างโอน */

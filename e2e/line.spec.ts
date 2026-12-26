@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { expect, openApp, test } from './fixtures';
-import { slide } from './customer';
+import { send as sendOrder } from './customer';
 import { startServer } from './server';
 
 const SECRET = '0123456789abcdef0123456789abcdef';
@@ -104,7 +104,7 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await phone.getByRole('button', { name: /^น้ำเปล่า/ }).first().click();
     await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
     await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
-    await slide(phone, 'ส่งเข้าครัว');
+    await sendOrder(phone, 'ส่งเข้าครัว');
     await expect(phone.getByText('จะแจ้งทาง LINE เมื่อทำเสร็จ')).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: /จ่ายตอนเช็คบิล/ }).click();
     await expect(page.getByRole('dialog').getByText('เมย์ ใจดี')).toBeVisible();
@@ -214,7 +214,7 @@ test('connects LINE from the settings page and tells a table customer the food i
     await phone.getByRole('button', { name: /^น้ำเปล่า/ }).first().click();
     await phone.getByRole('button', { name: /^ใส่ตะกร้า/ }).click();
     await phone.getByRole('button', { name: /ดูตะกร้า/ }).click();
-    await slide(phone, 'ส่งเข้าครัว');
+    await sendOrder(phone, 'ส่งเข้าครัว');
     const ask = phone.getByRole('link', { name: 'รับแจ้งเตือนทาง LINE' });
     const chat = new URL((await ask.getAttribute('href'))!);
     expect(chat.pathname).toBe('/R/oaMessage/%40123abc/');

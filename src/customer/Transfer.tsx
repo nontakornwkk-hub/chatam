@@ -22,7 +22,7 @@ async function readSlip(file: File): Promise<Slip> {
 }
 
 /** ลูกค้าใช้เครื่องเดียวกันทั้งดู QR และโอน จึงต้องบันทึกรูปไปเปิดในแอปธนาคาร */
-export function Transfer({ total, payload, shopName, slip, disabled, inputId: fixed, onSlip }: { inputId?: string; total: Satang; payload: string; shopName: string; slip: Slip | null; disabled?: boolean; onSlip: (s: Slip | null) => void }) {
+export function Transfer({ total, payload, shopName, slip, disabled, inputId: fixed, onSave, onSlip }: { inputId?: string; /** ลูกค้าบันทึก QR ไปโอนแล้ว */ onSave?: () => void; total: Satang; payload: string; shopName: string; slip: Slip | null; disabled?: boolean; onSlip: (s: Slip | null) => void }) {
   const [src, setSrc] = useState<string>();
   const [problem, setProblem] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -44,7 +44,7 @@ export function Transfer({ total, payload, shopName, slip, disabled, inputId: fi
           <p className="text-sm text-stone-600">โอนยอดสุทธิ</p>
           <p className="text-2xl font-bold"><Price v={total} /></p>
           <p className="text-sm wrap-break-word text-stone-700">{shopName} · พร้อมเพย์</p>
-          {src && <a className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-[1rem] bg-panel px-3 text-sm font-semibold active:bg-stone-200" href={src} download={`promptpay-${total / 100}.png`}><Icon name="download" className="size-4.5" />บันทึกรูป QR</a>}
+          {src && <a className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-[1rem] bg-panel px-3 text-sm font-semibold active:bg-stone-200" href={src} onClick={onSave} download={`promptpay-${total / 100}.png`}><Icon name="download" className="size-4.5" />บันทึกรูป QR</a>}
         </div>
       </div>
       <label htmlFor={inputId} className={`relative flex min-h-16 cursor-pointer items-center gap-3 rounded-[1.25rem] border border-dashed p-2.5 has-focus-visible:outline-2 ${slip ? 'border-transparent bg-mint' : 'border-stone-500'}`}>

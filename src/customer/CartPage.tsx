@@ -1,36 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
-import { type CartLine, lineTotal } from '../domain/cart';
-import { needOf, parsePhone, rewardText } from '../domain/member';
-import { formatBaht } from '../domain/money';
-import type { PayMethod } from '../domain/order';
-import type { PromoProblem, Quote, Slot } from '../domain/shop';
-import { MAX_QTY, type ShopMenu } from '../domain/table-order';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { Product } from '../domain/api';
+import { lineTotal } from '../domain/cart';
 import type { LineCustomer } from '../domain/line';
-import { Icon } from '../ui/Icon';
+import { needOf, rewardText } from '../domain/member';
+import { formatBaht } from '../domain/money';
+import { makeLine } from '../domain/options';
+import type { PayMethod } from '../domain/order';
+import { normalCode, type PromoProblem, type Quote, readyAt, type Slot } from '../domain/shop';
+import { suggestFor } from '../domain/suggest';
+import { MAX_QTY, type ShopMenu } from '../domain/table-order';
+import { Dialog } from '../ui/Dialog';
+import { Icon, type IconName } from '../ui/Icon';
 import { pastelOf } from '../ui/pastel';
 import { ProductPhoto } from '../ui/ProductPhoto';
-import { SlideButton } from '../ui/SlideButton';
 import { codeOf, problemOf, shopCall } from './api';
-import { DeliveryPlace, type Place } from './DeliveryPlace';
-import { type Mode, SlotPicker } from './SlotPicker';
+import { DeliveryPlace, isStale, type Place } from './DeliveryPlace';
+import { type Mode, slotNote, SlotPicker } from './SlotPicker';
+import { clock, dayName } from './time';
 import { type Slip, Transfer } from './Transfer';
 import { Choice, Page, PHOTOS, Price, Problem } from './ui';
 import { type Cart, wantedOf } from './use-cart';
 import { useStored } from './use-stored';
 
-
 const PROMO_PROBLEMS: Record<PromoProblem, string> = { none: 'ไม่มีโค้ดนี้', min: 'ยอดยังไม่ถึงขั้นต่ำของโค้ดนี้', ended: 'โค้ดนี้หมดอายุแล้ว', used: 'โค้ดนี้ถูกใช้ครบแล้ว' };
-type Contact = Place & { name: string; phone: string };
-const NOBODY: Contact = { name: '', phone: '', address: '', pin: null, note: '' };
-
-type Online = { mode: Mode; slot: Slot | null; modes: readonly (readonly [Mode, string])[]; onMode: (m: Mode) => void; onSlot: (s: Slot) => void };
-export type Step = 'cart' | 'receive' | 'pay';
-const STEPS: readonly (readonly [Step, string])[] = [['cart', 'ตะกร้า'], ['receive', 'การรับของ'], ['pay', 'ชำระเงิน']];
-/** สิ่งที่ยังขาดของขั้นนั้น at คือช่องที่แตะปุ่มล่างแล้วพาไป */
-type Stop = { step: number; text: string; at?: string | (() => void) };
+const NOWHERE: Place = { address: '', pin: null, note: '' };
 const SLIP = 'slip-file';
 
-type Props = { code: string; menu: ShopMenu; cart: Cart; me: LineCustomer | null; /** ไม่มีคือสั่งที่โต๊ะ */ online: Online | null; remember: (id: string) => void; step: Step; onStep: (to: Step) => void; onEdit: (line: CartLine) => void; reload: () => Promise<void>; onSent: () => void; onBack: () => void };
+type Online = { mode: Mode; slot: Slot | null; modes: readonly (readonly [Mode, string])[]; onMode: (m: Mode) => void; onSlot: (s: Slot) => void };
+/** ออเดอร์ตอนบันทึก QR หรือแนบสลิป ต้องไม่เปลี่ยนระหว่างที่ลูกค้าไปโอน key คือสิ่งที่มีผลต่อยอด */
+type Paying = { key: string; mode: Mode; slot: Slot };
+/** สิ่งที่ยังขาด at คือช่องที่แตะปุ่มล่างแล้วพาไป หรือสิ่งที่ทำให้เลย */
+type Stop = { text: string; at?: string | (() => void) };
+
+type Props = {
+  code: string; menu: ShopMenu; cart: Cart; me: LineCustomer | null; /** ไม่มีคือสั่งที่โต๊ะ */ online: Online | null; remember: (id: string) => void;
+  slip: Slip | null; onSlip: (s: Slip | null) => void; /** เปิดหน้าเมนู line คือรายการที่กลับไปแก้ */ onItem: (productId: string, line?: string) => void;
+  reload: () => Promise<void>; onSent: () => void; onBack: () => void;
+};
 
 /** ยอดจากเซิร์ฟเวอร์ คิดใหม่ทุกครั้งที่ตะกร้าหรือเงื่อนไขเปลี่ยน */
 function useQuote(args: object | null, reload: () => Promise<void>) {
@@ -52,66 +58,74 @@ function useQuote(args: object | null, reload: () => Promise<void>) {
   return { quote: answer?.key === key ? answer.quote : null, last: answer?.quote ?? null, problem: answer?.key === key ? answer.problem : null, again: () => setRound((n) => n + 1) };
 }
 
-export function CartPage({ code, menu, cart, me, online, remember, step, onStep, onEdit, reload, onSent, onBack }: Props) {
+/** ทั้งตะกร้า การรับของ และชำระเงินอยู่หน้าเดียว ส่วนที่ครบแล้วพับเหลือแถวเดียว */
+export function CartPage({ code, menu, cart, me, online, remember, slip, onSlip, onItem, reload, onSent, onBack }: Props) {
   const [note, setNote] = useStored(`chatam-note-${code}`, '');
-  const [contact, setContact] = useStored<Contact>('chatam-contact', NOBODY, () => localStorage);
+  const [saved, setSaved] = useStored<Place>('chatam-contact', NOWHERE, () => localStorage);
   const [method, setMethod] = useStored<PayMethod>('chatam-pay', 'promptpay');
   const [promo, setPromo] = useStored('chatam-promo', '');
   const [typed, setTyped] = useState(promo);
-  const [usePoints, setUsePoints] = useState(false);
-  const [slip, setSlip] = useState<Slip | null>(null);
+  const [usePoints, setUsePoints] = useStored('chatam-use-points', false);
+  const [paying, setPaying] = useStored<Paying | null>('chatam-paying', null);
+  const [noting, setNoting] = useState(note !== '');
+  const [unlocking, setUnlocking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const attempt = useRef({ content: '', id: '' });
 
-  const [noting, setNoting] = useState(note !== '');
-  // ช่องที่ยังว่างใช้ข้อมูลจากบัญชี
+  // ยังไม่เคยบอกที่ส่งใช้ที่อยู่แรกในบัญชี
   const home = me?.addresses[0];
-  const who: Contact = { ...contact, name: contact.name || (me?.name ?? ''), phone: contact.phone || (me?.phone ?? ''), ...(!contact.address && !contact.pin && home && { address: home.text, pin: home.pin, note: home.note }) };
-  const set = (change: Partial<Contact>) => setContact({ ...who, ...change });
-  const [asking, setAsking] = useState(!who.name.trim() || !parsePhone(who.phone));
-  const delivery = online?.mode === 'delivery';
-  const gone = cart.items.some((c) => c.gone);
+  const place: Place = !saved.address && !saved.pin && home ? { address: home.text, pin: home.pin, note: home.note } : { address: saved.address, pin: saved.pin, note: saved.note, from: saved.from, foundAt: saved.foundAt };
+  const byKm = !!menu.online?.byKm;
+  const placed = !!place.address.trim() && (!byKm || !!place.pin);
+  const [placing, setPlacing] = useState(!placed || isStale(place));
+  const [timing, setTiming] = useState(false);
+  const setPlace = (change: Partial<Place>) => { setPlacing(true); setSaved({ ...place, ...change }); };
+
+  const lost = cart.items.find((c) => c.gone);
   const lines = cart.items.map((c) => wantedOf(c.line));
-  const { quote, last, problem, again } = useQuote(online && !gone && lines.length > 0 ? { kind: online.mode, lines, promo, usePoints, pin: delivery ? who.pin : null } : null, reload);
+  const wish = (mode: Mode) => ({ kind: mode, lines, promo, usePoints, pin: mode === 'delivery' ? place.pin : null });
+  const locked = online && !lost && paying && JSON.stringify(wish(paying.mode)) === paying.key ? paying : null;
+  const mode = locked?.mode ?? online?.mode;
+  const slot = locked?.slot ?? online?.slot ?? null;
+  const delivery = mode === 'delivery';
+  const { quote, last, problem, again } = useQuote(mode && !lost && lines.length > 0 ? wish(mode) : null, reload);
   const total = online ? quote?.total ?? last?.total ?? cart.total : cart.total;
   const free = quote?.total === 0;
-  const pay: PayMethod = free ? 'cash' : delivery ? 'promptpay' : menu.promptpay ? method : 'cash';
-  const phone = parsePhone(who.phone);
+  const pay: PayMethod = free ? 'cash' : delivery || locked ? 'promptpay' : menu.promptpay ? method : 'cash';
   const rules = menu.points;
   const canUse = rules && me?.points != null && me.points >= needOf(rules);
+  const choosing = delivery && !locked && (placing || !placed || !!quote?.far);
+  const applyCode = () => { setPromo(normalCode(typed)); setTyped(normalCode(typed)); };
 
-  const now = STEPS.findIndex(([id]) => id === step);
-  const lost = cart.items.find((c) => c.gone);
   const missing: (Stop | false | null | undefined)[] = !online ? [] : [
-    !online.slot && { step: 1, text: 'เลือกรอบก่อน', at: 'cart-slot' },
-    delivery && menu.online!.byKm && !who.pin && { step: 1, text: 'เลือกที่ส่งก่อน', at: 'cart-pin' },
-    delivery && !who.address.trim() && { step: 1, text: 'ใส่ที่อยู่ก่อน', at: 'cart-address' },
-    !who.name.trim() && { step: 1, text: 'ใส่ชื่อก่อน', at: 'cart-name' },
-    !phone && { step: 1, text: 'ใส่เบอร์โทรให้ครบก่อน', at: 'cart-phone' },
-    quote?.far && { step: 1, text: 'ไกลเกินระยะที่ร้านส่ง', at: 'cart-pin' },
-    problem !== null && { step: 1, text: 'ลองคิดยอดอีกครั้ง', at: again },
-    !quote && { step: 1, text: 'กำลังคิดยอด…' },
-    pay === 'promptpay' && quote && !quote.payload && { step: 2, text: 'ร้านยังไม่เปิดรับโอน' },
-    pay === 'promptpay' && !slip && { step: 2, text: 'แนบสลิปเพื่อยืนยัน', at: SLIP },
+    !slot && { text: 'เลือกรอบก่อน', at: () => setTiming(true) },
+    delivery && byKm && !place.pin && { text: 'เลือกที่ส่งก่อน', at: 'cart-pin' },
+    delivery && !place.address.trim() && { text: 'ใส่ที่อยู่ก่อน', at: 'cart-address' },
+    quote?.far && { text: 'ไกลเกินระยะที่ร้านส่ง', at: 'cart-pin' },
+    !locked && normalCode(typed) !== promo && { text: 'ใช้โค้ดที่ใส่ไว้', at: applyCode },
+    problem !== null && { text: 'ลองคิดยอดอีกครั้ง', at: again },
+    !quote && { text: 'กำลังคิดยอด…' },
+    pay === 'promptpay' && quote && !quote.payload && { text: 'ร้านยังไม่เปิดรับโอน' },
+    pay === 'promptpay' && !(locked && slip) && { text: 'แนบสลิปเพื่อยืนยัน', at: SLIP },
   ];
-  // บอกเฉพาะสิ่งที่ขาดของขั้นนี้และขั้นก่อนหน้า
-  const stop: Stop | null = lost ? { step: 0, text: 'เอารายการที่หมดออกก่อน', at: `line-${lost.line.id}` } : !menu.open ? { step: 0, text: 'ร้านพักรับออเดอร์อยู่' }
-    : missing.find((s): s is Stop => !!s && s.step <= now) ?? null;
-  const fix = ({ at, step: on }: Stop) => {
+  // คนที่กำลังโอนส่งได้แม้รอบเพิ่งปิด
+  const stop: Stop | null = lost ? { text: 'เอารายการที่หมดออกก่อน', at: `line-${lost.line.id}` } : !menu.open && !locked ? { text: 'ร้านพักรับออเดอร์อยู่' } : missing.find((s): s is Stop => !!s) ?? null;
+  const fix = ({ at }: Stop) => {
     if (typeof at === 'function') return at();
-    if (on < now) return onBack();
-    if (at === SLIP) return document.getElementById(SLIP)?.click();
     const el = document.getElementById(at!);
+    if (at === SLIP) return el?.click();
     el?.scrollIntoView({ block: 'center' });
     el?.focus({ preventScroll: true });
   };
+  const lock = () => { if (locked) return; onSlip(null); setError(null); setPlacing(false); setPaying({ key: JSON.stringify(wish(mode!)), mode: mode!, slot: slot! }); };
+  const unlock = () => { onSlip(null); setError(null); setPaying(null); setUnlocking(false); };
 
   const send = async () => {
-    if (busy || stop || (online && pay === 'promptpay' && !slip)) return;
+    if (busy || stop) return;
     const order = {
       code, lines, note: note.trim(), total,
-      ...(online && { kind: online.mode, payMethod: pay, slot: { day: online.slot!.day, time: online.slot!.time }, contact: { name: who.name.trim(), phone, address: delivery ? who.address.trim() : '', pin: delivery ? who.pin : null, note: delivery ? who.note : '' }, promo, usePoints, ...(pay === 'promptpay' && { slip: slip!.data }) }),
+      ...(online && { kind: mode, payMethod: pay, slot: { day: slot!.day, time: slot!.time }, contact: delivery ? { address: place.address.trim(), pin: place.pin, note: place.note } : null, promo, usePoints, ...(pay === 'promptpay' && { slip: slip!.data }) }),
     };
     // เนื้อหาเดิมใช้รหัสเดิม กดซ้ำจึงไม่เกิดสองออเดอร์
     const content = JSON.stringify(order);
@@ -124,133 +138,200 @@ export function CartPage({ code, menu, cart, me, online, remember, step, onStep,
       await shopCall('order', { ...order, id });
       setNote('');
       setPromo('');
-      if (online) setContact(who);
+      setUsePoints(false);
+      setPaying(null);
+      onSlip(null);
+      if (delivery) setSaved(place);
       cart.clear();
       onSent();
     } catch (e) {
-      setError(`${problemOf(e)}${codeOf(e) && slip && menu.phone ? ` ถ้าโอนเงินไปแล้วโทรหาร้านได้ที่ ${menu.phone}` : ''}`);
+      setError(`${problemOf(e)}${codeOf(e) && locked && menu.phone ? ` ถ้าโอนเงินไปแล้วโทรหาร้านได้ที่ ${menu.phone}` : ''}`);
       setBusy(false);
       if (codeOf(e)) { await reload(); again(); }
     }
   };
 
-  const sum = `฿${formatBaht(now === 0 ? cart.total : total)}`;
-  const bar = 'flex min-h-15 w-full items-center justify-between gap-3 rounded-full px-6 text-lg font-semibold shadow-xl';
-  const foot = cart.count > 0 && (
-    stop && !busy ? <button type="button" className={`${bar} ${stop.at ? 'bg-ink text-white active:bg-stone-800' : 'bg-stone-300 text-stone-700'}`} disabled={!stop.at} onClick={() => fix(stop)}><span className="truncate">{stop.text}</span>{' '}<span className="shrink-0 tabular-nums">{sum}</span></button>
-      : online && now < 2 ? <button type="button" className={`${bar} bg-brand active:bg-brand-press`} onClick={() => onStep(STEPS[now + 1]![0])}><span>{now === 0 ? 'ต่อไป เลือกวิธีรับ' : 'ต่อไป ชำระเงิน'}</span>{' '}<span className="tabular-nums">{sum}</span></button>
-        : <SlideButton round label={online ? 'ยืนยันคำสั่งซื้อ' : 'ส่งเข้าครัว'} disabled={busy} onDone={() => void send()}>{`${busy ? 'กำลังส่ง…' : online ? 'เลื่อนเพื่อสั่ง' : 'เลื่อนเพื่อส่งออเดอร์'} · ${sum}`}</SlideButton>
-  );
-  const trouble = (error ?? problem) && <Problem>{error ?? problem}</Problem>;
-  const page = { title: STEPS[now]![1], foot: foot || undefined, onBack: busy ? () => {} : onBack };
-  const steps = online && cart.count > 0 && <Steps now={now} />;
-  const sheet = '-mx-4 -mb-28 flex-1 space-y-5 rounded-t-[2rem] bg-panel px-4 pt-5 pb-28';
+  const add = (p: Product) => {
+    if (p.optionGroupIds.length > 0) return onItem(p.id);
+    setError(cart.add(makeLine(menu, p.id, [], 1, '')));
+  };
+  const frozen = busy || !!locked;
+  const suggested = locked ? [] : suggestFor(menu, cart.items.map((c) => c.line.productId));
+  const leave = busy ? () => {} : onBack;
 
-  if (now === 1 && online) {
+  if (cart.count === 0) {
     return (
-      <Page key={step} {...page}>
-        <div className="flex min-h-full flex-col gap-3">
-          {steps}
-          {online.modes.length > 1 && <Choice label="วิธีรับของ" value={online.mode} options={online.modes} onChange={online.onMode} />}
-          <div id="cart-slot" tabIndex={-1} className="outline-none"><SlotPicker mode={online.mode} shop={menu.online!} slot={online.slot} onPick={online.onSlot} /></div>
-          <div className={sheet}>
-            {delivery && <DeliveryPlace place={who} set={set} menu={menu} me={me} />}
-            <section aria-label="ผู้รับ" className="space-y-2">
-              <h2 className="px-0.5 text-lg font-semibold">{delivery ? 'ส่งให้ใคร' : 'ใครมารับ'}</h2>
-              {asking || !who.name.trim() || !phone ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <input id="cart-name" aria-label="ชื่อ" className="field border-transparent" autoComplete="name" maxLength={60} placeholder="ชื่อ" value={who.name} onChange={(e) => { setAsking(true); set({ name: e.target.value }); }} />
-                  <input id="cart-phone" aria-label="เบอร์โทร" className="field border-transparent" type="tel" autoComplete="tel" maxLength={20} placeholder="เบอร์โทร" value={who.phone} onChange={(e) => { setAsking(true); set({ phone: e.target.value }); }} />
-                </div>
-              ) : (
-                <div className="flex min-h-14 items-center gap-3 rounded-[1.25rem] bg-white py-1.5 pr-1.5 pl-4">
-                  <p className="min-w-0 flex-1 leading-snug wrap-break-word"><b className="font-semibold">{who.name}</b> <span className="text-stone-700 tabular-nums">{who.phone}</span></p>
-                  <button type="button" aria-label="แก้ชื่อและเบอร์โทร" className={small} onClick={() => setAsking(true)}>แก้</button>
-                </div>
-              )}
-            </section>
-            {trouble}
+      <Page title="ตะกร้า" onBack={leave}>
+        <div className={sheet}>
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <span className="grid size-18 place-items-center rounded-full bg-white"><Icon name="menu" className="size-8" /></span>
+            <p className="text-lg font-semibold">ยังไม่มีอะไรในตะกร้า</p>
+            <button type="button" className="btn-main min-h-14 px-10" onClick={onBack}>ดูเมนู</button>
           </div>
+          {menu.open && <Suggest title="เมนูแนะนำ" menu={menu} products={suggested} onAdd={add} />}
+          {error && <Trouble text={error} />}
         </div>
       </Page>
     );
   }
-  if (now === 2 && online) {
-    return (
-      <Page key={step} {...page}>
-        {steps}
-        <fieldset disabled={busy} className="mt-3 min-w-0 space-y-4 rounded-[2rem] bg-panel p-3">
-          <div className="flex items-start gap-3 rounded-[1.5rem] bg-white py-3 pr-2 pl-4 leading-snug">
-            <p className="min-w-0 flex-1 wrap-break-word"><b className="block font-semibold">{delivery ? 'จัดส่ง' : 'มารับเอง'}{online.slot && ` รอบ ${online.slot.time}`}</b>
-              <span className="block text-sm text-stone-700">{who.name.trim()} {who.phone}</span>{delivery && <span className="block text-sm text-stone-700">{who.address.trim()}{who.note.trim() && ` (${who.note.trim()})`}</span>}</p>
-            <button type="button" aria-label="แก้การรับของ" className={small} onClick={onBack}>แก้</button>
+
+  const sum = `฿${formatBaht(total)}`;
+  const foot = stop && !busy ? <Bar disabled={!stop.at} onClick={() => fix(stop)} sum={sum}>{stop.text}</Bar>
+    : <Bar main disabled={busy} onClick={() => void send()} sum={sum}>{busy ? 'กำลังส่ง…' : online ? 'ยืนยันคำสั่งซื้อ' : 'ส่งเข้าครัว'}</Bar>;
+  // QR ขึ้นเมื่อยอดนิ่งแล้วเท่านั้น ลูกค้าจะได้ไม่โอนยอดเก่า
+  const ready = !stop || stop.at === SLIP;
+  const goods = last ? last.total - last.fee : 0;
+  const freeOver = menu.online?.freeOver ?? 0;
+  const short = delivery && last && last.fee > 0 && !last.far && !last.needPin && freeOver > goods ? freeOver - goods : 0;
+
+  return (
+    <Page title="ตะกร้า" foot={foot} onBack={leave} top={online && mode && (
+      <>
+        <section aria-label="รอบ" className="flex items-center gap-2.5 rounded-[1.5rem] bg-panel p-2.5 leading-snug">
+          <span className="shrink-0 rounded-[1rem] bg-ink px-3 py-1.5 text-sm font-semibold text-white">{delivery ? 'จัดส่ง' : 'มารับเอง'}</span>
+          <p className="min-w-0 flex-1">{slot ? <><b className="block font-semibold">{`${delivery ? 'รอบส่ง' : 'รอบรับ'} ${!delivery && dayName(slot.at) !== 'วันนี้' ? `${dayName(slot.at)} ` : ''}${slot.time}`}</b><span className="block text-sm text-stone-600">{delivery ? slotNote(mode, slot, menu.online!) : `${slot.orders ? `คิวก่อนหน้า ${slot.orders} คิว` : 'ยังไม่มีคิว'} · พร้อมรับประมาณ ${clock(readyAt(slot, Date.now(), menu.online!.pickup.pieceMin))}`}</span></> : <b className="font-semibold">ยังไม่ได้เลือกรอบ</b>}</p>
+          {!locked && <button type="button" aria-label="เปลี่ยนรอบหรือวิธีรับ" className={`${small} bg-white`} disabled={busy} onClick={() => setTiming(true)}>เปลี่ยน</button>}
+        </section>
+        {locked && (
+          <div className="flex items-center gap-3 rounded-[1.5rem] bg-butter py-2 pr-2 pl-4 leading-snug">
+            <p role="status" className="min-w-0 flex-1 text-sm">ล็อกรายการไว้ให้ตรงกับยอดโอน</p>
+            <button type="button" className={`${small} bg-white`} disabled={busy} onClick={() => setUnlocking(true)}>แก้ออเดอร์</button>
           </div>
-          {(menu.online!.promo || promo) && (
-            <div className="space-y-1.5">
-              <form className="flex rounded-full bg-white p-0.5 has-focus-visible:outline-2" onSubmit={(e) => { e.preventDefault(); setPromo(typed.trim().toUpperCase()); }}>
-                <input aria-label="โค้ดส่วนลด" className="min-w-0 flex-1 bg-transparent px-4 uppercase outline-none placeholder:normal-case" maxLength={20} placeholder="ใส่โค้ดส่วนลด" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
-                <button className="min-h-11 shrink-0 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:bg-stone-500" disabled={!typed.trim()}>ใช้โค้ด</button>
+        )}
+      </>
+    )}>
+      <div className={sheet}>
+        {paying && !locked && (
+          <div className="rounded-[1.5rem] bg-butter p-4 leading-snug">
+            <p role="alert"><b className="font-semibold">ออเดอร์เปลี่ยนไปหลังบันทึก QR</b> ถ้าโอนไปแล้ว อย่าโอนซ้ำ โทรหาร้านก่อน</p>
+            <div className="mt-2 flex flex-wrap gap-2">{menu.phone && <CallShop phone={menu.phone} />}<button type="button" className={`${small} bg-white`} onClick={unlock}>ยังไม่ได้โอน</button></div>
+          </div>
+        )}
+        <section aria-label="รายการ" className="space-y-4">
+          <ul className="space-y-4">{cart.items.map((c) => <Item key={c.line.id} menu={menu} item={c} frozen={frozen} onQty={(n) => cart.setQty(c.line.id, n)} onEdit={() => onItem(c.line.productId, c.line.id)} />)}</ul>
+          {!locked && <button type="button" className="min-h-11 w-full rounded-full border border-dashed border-stone-400 font-semibold active:bg-stone-200" onClick={leave}>+ เพิ่มเมนู</button>}
+          {noting ? <label className="block"><span className="mb-1.5 block px-0.5 font-semibold">บอกร้านเพิ่มเติม</span><input autoFocus={!note} disabled={busy} className="field border-transparent" value={note} maxLength={150} placeholder={online ? 'เช่น แยกน้ำแข็ง' : 'เช่น ขอช้อนเพิ่ม'} onChange={(e) => setNote(e.target.value)} /></label>
+            : <button type="button" className="mx-auto -my-2 block min-h-11 px-3 text-sm font-semibold underline underline-offset-4" onClick={() => setNoting(true)}>บอกร้านเพิ่มเติม</button>}
+        </section>
+        {!online && <p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p>}
+
+        {online && mode && (
+          <>
+            {delivery && !choosing && <Row icon="pin" title={place.address.trim()} detail={place.note.trim()} label="แก้ที่ส่ง" onEdit={locked ? undefined : () => setPlacing(true)} />}
+            {choosing && (
+              <div className="space-y-2.5">
+                <DeliveryPlace place={place} set={setPlace} menu={menu} me={me} />
+                {placed && !quote?.far && <button type="button" className="btn-dark w-full" onClick={() => setPlacing(false)}>ใช้ที่ส่งนี้</button>}
+              </div>
+            )}
+
+            {!locked && <section aria-label="ส่วนลด" className="space-y-2">
+              <form className="flex rounded-full bg-white p-0.5 has-focus-visible:outline-2" onSubmit={(e) => { e.preventDefault(); applyCode(); }}>
+                <input aria-label="โค้ดส่วนลด" className="min-w-0 flex-1 bg-transparent px-4 uppercase outline-none placeholder:normal-case" disabled={frozen} maxLength={20} placeholder="ใส่โค้ดส่วนลด" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setPromo(''); }} />
+                <button className="min-h-11 shrink-0 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:bg-stone-500" disabled={frozen || !typed.trim()}>ใช้โค้ด</button>
               </form>
               {promo && quote?.promo && <p role="status" className={`px-3 text-sm font-semibold ${quote.promo.problem ? 'text-red-800' : 'text-green-800'}`}>{quote.promo.problem ? PROMO_PROBLEMS[quote.promo.problem] : `ใช้โค้ด ${promo} ลด ${formatBaht(quote.promo.amount)} บาท`}</p>}
-            </div>
-          )}
-          {canUse && (
-            <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-[1.25rem] bg-white px-4 py-2 leading-snug"><input type="checkbox" className="size-5 shrink-0" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
-              <span><b className="block font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-sm text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span></label>
-          )}
-          <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3">
-            <dl className="space-y-1 *:flex *:justify-between *:gap-3">
-              <div><dt>ค่าสินค้า {cart.count} ชิ้น</dt><dd><Price v={last?.subtotal ?? cart.total} /></dd></div>
-              {last && last.discount > 0 && <div><dt>ส่วนลด</dt><dd>-<Price v={last.discount} /></dd></div>}
-              {delivery && <div><dt>ค่าส่ง{last?.meters ? ` ${(last.meters / 1000).toFixed(1)} กม.` : ''}</dt><dd>{!last ? 'กำลังคิด…' : last.needPin ? 'รอเลือกที่ส่ง' : last.far ? 'ไกลเกินระยะส่ง' : last.fee ? <Price v={last.fee} /> : 'ส่งฟรี'}</dd></div>}
-              <div className="border-t border-stone-200 pt-1.5 text-lg font-bold"><dt>รวม</dt><dd><Price v={total} /></dd></div>
-            </dl>
-            {menu.login && quote && quote.earned > 0 && <p className="mt-1 text-sm text-stone-600">ได้ {quote.earned} แต้มเมื่อชำระแล้ว</p>}
-          </section>
-          {!free && (
-            <section aria-label="วิธีชำระเงิน" className="space-y-2.5">
-              <h2 className="px-1 text-lg font-semibold">วิธีชำระเงิน</h2>
-              <div className={delivery ? '' : 'grid grid-cols-2 gap-2'}>
-                <Pay label="โอนเงิน" hint={menu.promptpay ? 'สแกน QR' : 'ร้านยังไม่เปิดรับโอน'} checked={pay === 'promptpay'} disabled={!menu.promptpay} onPick={() => setMethod('promptpay')} />
-                {!delivery && <Pay label="จ่ายที่ร้าน" hint="เงินสดหรือโอน" checked={pay === 'cash'} onPick={() => setMethod('cash')} />}
-              </div>
-              {pay === 'promptpay' && (quote ?? last)?.payload && <Transfer total={(quote ?? last)!.total} payload={(quote ?? last)!.payload!} shopName={menu.shopName} slip={slip} disabled={busy} inputId={SLIP} onSlip={setSlip} />}
+              {canUse && (
+                <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-[1.25rem] bg-white px-4 py-2 leading-snug"><input type="checkbox" className="size-5 shrink-0" disabled={frozen} checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />
+                  <span><b className="block font-semibold">ใช้ {needOf(rules)} แต้ม {rewardText(rules)}</b><span className="block text-sm text-stone-600">{usePoints && quote && quote.reward === 0 ? (rules.mode === 'cup' ? 'ต้องมีเครื่องดื่มในตะกร้า' : 'ยอดยังไม่พอให้ลดได้เต็ม') : `มีอยู่ ${me!.points} แต้ม`}</span></span></label>
+              )}
+            </section>}
+
+            {!free && (
+              <section aria-label="วิธีชำระเงิน" className="space-y-2.5">
+                <h2 className={heading}>วิธีชำระเงิน</h2>
+                <Pay label="โอน / สแกน QR พร้อมเพย์" hint={menu.promptpay ? 'แนบสลิป ร้านตรวจสอบก่อนยืนยันการชำระ' : 'ร้านยังไม่เปิดรับโอน'} checked={pay === 'promptpay'} disabled={frozen || !menu.promptpay} onPick={() => setMethod('promptpay')} />
+                {!delivery && !locked && <Pay label="ชำระที่ร้านตอนรับ" hint="เงินสดหรือโอนที่เคาน์เตอร์" checked={pay === 'cash'} disabled={busy} onPick={() => setMethod('cash')} />}
+                {pay === 'promptpay' && (ready && quote?.payload
+                  ? <Transfer total={quote.total} payload={quote.payload} shopName={menu.shopName} slip={locked ? slip : null} disabled={busy} inputId={SLIP} onSave={lock} onSlip={(next) => { lock(); onSlip(next); }} />
+                  : <p className="grid min-h-40 place-items-center rounded-[1.5rem] bg-white p-4 text-center text-stone-600">{stop?.at ? 'กรอกข้อมูลให้ครบ แล้ว QR จะขึ้นตรงนี้' : stop?.text}</p>)}
+              </section>
+            )}
+
+            <section aria-label="สรุปยอด" className="rounded-[1.5rem] bg-white px-4 py-3">
+              <dl className="space-y-1 *:flex *:justify-between *:gap-3">
+                <div><dt>ค่าสินค้า {cart.count} ชิ้น</dt><dd><Price v={last?.subtotal ?? cart.total} /></dd></div>
+                {last && last.discount > 0 && <div><dt>ส่วนลด{promo && last.promo && !last.promo.problem ? ` ${promo}` : ''}</dt><dd>-<Price v={last.discount} /></dd></div>}
+                {delivery && <div><dt>ค่าส่ง{last?.meters ? ` ${(last.meters / 1000).toFixed(1)} กม.` : ''}</dt><dd>{!last ? 'กำลังคิด…' : last.needPin ? 'รอเลือกที่ส่ง' : last.far ? 'ไกลเกินระยะส่ง' : last.fee ? <Price v={last.fee} /> : 'ส่งฟรี'}</dd></div>}
+                <div className="border-t border-stone-200 pt-1.5 text-lg font-bold"><dt>รวม</dt><dd><Price v={total} /></dd></div>
+              </dl>
+              {short > 0 && !locked && <div className="mt-2 rounded-2xl bg-sky px-3 py-2 text-sm font-semibold">สั่งอีก {formatBaht(short)} บาท ส่งฟรี<span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full bg-ink" style={{ width: `${(goods / freeOver) * 100}%` }} /></span></div>}
+              {menu.login && quote && quote.earned > 0 && <p className="mt-1 text-sm text-stone-600">ได้ {quote.earned} แต้มเมื่อชำระแล้ว</p>}
             </section>
-          )}
-          {trouble}
-        </fieldset>
-      </Page>
-    );
-  }
-  const dashed = 'min-h-11 flex-1 rounded-full border border-dashed border-stone-400 font-medium active:bg-stone-200';
-  return (
-    <Page key={step} {...page}>
-      <div className="flex min-h-full flex-col gap-3">
-        {steps}
-        <div className={sheet}>
-          {cart.count === 0 && <p className="py-8 text-center text-stone-600">ยังไม่มีอะไรในตะกร้า</p>}
-          <ul className="space-y-4">{cart.items.map((c) => <Item key={c.line.id} menu={menu} item={c} busy={busy} onQty={(n) => cart.setQty(c.line.id, n)} onEdit={() => onEdit(c.line)} />)}</ul>
-          <div className="flex gap-2">
-            <button type="button" className={dashed} onClick={onBack}>+ เพิ่มเมนู</button>
-            {cart.count > 0 && !noting && <button type="button" className={dashed} onClick={() => setNoting(true)}>+ บอกร้าน</button>}
-          </div>
-          {cart.count > 0 && noting && <label className="block"><span className="mb-1.5 block px-0.5 font-semibold">บอกร้านเพิ่มเติม</span><input autoFocus={!note} disabled={busy} className="field border-transparent" value={note} maxLength={150} placeholder={online ? 'เช่น แยกน้ำแข็ง' : 'เช่น ขอช้อนเพิ่ม'} onChange={(e) => setNote(e.target.value)} /></label>}
-          {!online && cart.count > 0 && <p className="text-center text-sm text-stone-600">สั่งเพิ่มได้เรื่อย ๆ จ่ายทีเดียวตอนเช็คบิล</p>}
-          {trouble}
-        </div>
+          </>
+        )}
+        {suggested.length > 0 && menu.open && <Suggest title="สั่งคู่กันไหม" menu={menu} products={suggested} onAdd={add} />}
+        {(error ?? problem) && <Trouble text={(error ?? problem)!} />}
       </div>
+      {timing && online && mode && !locked && (
+        <Dialog sheet title="รับของเมื่อไหร่" onClose={() => setTiming(false)}>
+          <div className="space-y-3">
+            {online.modes.length > 1 && <Choice label="วิธีรับของ" value={mode} options={online.modes} onChange={online.onMode} />}
+            <SlotPicker mode={mode} shop={menu.online!} slot={slot} onPick={online.onSlot} />
+            <button type="button" className="btn-main min-h-14 w-full" onClick={() => setTiming(false)}>ใช้รอบนี้</button>
+          </div>
+        </Dialog>
+      )}
+      {unlocking && (
+        <Dialog title="แก้ออเดอร์" onClose={() => setUnlocking(false)}>
+          <p>ถ้าโอนเงินไปแล้ว อย่าเพิ่งแก้ โทรหาร้านก่อน ยอดในสลิปจะได้ตรงกับบิล</p>
+          <div className="mt-4 grid gap-2">{menu.phone && <a className="btn-soft min-h-14" href={`tel:${menu.phone}`}><Icon name="phone" />โทรหาร้าน</a>}<button type="button" className="btn-main min-h-14" onClick={unlock}>ยังไม่ได้โอน แก้ออเดอร์</button></div>
+        </Dialog>
+      )}
     </Page>
   );
 }
 
-const small = 'min-h-11 shrink-0 rounded-[1rem] bg-panel px-3 text-sm font-medium active:bg-stone-200';
+const sheet = '-mx-4 -mb-28 min-h-[calc(100%+7rem)] space-y-6 rounded-t-[2rem] bg-panel px-4 pt-6 pb-28';
+const heading = 'px-0.5 text-lg font-semibold';
+const small = 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[1rem] px-3 text-sm font-semibold active:bg-stone-200';
+/** ปุ่มล่างของหน้า เทาคือยังขาดอะไรอยู่ แตะแล้วพาไปทำ ส้มคือสั่งได้ */
+const Bar = ({ children, sum, main, disabled, onClick }: { children: string; sum: string; main?: boolean; disabled: boolean; onClick: () => void }) => (
+  <button type="button" disabled={disabled} onClick={onClick} className={`flex h-15 w-full items-center justify-center rounded-full px-5 text-lg font-semibold whitespace-pre shadow-xl ${main && !disabled ? 'bg-brand active:bg-brand-press' : 'bg-stone-300 text-stone-700 active:bg-stone-400'}`}>
+    <span className="truncate">{children}</span><span className="shrink-0 tabular-nums">{` · ${sum}`}</span>
+  </button>
+);
+const CallShop = ({ phone }: { phone: string }) => <a className={`${small} bg-white`} href={`tel:${phone}`}><Icon name="phone" className="size-4.5" />โทรหาร้าน</a>;
 
-function Steps({ now }: { now: number }) {
+/** หน้ายาว สิ่งที่เพิ่งโผล่มาต้องเลื่อนมาให้เห็น */
+function Arrive({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'center' }); }, []);
+  return <div ref={ref}>{children}</div>;
+}
+const Trouble = ({ text }: { text: string }) => <Arrive key={text}><Problem>{text}</Problem></Arrive>;
+
+/** เรื่องที่ครบแล้วพับเหลือแถวเดียว ไม่มี onEdit คือแก้ไม่ได้ตอนนี้ */
+function Row({ icon, title, detail, label, onEdit }: { icon: IconName; title: string; detail: string; label: string; onEdit?: () => void }) {
   return (
-    <ol aria-label="ขั้นตอนการสั่ง" className="flex shrink-0 gap-2 text-sm">
-      {STEPS.map(([id, name], i) => <li key={id} aria-current={i === now ? 'step' : undefined} className={`flex-1 border-t-4 pt-1 ${i <= now ? 'border-brand' : 'border-stone-200'} ${i === now ? 'font-semibold' : 'text-stone-600'}`}>{i + 1}. {name}</li>)}
-    </ol>
+    <div className="flex min-h-16 items-center gap-3 rounded-[1.5rem] bg-white py-2.5 pr-2 pl-3 leading-snug">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-tint"><Icon name={icon} className="size-5" /></span>
+      <p className="min-w-0 flex-1 wrap-break-word"><b className="block font-semibold">{title}</b>{detail && <span className="block text-sm text-stone-700">{detail}</span>}</p>
+      {onEdit && <button type="button" aria-label={label} className={`${small} bg-panel`} onClick={onEdit}>แก้</button>}
+    </div>
   );
+}
+
+function Suggest({ title, menu, products, onAdd }: { title: string; menu: ShopMenu; products: Product[]; onAdd: (p: Product) => void }) {
+  return (
+    <section aria-label={title}>
+      <h2 className={`${heading} mb-2.5`}>{title}</h2>
+      <div className="relative -mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+        {products.map((p) => (
+          <button key={p.id} type="button" aria-label={`เพิ่ม ${p.name} ${formatBaht(p.price)} บาท`} onClick={() => onAdd(p)} className="flex w-44 shrink-0 items-center gap-2.5 rounded-[1.5rem] bg-white p-2 text-left leading-snug active:bg-stone-200">
+            <Photo menu={menu} id={p.id} className="size-12 rounded-[1rem]" />
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{p.name}</span><span className="block text-sm"><Price v={p.price} /></span></span>
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="plus" className="size-4" /></span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Photo({ menu, id, className }: { menu: ShopMenu; id: string; className: string }) {
+  const product = menu.products.find((p) => p.id === id);
+  return <span className={`grid shrink-0 place-items-center overflow-hidden ${className}`} style={{ backgroundColor: pastelOf(id) }}>{product && <ProductPhoto catalog={menu} product={product} photos={PHOTOS} className={product.imageId ? 'size-full' : 'size-4/5'} />}</span>;
 }
 
 function Pay({ label, hint, checked, disabled, onPick }: { label: string; hint: string; checked: boolean; disabled?: boolean; onPick: () => void }) {
@@ -263,26 +344,27 @@ function Pay({ label, hint, checked, disabled, onPick }: { label: string; hint: 
   );
 }
 
-function Item({ menu, item: { line: l, gone }, busy, onQty, onEdit }: { menu: ShopMenu; item: Cart['items'][number]; busy: boolean; onQty: (qty: number) => void; onEdit: () => void }) {
+function Item({ menu, item: { line: l, gone }, frozen, onQty, onEdit }: { menu: ShopMenu; item: Cart['items'][number]; frozen: boolean; onQty: (qty: number) => void; onEdit: () => void }) {
   const product = menu.products.find((p) => p.id === l.productId);
   const step = 'grid size-11 place-items-center disabled:opacity-45';
+  const detail = [...l.options.map((o) => o.name), ...(l.qty > 1 && !gone ? [`ชิ้นละ ฿${formatBaht(lineTotal(l) / l.qty)}`] : [])].join(' · ');
   return (
-    <li id={`line-${l.id}`} tabIndex={-1} className="flex items-start gap-3 outline-none">
-      <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ backgroundColor: pastelOf(l.productId) }}>{product && <ProductPhoto catalog={menu} product={product} photos={PHOTOS} className={product.imageId ? 'size-full' : 'size-11'} />}</span>
+    <li id={`line-${l.id}`} tabIndex={-1} className="flex items-center gap-3 outline-none">
+      <Photo menu={menu} id={l.productId} className="size-14 rounded-full" />
       <div className="min-w-0 flex-1 leading-snug">
         <p className="font-semibold wrap-break-word">{l.name}</p>
-        {l.options.length > 0 && <p className="text-sm text-stone-600">{l.options.map((o) => o.name).join(' · ')}</p>}
+        {detail && <p className="text-sm text-stone-600">{detail}</p>}
         {l.note && <p className="text-sm text-amber-900">“{l.note}”</p>}
-        {gone ? <p className="mt-1 font-semibold text-red-700">หมดหรือเปลี่ยนตัวเลือกแล้ว</p> : (
-          <div className="-ml-1.5 flex items-center">
-            <button type="button" className={step} aria-label={`${l.qty === 1 ? 'เอาออก' : 'ลด'} ${l.name}`} disabled={busy} onClick={() => onQty(l.qty - 1)}><span className="grid size-8 place-items-center rounded-full bg-stone-200"><Icon name={l.qty === 1 ? 'trash' : 'minus'} className="size-4" /></span></button>
+        {gone ? <p className="mt-1 font-semibold text-red-700">หมดหรือเปลี่ยนตัวเลือกแล้ว</p> : frozen ? <p className="text-sm font-semibold">{l.qty} ชิ้น</p> : (
+          <div className="-mb-1.5 -ml-1.5 flex items-center">
+            <button type="button" className={step} aria-label={`${l.qty === 1 ? 'เอาออก' : 'ลด'} ${l.name}`} onClick={() => onQty(l.qty - 1)}><span className="grid size-8 place-items-center rounded-full bg-stone-200"><Icon name={l.qty === 1 ? 'trash' : 'minus'} className="size-4" /></span></button>
             <span className="min-w-6 text-center font-bold tabular-nums">{l.qty}</span>
-            <button type="button" className={step} aria-label={`เพิ่ม ${l.name}`} disabled={busy || l.qty >= MAX_QTY} onClick={() => onQty(l.qty + 1)}><span className="grid size-8 place-items-center rounded-full bg-ink text-white"><Icon name="plus" className="size-4" /></span></button>
-            {product && !product.soldOut && <button type="button" className="ml-1 min-h-11 px-2 text-sm font-semibold underline underline-offset-4" aria-label={`แก้ ${l.name}`} disabled={busy} onClick={onEdit}>แก้</button>}
+            <button type="button" className={step} aria-label={`เพิ่ม ${l.name}`} disabled={l.qty >= MAX_QTY} onClick={() => onQty(l.qty + 1)}><span className="grid size-8 place-items-center rounded-full bg-ink text-white"><Icon name="plus" className="size-4" /></span></button>
+            {product && !product.soldOut && <button type="button" className="ml-1 min-h-11 px-2 text-sm font-semibold underline underline-offset-4" aria-label={`แก้ ${l.name}`} onClick={onEdit}>แก้</button>}
           </div>
         )}
       </div>
-      {gone ? <button type="button" className="btn-soft shrink-0 self-center" disabled={busy} onClick={() => onQty(0)}>เอาออก</button> : <span className="shrink-0 self-center rounded-xl bg-white px-2.5 py-1 font-bold"><Price v={lineTotal(l)} /></span>}
+      {gone ? <button type="button" className="btn-soft shrink-0" onClick={() => onQty(0)}>เอาออก</button> : <span className="shrink-0 rounded-xl bg-white px-2.5 py-1 font-bold"><Price v={lineTotal(l)} /></span>}
     </li>
   );
 }

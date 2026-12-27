@@ -3,7 +3,7 @@ import { AuthError, getBackend } from '../../backend';
 import { refreshCatalog } from '../../local/catalog';
 import { db } from '../../local/db';
 import { CodeForm } from './CodeForm';
-import { GoogleMark, SignInPage } from './SignInPage';
+import { SignInPage } from './SignInPage';
 
 type State = 'loading' | 'ready' | 'access' | 'code' | 'unreachable';
 const main = 'btn-main min-h-16 w-full text-lg';
@@ -37,10 +37,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (denied) {
     return (
-      <SignInPage title="บัญชีนี้เข้าร้านไม่ได้" detail="ใช้บัญชี Google ของเจ้าของร้าน">
-        <button className={main} onClick={() => getBackend().switchAccount()}><GoogleMark />เลือกบัญชีอื่น</button>
+      <SignInPage title="บัญชีนี้เข้าร้านไม่ได้" detail="ใช้บัญชีของเจ้าของร้าน">
+        <button className={main} onClick={() => getBackend().switchAccount()}>เลือกบัญชีอื่น</button>
         {state === 'ready' && <button className="btn-soft min-h-14 w-full" onClick={() => setDenied(false)}>กลับไปที่ร้าน</button>}
-        <p className="text-center text-stone-600 lg:text-left">ถ้ายังเด้งกลับมาหน้านี้ ให้ออกจากบัญชีนั้นใน Google ก่อน</p>
       </SignInPage>
     );
   }
@@ -56,8 +55,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state === 'access') {
     return (
       <SignInPage title="เข้าสู่ระบบร้าน" detail="สำหรับเจ้าของร้านเท่านั้น">
-        <button className={main} onClick={() => getBackend().signIn()}><GoogleMark />เข้าด้วย Google</button>
-        <p className="text-center text-stone-600 lg:text-left">เครื่องนี้จะจำไว้ 1 เดือน</p>
+        <button className={main} onClick={() => getBackend().signIn()}>ไปหน้าเข้าร้าน</button>
       </SignInPage>
     );
   }

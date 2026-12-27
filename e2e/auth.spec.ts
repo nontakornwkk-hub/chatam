@@ -53,8 +53,9 @@ test.describe('without a login', () => {
   test('a new device sees only the sign-in button', async ({ page, url }) => {
     await behindAccess(page);
     await page.goto(url);
-    const button = page.getByRole('button', { name: 'เข้าด้วย Google' });
+    const button = page.getByRole('button', { name: 'ไปหน้าเข้าร้าน' });
     await expect(button).toBeInViewport();
+    await expect(page.getByText('Google')).toHaveCount(0);
     await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByText('ชาไทย')).toHaveCount(0);
     await look(page, 'start');
@@ -68,6 +69,7 @@ test.describe('without a login', () => {
     await expect(button).toBeVisible();
     await expect(page).toHaveURL(`${url}/`);
     await expect(page.getByRole('button', { name: 'กลับไปที่ร้าน' })).toHaveCount(0);
+    await expect(page.getByText('Google')).toHaveCount(0);
     await look(page, 'denied');
     const to = await nextPage(page, () => button.click());
     expect(to.pathname).toBe('/cdn-cgi/access/logout');

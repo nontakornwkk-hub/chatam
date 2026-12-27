@@ -18,7 +18,7 @@ import { Foot, Price, RoundButton } from './ui';
 import { useCart } from './use-cart';
 import { takeResult, useMe } from './use-me';
 import { useOrders } from './use-orders';
-import { useRoute } from './use-route';
+import { takeOpen, useRoute } from './use-route';
 import { useStored } from './use-stored';
 
 const FAILED: Partial<Record<LoginResult, string>> = {
@@ -80,6 +80,7 @@ function useSlot(menu: ShopMenu) {
 }
 
 function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: () => Promise<void> }) {
+  const [open] = useState(takeOpen);
   const online = menu.online !== null;
   const { route, go, back } = useRoute(online ? 'home' : 'table');
   const { me = null, reload: reloadMe } = useMe();
@@ -91,6 +92,7 @@ function Shop({ code, menu, reload }: { code: string; menu: ShopMenu; reload: ()
   const [result] = useState(takeResult);
   const [error, setError] = useState(result ? FAILED[result] ?? null : null);
   useEffect(() => { if (result === 'ok') go('account'); }, [result, go]);
+  useEffect(() => { if (open && (window.history.state as { page?: string } | null)?.page !== open) go(open); }, [open, go]);
 
   const refresh = async () => { await Promise.all([online ? refreshOrders() : table.refresh(), reloadMe()]); };
   // อยู่ตรงนี้เพื่อให้สลิปไม่หายเมื่อออกจากตะกร้าไปดูเมนู

@@ -1,4 +1,4 @@
-const PATHS = {
+export const PATHS = {
   sell: 'M4 10h16l1 8H3zM6 10l1-5h10l1 5M8 13h.01M12 13h.01M16 13h.01M3 18v2h18v-2',
   queue: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4.5 18h1',
   tables: 'M3 8h18M5 8l1.5 12M19 8l-1.5 12M6 14h12M9 8V4h6v4',

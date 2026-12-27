@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { AuthError, getBackend, OfflineError } from '../../backend';
+import type { Settings } from '../../domain/api';
 import type { LineCheck, LineSettings } from '../../domain/line';
 import { LINE_TEXT_MAX } from '../../domain/line';
 import { refreshCatalog } from '../../local/catalog';
@@ -11,6 +12,7 @@ import { LineAvatar } from '../members/parts';
 import { Field } from '../menu/form-parts';
 import { saveAndRefresh } from '../menu/save';
 import type { Draft, Form, Problems } from './form';
+import { LineMenu } from './LineMenu';
 import { ToggleRow } from './parts';
 
 const PROBLEMS = {
@@ -23,7 +25,7 @@ const PROBLEMS = {
 const notChecked = (e: unknown) => (e instanceof AuthError ? 'ล็อกอินหมดอายุ เข้าสู่ระบบใหม่' : e instanceof OfflineError && !e.message.startsWith('HTTP') ? 'ต้องต่ออินเทอร์เน็ตก่อนจึงตรวจได้' : 'ตอนนี้ LINE ไม่ตอบ ลองอีกครั้ง');
 
 /** อยู่นอกฟอร์ม เพราะตรวจและตัดการเชื่อมต่อมีผลทันที */
-export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () => void }) {
+export function LineStatus({ line, settings, onGone }: { line: LineSettings; settings: Settings; onGone: () => void }) {
   const [check, setCheck] = useState<LineCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,7 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
   const ok = both && (check ? !check.problem : line.ready);
   const share = check?.limit ? Math.min(1, check.used / check.limit) : 0;
   return (
+    <>
     <section aria-label="การเชื่อมต่อ" className="card space-y-4 p-4 md:p-5">
       <div className="flex items-center gap-4">
         {line.name ? <LineAvatar name={line.name} picture={line.picture} className="size-18 bg-brand text-3xl" /> : <LineMark className="size-18 rounded-3xl" />}
@@ -80,7 +83,7 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
       )}
       {asking && (
         <Dialog title="ตัดการเชื่อมต่อ LINE?" onClose={() => setAsking(false)}>
-          <p className="mb-4">รหัสจะถูกลบ และลูกค้าที่ขอไว้จะไม่ได้รับแจ้งเตือน เชื่อมใหม่ได้ด้วยการใส่รหัสอีกครั้ง</p>
+          <p className="mb-4">รหัสและเมนูใต้แชทจะถูกลบ และลูกค้าที่ขอไว้จะไม่ได้รับแจ้งเตือน เชื่อมใหม่ได้ด้วยการใส่รหัสอีกครั้ง</p>
           <div className="flex gap-2">
             <button className="btn-soft min-h-14 flex-1" onClick={() => setAsking(false)}>ไม่ตัด</button>
             <button className="btn-danger min-h-14 flex-1" disabled={busy} onClick={() => void remove()}>ตัดการเชื่อมต่อ</button>
@@ -88,6 +91,8 @@ export function LineStatus({ line, onGone }: { line: LineSettings; onGone: () =>
         </Dialog>
       )}
     </section>
+    <LineMenu settings={settings} state={!both || problem === 'token' ? 'none' : check ? 'ready' : 'checking'} local={problem === 'local'} made={check?.menu ?? false} onChange={look} />
+    </>
   );
 }
 

@@ -65,6 +65,7 @@ beforeEach(async () => {
     if (path === '/oauth2/v2.1/token') return Response.json({ access_token: 'x', id_token: 'signed' }, { status: line.tokenStatus });
     if (path === '/oauth2/v2.1/verify') return Response.json({ ...who, nonce: line.nonce });
     if (path.startsWith('/v2/bot/profile/')) return Response.json({}, { status: line.friend ? 200 : 404 });
+    if (path === '/v2/bot/richmenu/list') return Response.json({ richmenus: [] });
     if (path === '/v2/bot/info') return Response.json({ basicId: '@123abc', displayName: 'ChaTam', pictureUrl: 'https://profile.line-scdn.net/shop' });
     if (path.endsWith('/push')) pushed.push((JSON.parse(init.body as string) as { to: string }).to);
     return Response.json({ active: true, success: true, type: 'limited', value: 300, totalUsage: 1 });

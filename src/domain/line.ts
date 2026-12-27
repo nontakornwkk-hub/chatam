@@ -6,7 +6,7 @@ import type { Address } from './shop';
 export type LineSettings = { hasSecret: boolean; hasToken: boolean; name: string; picture: string; /** เชื่อมและรับข้อความได้จริง */ ready: boolean; outOn: boolean; doneOn: boolean; outText: string; doneText: string;
   /** ช่อง LINE Login loginOk คือมีคนล็อกอินสำเร็จแล้ว */ hasLoginId: boolean; hasLoginSecret: boolean; loginOk: boolean };
 /** token รหัสส่งใช้ไม่ได้ webhook ยังไม่เปิด Use webhook secret รหัสตรวจข้อความไม่ตรง local เปิดจากเครื่องที่ LINE เรียกไม่ถึง */
-export type LineCheck = { problem: 'token' | 'webhook' | 'secret' | 'local' | null; used: number; /** null คือไม่จำกัด */ limit: number | null };
+export type LineCheck = { problem: 'token' | 'webhook' | 'secret' | 'local' | null; used: number; /** null คือไม่จำกัด */ limit: number | null; /** เมนูใต้แชทที่เว็บนี้สร้างไว้ */ menu: boolean };
 /** ปุ่มขอแจ้งเตือนฝั่งลูกค้า */
 export type LineOffer = { id: string; linked: boolean };
 

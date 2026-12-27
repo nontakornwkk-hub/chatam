@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { OPENS, type Opens } from '../domain/line-menu';
 
 const PAGES = ['home', 'table', 'menu', 'item', 'cart', 'orders', 'points', 'account'] as const;
 export type Page = (typeof PAGES)[number];
 export type Route = { page: Page; item?: string; /** รายการในตะกร้าที่กำลังแก้ */ line?: string };
 type Saved = Route & { depth: number };
+
+/** ปุ่มในเมนู LINE เปิดหน้าย่อยผ่านลิงก์ อ่านครั้งเดียวแล้วเอาออก โหลดซ้ำจึงไม่เด้งกลับมา */
+export function takeOpen(): Opens | null {
+  const open = new URLSearchParams(window.location.search).get('open');
+  if (open !== null) window.history.replaceState(null, '', window.location.pathname);
+  return OPENS.find((p) => p === open) ?? null;
+}
 
 const read = (first: Page): Saved => {
   const s = window.history.state as Saved | null;

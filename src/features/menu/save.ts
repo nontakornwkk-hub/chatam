@@ -12,6 +12,8 @@ export async function saveAndRefresh(work: () => Promise<unknown>): Promise<stri
     if (e instanceof AuthError) return 'ล็อกอินหมดอายุ เข้าสู่ระบบใหม่แล้วบันทึกอีกครั้ง';
     if (e instanceof OfflineError) return 'บันทึกไม่สำเร็จ ต้องต่ออินเทอร์เน็ตก่อน';
     if (e instanceof RejectedError && e.message === 'LINE_TOKEN') return 'LINE ไม่รับ Channel access token นี้ คัดลอกใหม่ให้ครบแล้วบันทึกอีกครั้ง';
+    if (e instanceof RejectedError && e.message === 'LINE_LOCAL') return 'หน้านี้เป็นตัวทดลองในเครื่อง สร้างเมนูได้จากเว็บร้านจริง';
+    if (e instanceof RejectedError && e.message === 'LINE_MENU_OLD') return 'การตั้งค่าเพิ่งเปลี่ยน กดสร้างอีกครั้ง';
     console.error(e);
     return 'ข้อมูลไม่ถูกต้อง ตรวจแล้วลองอีกครั้ง';
   }

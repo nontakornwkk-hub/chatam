@@ -5,6 +5,7 @@ import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Call, type Env, Refused } from './env';
 import { applyAndTell, checkLine, forgetLineLinks, lineHook, removeLine, saveLine } from './line';
+import { removeLineMenu, saveLineMenu } from './line-menu';
 import { answerClaim, finishLogin, forgetLineCustomers, joinWithPhone, leave, lineClaims, me, saveProfile, sessionOf, startLogin, unlinkLine } from './line-login';
 import { deleteMember, findMember, listMembers, memberOrders, pinMember, saveMember } from './members';
 import { getOrder, getQueue, getQueueVersion, lastQueueNo, listOrders, settleBills } from './orders';
@@ -52,6 +53,8 @@ const functions = new Map<string, Fn>([
   ['save_line', saveLine],
   ['check_line', checkLine],
   ['remove_line', removeLine],
+  ['save_line_menu', saveLineMenu],
+  ['remove_line_menu', removeLineMenu],
   ['line_claims', lineClaims],
   ['answer_claim', answerClaim],
   ['unlink_line', unlinkLine],

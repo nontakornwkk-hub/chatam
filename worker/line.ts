@@ -3,10 +3,13 @@ import { codeIn, isLineSecret, isLineToken, isLoginId, LINE_TEXT_MAX, type LineC
 import { trackPath } from '../src/domain/delivery';
 import { formatBaht } from '../src/domain/money';
 import { type Call, Refused } from './env';
+import { hasMenu, removeLineMenu } from './line-menu';
 import { applyOp, selectOrders } from './orders';
 import { settingsQuery, type SettingsRow } from './settings';
 
 const API = 'https://api.line.me';
+/** LINE รับรูปที่โฮสต์แยกต่างหาก */
+const DATA_API = 'https://api-data.line.me';
 const TIMEOUT_MS = 6000;
 /** เครื่องที่ออฟไลน์นานแล้วเพิ่งส่งขึ้นมา ข่าวเก่าไม่ต้องแจ้งลูกค้า */
 const STALE_MS = 30 * 60_000;
@@ -14,10 +17,11 @@ const bump = (db: D1Database) => db.prepare('UPDATE settings SET catalog_version
 const read = async (db: D1Database) => (await settingsQuery(db).first<SettingsRow>())!;
 
 /** รหัสผิดได้ LINE_TOKEN อย่างอื่นถือว่า LINE ตอบไม่ได้ */
-async function line<T = unknown>(env: Call, token: string, method: string, path: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
-  const res = await fetch((env.LINE_URL ?? API) + path, {
+export async function line<T = unknown>(env: Call, token: string, method: string, path: string, body?: object | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}): Promise<T> {
+  const jpeg = body instanceof Uint8Array;
+  const res = await fetch((env.LINE_URL ?? (jpeg ? DATA_API : API)) + path, {
     method, signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'application/json' }), ...headers }, ...(body && { body: JSON.stringify(body) }),
+    headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': jpeg ? 'image/jpeg' : 'application/json' }), ...headers }, ...(body && { body: jpeg ? body : JSON.stringify(body) }),
   });
   if (res.status === 401 || res.status === 403) throw new Refused('LINE_TOKEN');
   if (!res.ok) throw new Error(`LINE ${path} ${res.status}`);
@@ -49,7 +53,9 @@ export async function saveLine(db: D1Database, args: unknown, env: Call) {
   return { ok: true };
 }
 
-export async function removeLine(db: D1Database) {
+export async function removeLine(db: D1Database, args: unknown, env: Call) {
+  // ไม่มีรหัสแล้วลบเมนูไม่ได้อีก จึงลบก่อน รหัสที่เสียแล้วก็ยังตัดได้
+  await removeLineMenu(db, args, env).catch(() => {});
   await db.batch([
     db.prepare(`UPDATE settings SET line_secret = '', line_token = '', line_name = '', line_id = '', line_ready = 0, line_picture = '', line_login_id = '', line_login_secret = '', line_login_ok = 0 WHERE id = 1`),
     db.prepare('DELETE FROM line_links'),
@@ -89,15 +95,15 @@ export async function checkLine(db: D1Database, _args: unknown, env: Call): Prom
   const token = s.line_token;
   if (!token) throw new Refused('LINE_TOKEN');
   const problem = await connect(db, env);
-  if (problem === 'token') return { problem, used: 0, limit: null };
-  const [bot, quota, usage] = await Promise.all([
+  if (problem === 'token') return { problem, used: 0, limit: null, menu: false };
+  const [bot, quota, usage, menu] = await Promise.all([
     line<Bot>(env, token, 'GET', '/v2/bot/info'),
-    line<{ type: string; value?: number }>(env, token, 'GET', '/v2/bot/message/quota'), line<{ totalUsage: number }>(env, token, 'GET', '/v2/bot/message/quota/consumption'),
+    line<{ type: string; value?: number }>(env, token, 'GET', '/v2/bot/message/quota'), line<{ totalUsage: number }>(env, token, 'GET', '/v2/bot/message/quota/consumption'), hasMenu(env, token),
   ]);
   // เจ้าของเปลี่ยนรูปหรือชื่อใน LINE แล้วหน้าตั้งค่าต้องตรงกัน
   if (bot.displayName !== s.line_name || (bot.pictureUrl ?? '') !== s.line_picture)
     await db.batch([db.prepare('UPDATE settings SET line_name = ?, line_picture = ? WHERE id = 1').bind(bot.displayName, bot.pictureUrl ?? ''), bump(db)]);
-  return { problem, used: usage.totalUsage, limit: quota.type === 'limited' ? quota.value ?? null : null };
+  return { problem, used: usage.totalUsage, limit: quota.type === 'limited' ? quota.value ?? null : null, menu };
 }
 
 // ---- ลูกค้า ----

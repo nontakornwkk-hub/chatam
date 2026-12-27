@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
@@ -12,10 +13,11 @@ const json = { 'content-type': 'application/json' };
 
 /** LINE จำลอง เปิด Use webhook ได้จากเทสต์ */
 async function fakeLine() {
-  const state = { active: false, pushed: [] as string[], nonce: '', cancel: false };
+  const state = { active: false, pushed: [] as string[], nonce: '', cancel: false, menus: [] as { richMenuId: string; name: string; areas: { action: { uri: string } }[] }[], picture: Buffer.alloc(0) };
   const server = createServer((req, res) => {
     let body = '';
-    req.on('data', (d: Buffer) => { body += d.toString(); }).on('end', () => {
+    const parts: Buffer[] = [];
+    req.on('data', (d: Buffer) => { parts.push(d); body += d.toString(); }).on('end', () => {
       const path = req.url!;
       const { pathname, searchParams: q } = new URL(path, 'http://x');
       // หน้าอนุญาตของ LINE กดอนุญาตให้ทันที
@@ -27,6 +29,10 @@ async function fakeLine() {
       res.setHeader('content-type', 'application/json');
       if (pathname.startsWith('/oauth2/')) return res.end(JSON.stringify({ id_token: 'signed', sub: 'U1', nonce: state.nonce, name: 'เมย์ ใจดี', picture: 'https://pic.example/customer' }));
       if (req.headers.authorization !== `Bearer ${TOKEN}`) { res.statusCode = 401; return res.end('{}'); }
+      if (pathname.endsWith('/content')) state.picture = Buffer.concat(parts);
+      if (pathname === '/v2/bot/richmenu/list') return res.end(JSON.stringify({ richmenus: state.menus }));
+      if (pathname === '/v2/bot/richmenu') { state.menus.push({ ...(JSON.parse(body) as (typeof state.menus)[number]), richMenuId: `m${state.menus.length}` }); return res.end(JSON.stringify(state.menus.at(-1))); }
+      if (req.method === 'DELETE') state.menus = state.menus.filter((m) => !pathname.endsWith(m.richMenuId));
       if (path.endsWith('/push')) state.pushed.push((JSON.parse(body) as { messages: { text: string }[] }).messages[0]!.text);
       res.end(JSON.stringify({ basicId: '@123abc', displayName: 'ร้านทดลอง', pictureUrl: 'https://pic.example/shop', success: true, active: state.active, type: 'limited', value: 300, totalUsage: 12 }));
     });
@@ -54,6 +60,22 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     const rpc = async <T>(fn: string, data: object = {}) => (await (await page.request.post(`${url}/api/rpc/${fn}`, { headers: json, data })).json()) as T;
     await rpc('save_catalog', { entity: 'table', row: { id: 't1', name: '1', kind: 'camp', seats: 4, sort: 0 } });
     await rpc('save_catalog', { entity: 'product', row: { id: 'water', categoryId: 'milk', name: 'น้ำเปล่า', price: 5000, soldOut: false, imageId: null, sort: 9, optionGroupIds: [] } });
+    // เมนูใต้แชทขึ้นปุ่มแต้มเมื่อเข้าด้วย LINE ได้แล้ว
+    const makeMenu = async () => {
+      await page.getByRole('tab', { name: 'ตั้งค่า', exact: true }).click();
+      await page.getByRole('navigation', { name: 'หมวดตั้งค่า' }).getByRole('button', { name: 'LINE' }).click();
+      const card = page.getByRole('region', { name: 'เมนูใต้แชท' });
+      await card.getByRole('button', { name: 'สร้างเมนูใน LINE' }).click();
+      await expect(card.getByRole('status', { name: 'สถานะเมนูใต้แชท' })).toHaveText('ใช้งานอยู่');
+      await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await shot('line-menu');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await shot('line-menu-390');
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await writeFile(info.outputPath('menu.jpg'), line.state.picture);
+      expect(line.state.menus[0]!.areas.map((a) => a.action.uri)).toEqual([`${url}/t/shop`, `${url}/t/shop?open=orders`, `${url}/t/shop?open=points`]);
+    };
     await rpc('save_member', { id: 'm1', phone: '0812345678', name: 'พี่เมย์' });
     const [{ code }] = await rpc<[{ code: string }]>('table_links');
     await phone.goto(`${url}/t/${code}`);
@@ -132,7 +154,19 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await expect(phone.getByRole('region', { name: 'บัตรสมาชิก' })).toContainText('5แต้มสะสม');
     await expect(phone.getByRole('region', { name: 'ประวัติการสั่ง' })).toContainText('+5 แต้ม');
     await shot('phone-points', phone);
-    // ใช้แต้มในแผ่นส่วนลดของตะกร้า
+    // ปุ่มในเมนู LINE เปิดหน้านั้นเลย ย้อนกลับแล้วอยู่หน้าร้าน
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await makeMenu();
+    const fromLine = await phone.context().newPage();
+    for (const [open, title] of [['orders', 'สถานะออเดอร์'], ['points', 'แต้มสะสม']]) {
+      await fromLine.goto(`${url}/t/shop?open=${open}`);
+      await expect(fromLine.getByRole('heading', { name: title })).toBeVisible();
+      expect(new URL(fromLine.url()).search).toBe('');
+      await fromLine.getByRole('button', { name: 'กลับ' }).click();
+      await expect(fromLine.getByRole('heading', { name: title })).toHaveCount(0);
+    }
+    await fromLine.close();
+    // ใช้แต้มในแถวส่วนลดของตะกร้า
     await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 5, redeemValue: 500, mode: 'baht', cups: 10 });
     await phone.reload();
     await phone.getByRole('button', { name: 'กลับ' }).click();

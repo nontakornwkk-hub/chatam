@@ -13,8 +13,9 @@ const SECRET = '0123456789abcdef0123456789abcdef';
 const TOKEN = 'made-up-token-for-tests-only-0000000000000000000000';
 const TEXTS = { outOn: true, doneOn: true, outText: 'ออกจากร้านแล้ว', doneText: 'ทำเสร็จแล้ว' };
 const ORIGIN = 'http://localhost';
-let sent: { path: string; body: { to?: string; messages?: { text: string }[]; endpoint?: string } }[];
-let line: { active: boolean; success: boolean; status: number; endpoint?: number };
+let sent: { path: string; host: string; body: { areas?: { action: { uri: string } }[]; to?: string; messages?: { text: string }[]; endpoint?: string } }[];
+let menus: { richMenuId: string; name: string }[];
+let line: { active: boolean; success: boolean; status: number; endpoint?: number; upload?: number };
 
 /** รอให้งานหลังตอบเสร็จก่อน จึงตรวจข้อความที่ส่งได้ */
 async function call(path: string, body: string, headers: Record<string, string> = {}, bindings: object = asOwner) {
@@ -45,11 +46,16 @@ async function delivery() {
 
 beforeEach(async () => {
   sent = [];
+  menus = [{ richMenuId: 'other', name: 'ของร้านเอง' }];
   line = { active: true, success: true, status: 200 };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-    const path = new URL(url).pathname;
-    sent.push({ path, body: init.body ? JSON.parse(init.body as string) as object : {} });
+    const { pathname: path, host } = new URL(url);
+    sent.push({ path: `${init.method === 'DELETE' ? 'DELETE ' : ''}${path}`, body: typeof init.body === 'string' ? JSON.parse(init.body) as object : {}, host });
     if (line.status !== 200) return Response.json({ message: 'no' }, { status: line.status });
+    if (path === '/v2/bot/richmenu/list') return Response.json({ richmenus: menus });
+    if (path === '/v2/bot/richmenu') { menus.push({ richMenuId: `m${sent.length}`, name: 'chatam-menu' }); return Response.json({ richMenuId: menus.at(-1)!.richMenuId }); }
+    if (init.method === 'DELETE') menus = menus.filter((m) => !path.endsWith(`/${m.richMenuId}`));
+    if (path.endsWith('/content') && line.upload) return Response.json({ message: 'bad image' }, { status: line.upload });
     if (path === '/v2/bot/info') return Response.json({ userId: 'B', basicId: '@123abc', displayName: 'ChaTam' });
     if (path.endsWith('/webhook/test')) return Response.json({ success: line.success });
     if (path.endsWith('/webhook/endpoint') && line.endpoint) return Response.json({ message: 'Invalid webhook endpoint URL' }, { status: line.endpoint });
@@ -69,7 +75,7 @@ it('connects from the settings page and never gives the codes back', async () =>
   const s = await settings();
   expect(s.line).toMatchObject({ hasSecret: true, hasToken: true, name: 'ChaTam', ready: true });
   expect(JSON.stringify(s)).not.toMatch(new RegExp(`${SECRET}|${TOKEN}`));
-  expect(await rpc<LineCheck>('check_line')).toEqual({ problem: null, used: 12, limit: 300 });
+  expect(await rpc<LineCheck>('check_line')).toEqual({ problem: null, used: 12, limit: 300, menu: false });
   await rpc('save_line', { ...TEXTS, outText: 'ไปแล้วนะ' });
   expect((await settings()).line).toMatchObject({ hasToken: true, outText: 'ไปแล้วนะ' });
   await rpc('remove_line');
@@ -89,13 +95,42 @@ it('keeps the working codes when a new one is wrong, and says what is missing', 
 it('says the local copy cannot be reached, instead of failing', async () => {
   await connect();
   line.endpoint = 400;
-  expect(await rpc<LineCheck>('check_line')).toEqual({ problem: 'local', used: 12, limit: 300 });
+  expect(await rpc<LineCheck>('check_line')).toEqual({ problem: 'local', used: 12, limit: 300, menu: false });
   expect((await settings()).line).toMatchObject({ ready: false, name: 'ChaTam' });
+});
+it('puts the menu in LINE, replaces only its own, and takes it out again', async () => {
+  await connect();
+  const make = async (tiles: number, origin = 'https://localhost') => {
+    const ctx = createExecutionContext();
+    const res = await app.fetch(new Request(`${origin}/api/rpc/save_line_menu`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tiles, image: btoa('jpeg') }) }), asOwner, ctx);
+    await waitOnExecutionContext(ctx);
+    return (await res.json()) as object;
+  };
+  expect(await make(2, 'http://localhost')).toEqual({ code: 'LINE_LOCAL' });
+  // รูปมีสามปุ่มแต่ร้านยังไม่เปิดให้เข้าด้วย LINE
+  expect(await make(3)).toEqual({ code: 'LINE_MENU_OLD' });
+  expect(menus).toHaveLength(1);
+  expect(await make(2)).toEqual({ ok: true });
+  await rpc('save_line', { ...TEXTS, loginId: '1234567890', loginSecret: SECRET });
+  await rpc('save_point_rules', { on: true, earnPer: 1000, redeemPoints: 100, redeemValue: 5000, mode: 'baht', cups: 10 });
+  sent = [];
+  expect(await make(3)).toEqual({ ok: true });
+  expect(sent.find((s) => s.body.areas)!.body.areas!.map((a) => a.action.uri)).toEqual(['', '?open=orders', '?open=points'].map((q) => `https://localhost/t/shop${q}`));
+  expect(sent.find((s) => s.path.endsWith('/content'))!.host).toBe('api-data.line.me');
+  expect(menus.map((m) => m.name)).toEqual(['ของร้านเอง', 'chatam-menu']);
+  expect((await rpc<LineCheck>('check_line')).menu).toBe(true);
+  // รูปส่งไม่ผ่าน ของเดิมต้องยังอยู่ และไม่เหลือเมนูครึ่ง ๆ
+  const before = [...menus];
+  line.upload = 400;
+  expect(await make(3)).not.toHaveProperty('ok');
+  expect(menus).toEqual(before);
+  await rpc('remove_line_menu');
+  expect(menus.map((m) => m.name)).toEqual(['ของร้านเอง']);
 });
 it('is for the owner only, and refuses messages LINE did not sign', async () => {
   await connect();
   const { id, code } = await delivery();
-  for (const fn of ['save_line', 'check_line', 'remove_line']) expect((await call(`/api/rpc/${fn}`, '{}', {}, { DB: env.DB })).status).toBe(401);
+  for (const fn of ['save_line', 'check_line', 'remove_line', 'save_line_menu', 'remove_line_menu']) expect((await call(`/api/rpc/${fn}`, '{}', {}, { DB: env.DB })).status).toBe(401);
   expect(await hook([says(`รับแจ้งเตือน ${code}`)], 'f'.repeat(32))).toBe(401);
   expect((await call('/api/shop/line', '{"events":[]}', {}, { DB: env.DB })).status).toBe(401);
   expect(await count('SELECT COUNT(*) n FROM line_links WHERE order_id = ?', id)).toBe(0);

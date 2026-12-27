@@ -9,6 +9,8 @@ import { DEFAULT_SOUND, readSound } from '../tables/chime';
 import type { Draft } from './form';
 import { SettingsScreen } from './SettingsScreen';
 
+// ตัวจำลองไม่มีผืนวาดรูป ภาพจริงตรวจในเบราว์เซอร์
+vi.mock('./line-menu-image', () => ({ drawMenu: () => Promise.resolve(), menuJpeg: () => 'x' }));
 const user = userEvent.setup();
 const box = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });

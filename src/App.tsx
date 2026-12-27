@@ -16,6 +16,10 @@ import { useAppUpdate } from './features/shell/UpdatePrompt';
 import { TableOrders } from './features/tables/TableOrders';
 import { TablesScreen } from './features/tables/TablesScreen';
 import { startSync } from './local/sync';
+import { useAwake } from './ui/use-awake';
+
+/** แท็บเล็ตที่ตั้งไว้หน้าร้านจอต้องไม่ดับระหว่างรอลูกค้า มือถือของเจ้าของดับตามปกติ */
+const isTablet = () => window.matchMedia?.('(pointer: coarse) and (min-width: 48rem) and (min-height: 600px)').matches ?? false;
 
 export function App() {
   return <AuthGate><Shell /></AuthGate>;
@@ -25,10 +29,12 @@ function Shell() {
   const [tab, setTab] = useState<TabId>(() => (wasRiding() ? 'delivery' : 'sell'));
   const [settingsDraft, setSettingsDraft] = useState<Draft>({});
   const update = useAppUpdate();
+  const [tablet] = useState(isTablet);
+  useAwake(tablet);
   useEffect(() => startSync(getBackend()), []);
   const header = <PageHeader tab={tab} update={update} />;
   return (
-    <div className="flex h-dvh flex-col-reverse md:flex-row">
+    <div data-pos className="flex h-dvh flex-col-reverse pt-[env(safe-area-inset-top)] md:flex-row">
       <NavRail tab={tab} onTab={setTab} />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
         <TableOrders />

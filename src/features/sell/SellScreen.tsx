@@ -101,11 +101,14 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   return (
     <div className="flex h-full min-w-0 gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {header}
-        <label className="flex min-h-12 shrink-0 items-center gap-3 rounded-[1.25rem] bg-panel px-5 focus-within:outline-2">
+        {/* แท็บเล็ตเอาช่องค้นหาไว้แถวเดียวกับหัวข้อ เห็นเมนูเพิ่มอีกแถว */}
+        <div className="flex shrink-0 flex-col gap-3 md:flex-row md:items-center">
+        <div className="min-w-0 empty:hidden md:max-w-[45%] md:shrink-0">{header}</div>
+        <label className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[1.25rem] bg-panel px-5 focus-within:outline-2 max-md:flex-none">
           <Icon name="search" />
           <input type="search" aria-label="ค้นหาเมนู" placeholder="ค้นหาเมนู" className="min-h-12 min-w-0 flex-1 bg-transparent outline-none" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
+        </div>
         <div className="flex shrink-0 gap-2 overflow-x-auto">
           {chips.map((c) => (
             <button key={c.id} aria-pressed={!wanted && active === c.id} onClick={() => { setCategory(c.id); setSearch(''); }}

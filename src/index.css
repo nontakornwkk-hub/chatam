@@ -32,6 +32,8 @@
   button { @apply cursor-pointer select-none disabled:cursor-not-allowed; touch-action: manipulation; }
   * { scrollbar-width: thin; scrollbar-color: #c4bfb9 transparent; }
   input { accent-color: var(--color-ink); }
+  /* แอปร้านไม่เด้งตามนิ้วเมื่อเลื่อนเลยขอบ */
+  @media screen { html:has([data-pos]), html:has([data-pos]) body { overflow: hidden; overscroll-behavior: none; } }
   [hidden] { display: none !important; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ink; }
 }

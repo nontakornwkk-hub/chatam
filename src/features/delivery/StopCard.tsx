@@ -13,7 +13,7 @@ export const clock = (at: string) => new Date(at).toLocaleTimeString('th-TH', { 
 export const itemsOf = (o: Stop) => o.lines.map((l) => `${l.name} x${l.qty}`).join(', ');
 export const nameOf = (s: Stop) => s.queueNo || 'รอเลขคิว';
 /** ปุ่มเล็กใต้แต่ละจุด */
-export const pill = 'inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3.5 text-sm font-semibold whitespace-nowrap max-md:px-2.5';
+export const pill = 'inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3.5 text-sm font-semibold whitespace-nowrap max-xl:gap-1 max-xl:px-2';
 
 const Note = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={`rounded-lg px-2.5 py-0.5 text-sm font-semibold ${tone}`}>{children}</span>;
 

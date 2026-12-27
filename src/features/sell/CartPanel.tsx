@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { Catalog } from '../../domain/api';
 import { type Discount, lineTotal } from '../../domain/cart';
 import { feeFor, feeNote } from '../../domain/delivery-fee';
@@ -31,6 +31,16 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
   const feeWhy = home && !home.typed ? feeNote(rounds.rules, feeFor(rounds.rules, subtotal - discount, home.meters ?? null), home.meters ?? null) : null;
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const empty = cart.lines.length === 0;
+  // รายการที่เพิ่งเพิ่มอยู่ล่างสุด เลื่อนให้เห็นทันทีเมื่อบิลยาวเกินจอ
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useRef(cart.lines.length);
+  useEffect(() => {
+    if (cart.lines.length > shown.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+    shown.current = cart.lines.length;
+  }, [cart.lines.length]);
+  /** ไม่มีส่วนลดหรือค่าส่ง ยอดสินค้ากับยอดสุทธิคือเลขเดียวกัน บอกครั้งเดียวพอ */
+  const plain = subtotal === total && discount === 0 && !(cart.service === 'delivery' && home);
+  const pieces = <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-semibold text-ink">{cups} ชิ้น</span>;
   const unsettled = cart.issues.length > 0;
   const reasons = empty ? [] : unsettled ? ['ตรวจรายการที่เปลี่ยนก่อนรับเงิน'] : [...new Set([blocks.cash, blocks.promptpay].filter((r) => r !== null))];
 
@@ -50,7 +60,7 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
           </button>
         ))}
       </div>
-      <div className="@container min-h-0 flex-1 overflow-y-auto px-4 lg:px-5">
+      <div ref={list} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 lg:px-5">
         {empty && <p className="p-8 text-center text-stone-600">แตะเมนูเพื่อเริ่มขาย</p>}
         <ul>
           {cart.lines.map((l) => (
@@ -92,13 +102,13 @@ export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, o
           <button aria-label="ส่วนลด" className="btn shrink-0 border border-brand-tint bg-white px-3 font-medium active:bg-brand-soft" disabled={empty} onClick={() => setDialog('discount')}><Icon name="tag" className="size-5 text-brand-press" /><span className="hidden @sm:inline">ส่วนลด</span></button>
         </div>
         <div className="rounded-[1.6rem] bg-brand-soft p-3 lg:p-4">
-          <p className="flex items-center justify-between gap-2 text-stone-600">
-            <span>ยอดสินค้า <span className="ml-1 rounded-full bg-brand px-2.5 py-0.5 font-semibold text-ink">{cups} ชิ้น</span></span>
+          {!plain && <p className="flex items-center justify-between gap-2 text-stone-600">
+            <span>ยอดสินค้า {pieces}</span>
             <span className="tabular-nums">฿{formatBaht(subtotal)}</span>
-          </p>
+          </p>}
           {discount > 0 && <p className="mt-1 flex justify-between text-stone-600"><span>ส่วนลด</span><span className="tabular-nums">-฿{formatBaht(discount)}</span></p>}
           {cart.service === 'delivery' && cart.delivery && <p className="mt-1 flex justify-between text-stone-600"><span>ค่าส่ง{feeWhy && <span className="block text-sm">{feeWhy}</span>}</span><span className="tabular-nums">฿{formatBaht(cart.delivery.fee)}</span></p>}
-          <p className="mt-2 flex items-center justify-between border-t border-dashed border-brand pt-2"><span className="text-stone-600">ยอดสุทธิ</span><span className="text-4xl font-bold tabular-nums">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
+          <p className={`flex items-center justify-between ${plain ? '' : 'mt-2 border-t border-dashed border-brand pt-2'}`}><span className="text-stone-600">ยอดสุทธิ{plain && <> {pieces}</>}</span><span className="text-4xl font-bold tabular-nums">฿<span data-testid="cart-total">{formatBaht(total)}</span></span></p>
           {reasons.map((r) => <p key={r} className="mt-1 text-sm font-semibold text-amber-900">{r}</p>)}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button className="btn-main min-h-14 rounded-full px-2 text-lg" disabled={empty || unsettled || busy || blocks.cash !== null} onClick={() => onPay('cash')}>เงินสด</button>

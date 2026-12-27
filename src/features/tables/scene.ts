@@ -227,7 +227,7 @@ export function createScene(host: HTMLElement, onPick: (id: string | null) => vo
     camera.updateProjectionMatrix();
     if (drag) return; // กล้องอยู่นิ่งระหว่างลาก
     const tan = Math.tan(THREE.MathUtils.degToRad(13));
-    far = Math.max((width * 0.565) / (tan * camera.aspect), (depth * 0.47) / tan) + 2;
+    far = Math.max((width * (w / h < 0.95 ? 0.68 : 0.565)) / (tan * camera.aspect), (depth * 0.47) / tan) + 2;
     home.z = depth / 2 + 0.1;
     aim();
     if (screen === screenKey) return;

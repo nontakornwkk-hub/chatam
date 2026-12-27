@@ -57,8 +57,14 @@ export function PaymentSheet({ cart, price: current, method, settings, onSold, o
   );
 }
 
+/** คีย์บอร์ดของ iPad บังครึ่งจอ จอกว้างจึงมีแป้นตัวเลขในหน้าต่างเอง มือถือใช้แป้นตัวเลขของเครื่อง */
+const hasPad = () => window.matchMedia?.('(min-width: 48rem)').matches ?? false;
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'ลบ'];
+const press = (text: string, key: string) => (key === 'ลบ' ? text.slice(0, -1) : (text + key).replace(/^0+/, '').slice(0, 7));
+
 export function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onPay: (received: Satang) => void }) {
   const [text, setText] = useState('');
+  const [pad] = useState(hasPad);
   const typed = parseBaht(text);
   const change = typed === null ? null : changeDue(total, typed);
   const submit = (e: FormEvent) => {
@@ -67,16 +73,21 @@ export function Cash({ total, busy, onPay }: { total: Satang; busy: boolean; onP
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn-main min-h-20 rounded-3xl text-2xl" disabled={busy} onClick={() => onPay(total)}>พอดี</button>
+      <div className={`grid gap-3 ${pad ? 'grid-cols-4' : 'grid-cols-2'}`}>
+        <button type="button" className={`btn-main rounded-3xl text-2xl ${pad ? 'min-h-16 px-1' : 'min-h-20'}`} disabled={busy} onClick={() => onPay(total)}>พอดี</button>
         {[10000, 50000, 100000].map((v) => (
-          <button key={v} type="button" className="btn-soft min-h-20 rounded-3xl text-2xl" disabled={busy || v < total} onClick={() => onPay(v)}>{formatBaht(v)}</button>
+          <button key={v} type="button" className={`btn-soft rounded-3xl text-2xl ${pad ? 'min-h-16 px-1' : 'min-h-20'}`} disabled={busy || v < total} onClick={() => onPay(v)}>{formatBaht(v)}</button>
         ))}
       </div>
       <label className="block"><span className="mb-1 block font-semibold">รับเงินมา (บาท)</span>
-        <input className="field text-xl" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+        <input className={`field ${pad ? 'text-2xl font-semibold' : 'text-xl'}`} inputMode={pad ? 'none' : 'decimal'} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
-      {typed !== null && <p className="text-lg">{change === null ? `ขาดอีก ${formatBaht(total - typed)} บาท` : `ต้องทอน ${formatBaht(change)} บาท`}</p>}
+      {pad && (
+        <div role="group" aria-label="แป้นตัวเลข" className="grid grid-cols-3 gap-2">
+          {KEYS.map((k) => <button key={k} type="button" className="btn min-h-14 bg-panel text-2xl active:bg-stone-300" onClick={() => setText((t) => press(t, k))}>{k}</button>)}
+        </div>
+      )}
+      {(pad || typed !== null) && <p className="min-h-7 text-lg">{typed === null ? '' : change === null ? `ขาดอีก ${formatBaht(total - typed)} บาท` : `ต้องทอน ${formatBaht(change)} บาท`}</p>}
       <button className="btn-main min-h-14 w-full text-xl" disabled={busy || change === null}>รับเงิน</button>
     </form>
   );

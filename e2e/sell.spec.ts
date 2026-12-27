@@ -3,12 +3,13 @@ import { expect, openApp, test } from './fixtures';
 
 const json = { 'content-type': 'application/json' };
 
-test('sells a default drink for exact cash in four taps', async ({ page, url }) => {
+test('sells a default drink for exact cash in five taps', async ({ page, url }) => {
   await openApp(page, url);
   await page.getByRole('button', { name: /^ชาไทย/ }).click();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(page.getByText('ใบเสร็จรับเงิน')).toBeVisible();
   await expect.poll(async () => {
     const queue = (await (await page.request.post(`${url}/api/rpc/get_queue`, { headers: json, data: {} })).json()) as Order[];
@@ -22,7 +23,8 @@ test('adds a topping and gives change from 100 baht', async ({ page, url }) => {
   await page.getByRole('checkbox', { name: /^ไข่มุก/ }).check();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
-  await page.getByRole('button', { name: '100', exact: true }).click();
+  await page.getByRole('button', { name: '+100', exact: true }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(page.getByText('เงินทอน 45 บาท')).toBeVisible();
 });
 

@@ -136,6 +136,7 @@ test('a customer signs in with LINE, sees their picture, and gets the points of 
     await page.getByRole('tab', { name: 'คิว' }).click();
     await page.getByRole('button', { name: 'รับเงิน โต๊ะ 1' }).click();
     await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'สมาชิก', exact: true }).click();

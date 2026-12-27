@@ -4,7 +4,7 @@ import type { LineOffer } from './line';
 import type { PointRules } from './member';
 import type { Satang } from './money';
 import { groupsOf, makeLine, missingGroups, optionsOf } from './options';
-import type { PayMethod } from './order';
+import type { PaidBy } from './order';
 import type { MapSettings } from './delivery';
 import type { AskKind, Banner, Contact, OrderKind, PickupRules, Slots } from './shop';
 import type { OrderTable } from './table';
@@ -19,13 +19,13 @@ export type ShopMenu = { open: boolean; shopName: string; phone: string; /** ว
 export type OnlineShop = { slots: Slots; pickup: PickupRules; /** ค่าส่งเริ่มต้น */ fee: Satang; freeOver: Satang; byKm: boolean; banners: Banner[]; map: MapSettings };
 
 /** ออเดอร์ที่รอเจ้าของกดรับ claimed คือลูกค้าแนบสลิปแล้ว */
-export type TableOrder = { id: string; kind: OrderKind; table: OrderTable; lines: CartLine[]; note: string; discount: Satang; fee: Satang; total: Satang; payMethod: PayMethod; claimed: boolean; createdAt: string;
+export type TableOrder = { id: string; kind: OrderKind; table: OrderTable; lines: CartLine[]; note: string; discount: Satang; fee: Satang; total: Satang; payMethod: PaidBy; claimed: boolean; createdAt: string;
   contact: Contact | null; slot: { day: string; time: string; at: string } | null; promo: string; pointsUsed: number;
   /** ลูกค้าที่ล็อกอินด้วย LINE waiting คือรอยืนยันเบอร์ */ customer?: { name: string; picture: string; waiting: boolean } | null };
 
 export type CustomerState = 'checking' | 'making' | 'done' | 'cancelled' | 'declined' | 'withdrawn' | 'expired';
 export type CustomerOrder = {
-  id: string; kind: OrderKind; table: string; lines: CartLine[]; note: string; discount: Satang; fee: Satang; total: Satang; payMethod: PayMethod; state: CustomerState;
+  id: string; kind: OrderKind; table: string; lines: CartLine[]; note: string; discount: Satang; fee: Satang; total: Satang; payMethod: PaidBy; state: CustomerState;
   queueNo: string | null; reason: string | null; createdAt: string; doneAt: string | null; paid: boolean; /** แนบสลิปแล้ว */ slip: boolean;
   slot: { time: string; at: string } | null;
   /** งานที่อยู่ก่อนหน้าและเวลาที่น่าจะได้ มีเฉพาะมารับเองที่ยังไม่เสร็จ */ ahead: number | null; readyAt: string | null;

@@ -17,6 +17,7 @@ async function sellTo(page: Page, phone: string, action?: string, name?: string)
 async function payCash(page: Page) {
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
 }
 
 test('a customer joins, collects, redeems, and gets points back on a refund', async ({ page, url }) => {

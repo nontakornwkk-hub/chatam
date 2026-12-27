@@ -9,11 +9,13 @@ export const modeOf = (rules: PointRules): PointMode => rules.mode ?? 'baht';
 export const needOf = (rules: PointRules) => (rules.mode === 'cup' ? rules.cups ?? 10 : rules.redeemPoints);
 export const rewardText = (rules: PointRules) => (rules.mode === 'cup' ? 'ฟรี 1 แก้ว' : `ลด ${formatBaht(rules.redeemValue)} บาท`);
 export const earnText = (rules: PointRules) => (rules.mode === 'cup' ? 'เครื่องดื่ม 1 แก้ว ได้ 1 แต้ม' : `ซื้อครบ ${formatBaht(rules.earnPer)} บาท ได้ 1 แต้ม`);
-export type Member = { id: string; phone: string; name: string; points: number; bills: number; spent: Satang; joinedAt: string; lastAt: string | null; pinned: boolean; /** บัญชี LINE ที่ผูกไว้ */ line?: { name: string; picture: string } | null };
+export type Member = { id: string; phone: string; name: string; points: number; bills: number; spent: Satang; joinedAt: string; lastAt: string | null; pinned: boolean; /** บัญชี LINE ที่ผูกไว้ */ line?: { name: string; picture: string } | null; /** ยอดค้าง ติดลบคือจ่ายเกินไว้ */ debt: Satang };
+/** เงินที่สมาชิกจ่ายหนี้หนึ่งครั้ง today คือยังยกเลิกได้ */
+export type DebtPayment = { id: string; at: string; cash: Satang; promptpay: Satang; today: boolean };
 export const MEMBER_SORTS = ['recent', 'points', 'name'] as const;
 export type MemberSort = (typeof MEMBER_SORTS)[number];
 /** สมาชิกในบิลที่กำลังคีย์ balance เป็น null เมื่อเช็กไม่ได้เพราะไม่มีเน็ต */
-export type BillMember = { phone: string; name: string; balance: number | null };
+export type BillMember = { phone: string; name: string; balance: number | null; /** ยอดค้าง ไม่มีเมื่อเช็กไม่ได้ */ debt?: Satang };
 export type OrderMember = { phone: string; name: string; used: number; earned: number; /** ไม่มีคือแบบบาท */ kind?: PointMode };
 
 /** ตัดขีดและเว้นวรรค คืน null ถ้าไม่ใช่เบอร์ไทย */

@@ -39,6 +39,9 @@ export const PATHS = {
   next: 'M4 12h15M13 6l6 6-6 6',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4.5 20.5c0-4 3.3-6 7.5-6s7.5 2 7.5 6',
   upload: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14v5.5h16V14',
+  cash: 'M3 6.5h18v11H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 9.5h.01M18 14.5h.01',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM7 7h.01M17 7h.01M7 17h.01M14 14h2.5v2.5H14zM20 14v2.5M14 20h2.5M19.5 19.5h.5v.5h-.5z',
+  erase: 'M9 5.5h12v13H9L3 12zM12.5 9.5l5 5M17.5 9.5l-5 5',
   recall: 'M4 12a8 8 0 1 0 3-6.2L4 8M4 4v4h4M12 8v4l3 2',
 } as const;
 export type IconName = keyof typeof PATHS;

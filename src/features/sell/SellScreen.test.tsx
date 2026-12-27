@@ -21,6 +21,10 @@ async function open(options: { device?: string; online?: boolean; change?: (c: C
   render(<SellScreen />);
   await screen.findByRole('button', { name: /^ชาไทย/ });
 }
+async function payExact() {
+  await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+  await user.click(button(/^ยืนยันรับเงิน/));
+}
 async function addThai() {
   await user.click(button(/^ชาไทย/));
   await user.click(await screen.findByRole('button', { name: /^เพิ่ม/ }));
@@ -41,8 +45,9 @@ describe('selling', () => {
     await open();
     await addThai();
     await user.click(button(/^เงินสด/));
-    const exact = await screen.findByRole('button', { name: 'พอดี' });
-    act(() => { exact.click(); exact.click(); });
+    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    const confirm = button(/^ยืนยันรับเงิน/);
+    act(() => { confirm.click(); confirm.click(); });
     await screen.findByText('ใบเสร็จรับเงิน');
     expect(await db.orders.count()).toBe(1);
     expect(await db.outbox.count()).toBe(1);
@@ -55,13 +60,39 @@ describe('selling', () => {
     await open();
     await addThai();
     await user.click(button(/^เงินสด/));
-    const input = await screen.findByLabelText('รับเงินมา (บาท)');
+    const input = await screen.findByLabelText('รับเงินสดมา (บาท)');
     await user.type(input, '40');
-    expect(button('รับเงิน')).toHaveProperty('disabled', true);
+    expect(screen.getByRole('status').textContent).toBe('ยังขาดอีก฿5.00');
+    expect(button(/^ยืนยันรับเงิน/)).toHaveProperty('disabled', true);
     await user.clear(input);
-    await user.type(input, '60');
-    await user.click(button('รับเงิน'));
+    await user.type(input, '60.');
+    expect(screen.getByRole('status').textContent).toBe('เงินทอน฿15.00');
+    await user.click(button(/^ยืนยันรับเงิน/));
     expect(await screen.findByText('เงินทอน 15 บาท')).toBeTruthy();
+  });
+  it('takes part cash and the rest by PromptPay', async () => {
+    await open();
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(button('เงินสด + พร้อมเพย์'));
+    const next = () => button(/^แสดง QR ให้โอน/);
+    expect(next()).toHaveProperty('disabled', true);
+    await user.click(button('+50'));
+    expect(next()).toHaveProperty('disabled', true); // เงินสดพอแล้ว ไม่ใช่จ่ายผสม
+    await user.click(button('ล้าง'));
+    await user.click(button('+20'));
+    await user.click(next());
+    await screen.findByRole('img', { name: 'QR พร้อมเพย์ 25 บาท' });
+    expect(await db.orders.count()).toBe(0);
+    await user.click(button('ได้รับเงินแล้ว'));
+    await screen.findByText('ใบเสร็จรับเงิน');
+    expect((await db.orders.toArray())[0]).toMatchObject({ payMethod: 'mixed', received: 2000, total: 4500 });
+  });
+  it('cannot sell on credit before a member is picked', async () => {
+    await open();
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    expect(button('ติดหนี้ (เลือกสมาชิกก่อน)')).toHaveProperty('disabled', true);
   });
   it('blocks payment until a changed price is settled', async () => {
     await open();
@@ -135,7 +166,7 @@ describe('paying on a slow connection', () => {
     await open();
     await addThai();
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     await user.click(button('ปิด'));
     expect(screen.getByRole('dialog')).toBeTruthy();
     fail();
@@ -147,7 +178,7 @@ describe('paying on a slow connection', () => {
     await open({ device: 'phone' });
     await addThai();
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     expect(await screen.findByText(/บันทึกบิลแล้ว/)).toBeTruthy();
     expect(screen.getByText('แตะเมนูเพื่อเริ่มขาย')).toBeTruthy();
     await user.click(button('ปิด'));
@@ -170,7 +201,7 @@ it('never reuses a number after the main device moved away and back', async () =
   const sellOne = async () => {
     await addThai();
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     const title = (await screen.findByRole('heading', { name: /^คิว A/ })).textContent;
     await user.click(button('บิลใหม่'));
     return title;
@@ -218,7 +249,7 @@ describe('members', () => {
     await user.click(button('ใช้ 100 แต้ม ลด 50 บาท'));
     expect(total()).toBe('40');
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     expect(await screen.findByText('เมย์ ได้ 4 แต้ม รวม 24 แต้ม')).toBeTruthy();
     expect((await db.orders.toArray())[0]).toMatchObject({ subtotal: 9000, discount: 5000, total: 4000, member: { phone: '0812345678', used: 100, earned: 4 } });
   });
@@ -240,7 +271,7 @@ describe('members', () => {
     await pick();
     await user.click(button('ใช้ 100 แต้ม ลด 50 บาท'));
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     await user.click(await screen.findByRole('button', { name: 'บิลใหม่' }));
     await pick();
     expect(screen.getByText('เมย์ · 24 แต้ม')).toBeTruthy();
@@ -258,7 +289,7 @@ describe('members', () => {
     await user.click(await screen.findByRole('button', { name: 'สะสมแต้มให้เบอร์นี้' }));
     expect(screen.queryByRole('button', { name: /^ใช้ 100/ })).toBeNull();
     await user.click(button(/^เงินสด/));
-    await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+    await payExact();
     expect(await screen.findByText('สมาชิก 5678 ได้ 9 แต้ม')).toBeTruthy();
   });
   it('picks from the list with one tap, and says so when a pin is not saved', async () => {

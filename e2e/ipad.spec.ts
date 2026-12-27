@@ -17,11 +17,11 @@ test('sells on an iPad with the newest item in sight and no system keyboard', as
   await expect(bill.getByText(/แก้ว 7/)).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: /^เงินสด/ }).tap();
   const pay = page.getByRole('dialog');
-  await expect(pay.getByRole('textbox', { name: 'รับเงินมา (บาท)' })).toHaveAttribute('inputmode', 'none');
-  const pad = pay.getByRole('group', { name: 'แป้นตัวเลข' });
-  for (const key of ['4', '00', 'ลบ', '5']) await pad.getByRole('button', { name: key, exact: true }).tap();
-  await expect(pay.getByText('ต้องทอน 90 บาท')).toBeVisible();
-  await expect(pay.getByRole('button', { name: 'รับเงิน' })).toBeInViewport({ ratio: 1 });
-  await pay.getByRole('button', { name: 'รับเงิน' }).tap();
+  await expect(pay.getByRole('textbox', { name: 'รับเงินสดมา (บาท)' })).toHaveAttribute('inputmode', 'none');
+  for (const key of ['4', '0', 'ลบตัวท้าย', '0', '5']) await pay.getByRole('button', { name: key, exact: true }).tap();
+  await expect(pay.getByRole('status')).toHaveText('เงินทอน฿90.00');
+  // ทั้งหน้าต่างพอดีจอ ไม่ต้องเลื่อน
+  expect(await pay.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await pay.getByRole('button', { name: /^ยืนยันรับเงิน/ }).tap();
   await expect(page.getByText('เงินทอน 90 บาท')).toBeVisible();
 });

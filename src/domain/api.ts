@@ -66,6 +66,10 @@ export type SalesReport = {
   bills: number;
   cash: Satang;
   promptpay: Satang;
+  /** ขายแล้วแต่ลูกค้าติดหนี้ไว้ นับอยู่ใน net */
+  credit: Satang;
+  /** เงินที่รับชำระหนี้ในช่วงนี้ ไม่นับอยู่ใน net */
+  debtPaid: { cash: Satang; promptpay: Satang };
   discounts: Satang;
   refunds: Satang;
   products: { name: string; qty: number; amount: Satang }[];

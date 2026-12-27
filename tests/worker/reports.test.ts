@@ -36,7 +36,7 @@ it('adds up methods, discounts, products and hours for the chosen days only', as
   expect((await rpc<SalesReport>('sales_report', { fromDay: yesterday, toDay: today })).net).toBe(16000);
 });
 it('is all zeros on a day without sales', async () =>
-  expect(await report('2020-01-01')).toEqual({ net: 0, bills: 0, cash: 0, promptpay: 0, discounts: 0, refunds: 0, refundBills: 0, products: [], options: [], hours: [], services: [],
+  expect(await report('2020-01-01')).toEqual({ net: 0, bills: 0, cash: 0, promptpay: 0, credit: 0, debtPaid: { cash: 0, promptpay: 0 }, discounts: 0, refunds: 0, refundBills: 0, products: [], options: [], hours: [], services: [],
     members: { joined: 0, net: 0, top: [] }, previousNet: null }));
 it('refuses invalid dates', async () => expect((await post('sales_report', { fromDay: 'x', toDay: today })).status).toBe(400));
 it('says when and how things sold without mixing in refunds', async () => {

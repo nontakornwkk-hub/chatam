@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono';
 import { ZodError } from 'zod';
 import { ownerEmail } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
+import { cancelDebtPayment, listDebtPayments, payDebt } from './debts';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
 import { type Call, type Env, Refused } from './env';
 import { applyAndTell, checkLine, forgetLineLinks, lineHook, removeLine, saveLine } from './line';
@@ -39,6 +40,9 @@ const functions = new Map<string, Fn>([
   ['save_member', saveMember],
   ['pin_member', pinMember],
   ['delete_member', deleteMember],
+  ['pay_debt', payDebt],
+  ['debt_payments', listDebtPayments],
+  ['cancel_debt_payment', cancelDebtPayment],
   ['save_delivery_rules', saveDeliveryRules],
   ['set_round', setRound],
   ['remove_round', removeRound],

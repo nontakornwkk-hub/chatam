@@ -26,6 +26,7 @@ test('sets up tables, then serves an order to one, even offline', async ({ page,
   await view.locator('[data-chip]', { hasText: 'โต๊ะ 2' }).click(); // แตะป้ายบนภาพ 3 มิติ
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await context.setOffline(false);
   await expect.poll(async () => ((await (await page.request.post(`${url}/api/rpc/get_queue`, { headers: json, data: {} })).json()) as Order[]).map((o) => o.table?.name)).toEqual(['2']);

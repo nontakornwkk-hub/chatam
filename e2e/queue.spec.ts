@@ -6,6 +6,7 @@ async function sell(page: Page, drink: RegExp) {
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 }
 

@@ -6,7 +6,7 @@ import { feeFor, feeNote } from '../../domain/delivery-fee';
 import { drinkIds } from '../../domain/drinks';
 import { canRedeem, memberName, needOf, type PointRules, rewardText, type SalePrice } from '../../domain/member';
 import { formatBaht, parseBaht } from '../../domain/money';
-import { type PayMethod, SERVICE_NAMES } from '../../domain/order';
+import { type PaidBy, SERVICE_NAMES } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
 import { db } from '../../local/db';
 import { Dialog } from '../../ui/Dialog';
@@ -18,10 +18,10 @@ import type { Rounds } from '../delivery/use-rounds';
 import { MemberDialog } from '../members/MemberDialog';
 import { Avatar, PointsBar } from '../members/parts';
 import { TablePicker } from '../tables/TablePicker';
+import type { PayBlocks } from './PayPanel';
 import type { Cart, CartIssue } from './use-cart';
 
-export type PayBlocks = Record<PayMethod, string | null>;
-type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; rounds: Rounds; busy: boolean; blocks: PayBlocks; onPay: (method: PayMethod) => void; onBack: () => void };
+type Props = { catalog: Catalog; cart: Cart; price: SalePrice; rules: PointRules; rounds: Rounds; busy: boolean; blocks: PayBlocks; onPay: (method: PaidBy) => void; onBack: () => void };
 
 export function CartPanel({ catalog, cart, price, rules, rounds, busy, blocks, onPay, onBack }: Props) {
   const [dialog, setDialog] = useState<'discount' | 'held' | 'member' | 'table' | 'delivery' | null>(null);

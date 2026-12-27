@@ -88,7 +88,8 @@ type FiguresProps = { report: SalesReport; range: Range; versus: string; cutoff:
 function Figures({ report: r, range, versus, cutoff }: FiguresProps) {
   const hours = fillHours(r.hours, cutoff);
   const gross = r.net + r.refunds;
-  const empty = r.bills === 0 && r.refunds === 0;
+  const repaid = r.debtPaid.cash + r.debtPaid.promptpay;
+  const empty = r.bills === 0 && r.refunds === 0 && repaid === 0;
   const service = (s: ServiceType) => ({ name: SERVICE_NAMES[s], value: r.services.find((x) => x.service === s)?.amount ?? 0 });
   const delivery = service('delivery');
   return (
@@ -118,6 +119,12 @@ function Figures({ report: r, range, versus, cutoff }: FiguresProps) {
           <Card title="เงินเข้า" note="หักเงินคืนแล้ว">
             <div className="space-y-6">
               <Split parts={[{ name: 'เงินสด', value: r.cash }, { name: 'พร้อมเพย์', value: r.promptpay }]} />
+              {(r.credit !== 0 || repaid > 0) && (
+                <div className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-3">
+                  <div role="group" aria-label="ติดหนี้"><p className="text-stone-600">ติดหนี้</p><p className="text-2xl font-bold tabular-nums">{formatBaht(r.credit)}</p><p className="text-sm text-stone-600">ขายแบบติดไว้ นับในยอดขายแล้ว</p></div>
+                  <div role="group" aria-label="รับชำระหนี้"><p className="text-stone-600">รับชำระหนี้</p><p className="text-2xl font-bold tabular-nums">{formatBaht(repaid)}</p><p className="text-sm text-stone-600">{repaid > 0 && `${[r.debtPaid.cash > 0 && `เงินสด ${formatBaht(r.debtPaid.cash)}`, r.debtPaid.promptpay > 0 && `พร้อมเพย์ ${formatBaht(r.debtPaid.promptpay)}`].filter(Boolean).join(' ')} · `}ไม่นับเป็นยอดขาย</p></div>
+                </div>
+              )}
               <Split parts={[service('takeaway'), service('dine_in'), ...(delivery.value !== 0 ? [delivery] : [])]} />
             </div>
           </Card>

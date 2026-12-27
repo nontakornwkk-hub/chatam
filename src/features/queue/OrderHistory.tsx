@@ -3,7 +3,7 @@ import { getBackend } from '../../backend';
 import type { Settings } from '../../domain/api';
 import { businessDay } from '../../domain/business-day';
 import { formatBaht } from '../../domain/money';
-import { type Order, owed } from '../../domain/order';
+import { type Order, owed, PAY_NAMES, paidParts, type PaidParts } from '../../domain/order';
 import { tableLabel } from '../../domain/table';
 import { db } from '../../local/db';
 import { flush } from '../../local/sync';
@@ -35,7 +35,6 @@ async function loadDay(day: string): Promise<{ orders: Order[]; complete: boolea
   }
 }
 
-const PAY = { cash: 'เงินสด', promptpay: 'พร้อมเพย์' };
 const clock = (at: string) => new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
 /** รายการบิลซ้าย ใบเสร็จขวา จอแคบใบเสร็จเปิดเต็มจอเมื่อแตะบิล */
@@ -55,6 +54,8 @@ export function OrderHistory({ settings }: { settings: Settings }) {
   const cancelled = orders.length - sold.length;
   const paid = sold.filter((o) => !o.unpaid);
   const due = owed(orders);
+  const by = (way: keyof PaidParts) => paid.reduce((s, o) => s + paidParts(o)[way], 0);
+  const waiting = [due > 0 && `ยังไม่จ่าย ฿${formatBaht(due)}`, by('credit') > 0 && `ติดหนี้ ฿${formatBaht(by('credit'))}`].filter(Boolean).join(' · ');
 
   return (
     <div className="flex h-full gap-3">
@@ -64,9 +65,9 @@ export function OrderHistory({ settings }: { settings: Settings }) {
           <>
             <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               <Tile tone="mint" name="ขายแล้ว" value={`${sold.length} บิล`} note={cancelled > 0 ? `ยกเลิก ${cancelled} บิล` : undefined} />
-              <Tile tone="orange" name="ยอดรวม" value={`฿${sum(paid)}`} note={due > 0 ? `ยังไม่จ่าย ฿${formatBaht(due)}` : cancelled > 0 ? 'ไม่รวมบิลที่ยกเลิก' : undefined} />
-              <Tile tone="butter" name="เงินสด" value={`฿${sum(paid.filter((o) => o.payMethod === 'cash'))}`} />
-              <Tile tone="sky" name="พร้อมเพย์" value={`฿${sum(paid.filter((o) => o.payMethod === 'promptpay'))}`} />
+              <Tile tone="orange" name="ยอดรวม" value={`฿${sum(paid)}`} note={waiting ? waiting : cancelled > 0 ? 'ไม่รวมบิลที่ยกเลิก' : undefined} />
+              <Tile tone="butter" name="เงินสด" value={`฿${formatBaht(by('cash'))}`} />
+              <Tile tone="sky" name="พร้อมเพย์" value={`฿${formatBaht(by('promptpay'))}`} />
             </div>
             <ul className="card divide-y divide-stone-200 overflow-hidden">
               {orders.map((o) => (
@@ -74,7 +75,7 @@ export function OrderHistory({ settings }: { settings: Settings }) {
                   <button aria-label={`ดูบิล ${o.queueNo || 'รอเลขคิว'} ${formatBaht(o.total)} บาท ${STATUS[o.status].label}`} aria-current={o === picked} onClick={() => { setPickedId(o.id); setOpen(true); }}
                     className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left -outline-offset-2 active:bg-stone-200 lg:aria-current:bg-brand-tint">
                     <span className="w-18 shrink-0 text-lg font-bold">{o.queueNo || 'รอเลข'}</span>
-                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {o.unpaid ? 'ยังไม่จ่าย' : PAY[o.payMethod]}{o.table && ` · ${tableLabel(o.table)}`}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
+                    <span className="min-w-0 flex-1 leading-snug"><span className="block font-medium">{clock(o.createdAt)} · {o.unpaid ? 'ยังไม่จ่าย' : PAY_NAMES[o.payMethod]}{o.table && ` · ${tableLabel(o.table)}`}</span><span className="block truncate text-sm text-stone-600">{o.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}</span></span>
                     <span className={`shrink-0 rounded-lg px-2.5 py-0.5 text-sm font-semibold ${STATUS[o.status].style}`}>{STATUS[o.status].label}</span>
                     <span className={`w-18 shrink-0 text-right text-lg font-semibold tabular-nums ${o.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>{formatBaht(o.total)}</span>
                   </button>

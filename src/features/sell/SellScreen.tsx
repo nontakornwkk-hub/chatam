@@ -5,14 +5,15 @@ import { feeFor } from '../../domain/delivery-fee';
 import { drinkIds } from '../../domain/drinks';
 import { priceSale } from '../../domain/member';
 import { formatBaht } from '../../domain/money';
-import type { PayMethod } from '../../domain/order';
+import type { PaidBy } from '../../domain/order';
 import { isPromptPayId } from '../../domain/promptpay';
 import { useCatalog, useIsMainDevice } from '../../local/catalog';
 import { lookUp } from '../members/lookup';
 import { useConnection } from '../../local/connection';
 import { blockOf, type Rounds, useRounds } from '../delivery/use-rounds';
-import { CartPanel, type PayBlocks } from './CartPanel';
+import { CartPanel } from './CartPanel';
 import { OptionSheet } from './OptionSheet';
+import type { PayBlocks } from './PayPanel';
 import { PaymentSheet } from './PaymentSheet';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
@@ -57,7 +58,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const [category, setCategory] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
   const product = catalog.products.find((p) => p.id === productId);
-  const [method, setMethod] = useState<PayMethod | null>(null);
+  const [method, setMethod] = useState<PaidBy | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
   const best = catalog.bestSellers.flatMap((id) => catalog.products.filter((p) => p.id === id));
@@ -80,7 +81,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** แต้มอาจถูกใช้จากบิลอื่นหลังเลือกสมาชิก จึงเช็กอีกครั้งก่อนรับเงิน */
-  const pay = async (next: PayMethod) => {
+  const pay = async (next: PaidBy) => {
     if (!cart.member || !price.member?.used) return setMethod(next);
     setChecking(true);
     try {
@@ -95,6 +96,7 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
       setChecking(false);
     }
   };
+  const blocks = payBlocks({ delivery: delivering ? deliveryProblem(cart.delivery, rounds) : undefined, online, isMain, total, promptpayId: catalog.settings.promptpayId });
   const cups = cart.lines.reduce((s, l) => s + l.qty, 0);
   const chips = [{ id: BEST, name: best.length > 0 ? 'ขายดี' : 'ทั้งหมด' }, ...catalog.categories];
 
@@ -141,13 +143,13 @@ function Sell({ catalog, header }: { catalog: Catalog; header?: ReactNode }) {
         </button>
       </div>
       <div className={`side-width shrink-0 max-md:fixed max-md:inset-0 max-md:z-10 max-md:w-full ${cartOpen ? '' : 'max-md:hidden'}`}>
-        <CartPanel catalog={catalog} cart={cart} price={price} rules={rules} rounds={rounds} busy={checking} blocks={payBlocks({ delivery: delivering ? deliveryProblem(cart.delivery, rounds) : undefined, online, isMain, total, promptpayId: catalog.settings.promptpayId })} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
+        <CartPanel catalog={catalog} cart={cart} price={price} rules={rules} rounds={rounds} busy={checking} blocks={blocks} onPay={(m) => void pay(m)} onBack={() => setCartOpen(false)} />
       </div>
       {product && <OptionSheet catalog={catalog} product={product} onClose={() => setProductId(null)} onAdd={(line) => { cart.add(line); setProductId(null); }} />}
       {productId && !product && <Dialog title="เพิ่มไม่ได้" onClose={() => setProductId(null)}><p>เมนูนี้เลิกขายแล้ว</p></Dialog>}
       {notice && <Dialog title="ยังแลกแต้มไม่ได้" onClose={() => setNotice(null)}><p>{notice}</p></Dialog>}
       {method && (
-        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member, table: cart.table, delivery: cart.delivery }} price={price} method={method} settings={catalog.settings}
+        <PaymentSheet cart={{ lines: cart.lines, service: cart.service, note: cart.note, member: cart.member, table: cart.table, delivery: cart.delivery }} price={price} method={method} blocks={blocks} settings={catalog.settings}
           onSold={cart.clear} onClose={() => { setMethod(null); setCartOpen(false); }} />
       )}
     </div>

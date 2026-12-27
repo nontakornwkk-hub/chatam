@@ -7,6 +7,7 @@ test('a price change shows when selling and leaves the old bill alone', async ({
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await page.getByRole('tab', { name: 'เมนู' }).click();
   await page.getByRole('button', { name: 'แก้ไข ชาไทย' }).click();
@@ -166,6 +167,7 @@ test('signing out always asks, and says when bills are unsent', async ({ page, u
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await expect(page.getByText('ส่งไม่ผ่าน 1 รายการ')).toBeVisible();
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();

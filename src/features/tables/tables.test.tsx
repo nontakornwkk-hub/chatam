@@ -47,6 +47,7 @@ it('puts the table on the bill in one tap and prints it on the receipt', async (
   expect(button('โต๊ะ 2').getAttribute('aria-pressed')).toBe('true');
   await user.click(button(/^เงินสด/));
   await user.click(await screen.findByRole('button', { name: 'พอดี' }));
+  await user.click(button(/^ยืนยันรับเงิน/));
   await screen.findByText('ใบเสร็จรับเงิน');
   expect((await db.orders.toArray())[0]).toMatchObject({ service: 'dine_in', table: { id: 't2', name: '2' } });
   expect(screen.getByText('โต๊ะ 2', { selector: 'p' })).toBeTruthy();

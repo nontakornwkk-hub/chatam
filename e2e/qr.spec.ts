@@ -104,6 +104,7 @@ test('a customer changes their mind, the owner takes cash at the counter, and an
   await page.getByRole('button', { name: /โต๊ะ 1.*จะจ่ายที่เคาน์เตอร์/ }).click();
   await snap(page, 'owner-settle');
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(phone.getByText('จ่ายแล้ว')).toBeVisible({ timeout: 10_000 });
 

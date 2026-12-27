@@ -157,6 +157,7 @@ test('a customer pays at pickup, and the owner takes the money later', async ({ 
   await page.getByRole('button', { name: 'เสร็จ B001' }).click();
   await page.getByRole('button', { name: 'รับเงิน B001 ลูกค้าออนไลน์' }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(page.getByRole('region', { name: 'ยังไม่จ่าย' })).toHaveCount(0);
   await page.getByRole('button', { name: 'บิลวันนี้' }).click();
   await expect(page.getByRole('region', { name: 'รายละเอียดบิล' })).toContainText('ใบเสร็จรับเงิน');

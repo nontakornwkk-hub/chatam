@@ -7,7 +7,8 @@ async function sell(page: Page, drink: RegExp, method: 'เงินสด' | '�
   if (topping) await page.getByRole('checkbox', { name: topping }).check();
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: method }).click();
-  await page.getByRole('button', { name: method === 'เงินสด' ? 'พอดี' : 'ได้รับเงินแล้ว' }).click();
+  if (method === 'เงินสด') await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: method === 'เงินสด' ? /^ยืนยันรับเงิน/ : 'ได้รับเงินแล้ว' }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 }
 

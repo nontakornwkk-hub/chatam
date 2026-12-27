@@ -3,7 +3,7 @@ import type { OpResult } from '../src/domain/api';
 import type { CartLine } from '../src/domain/cart';
 import { drinkIds } from '../src/domain/drinks';
 import { earnedFrom } from '../src/domain/member';
-import { formatQueueNo, type OrderStatus, type PayMethod } from '../src/domain/order';
+import { formatQueueNo, type OrderStatus, type PaidBy } from '../src/domain/order';
 import { isPromptPayId } from '../src/domain/promptpay';
 import { type AskKind, type Contact, DEFAULT_PICKUP, type OrderKind, readyAt, SHOP_CODE, type Slot, type TableAsk } from '../src/domain/shop';
 import type { CustomerOrder, CustomerState, ShopMenu, TableOrder, TableView } from '../src/domain/table-order';
@@ -26,7 +26,7 @@ const MAX_PER_PERSON = 3;
 const NO_NAME = 'ลูกค้าออนไลน์';
 
 type Row = {
-  id: string; table_id: string; table_name: string; lines: string; note: string; total: number; pay_method: PayMethod;
+  id: string; table_id: string; table_name: string; lines: string; note: string; total: number; pay_method: PaidBy;
   status: 'sent' | 'accepted' | 'declined' | 'withdrawn'; reason: string | null; created_at: string; claimed_at: string | null; line_user: string | null;
   kind: OrderKind; slot_at: string | null; slot_day: string | null; slot_time: string | null; pieces: number; contact: string; discount: number; fee: number; promo: string; points_used: number;
 };

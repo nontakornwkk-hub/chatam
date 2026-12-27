@@ -25,6 +25,7 @@ test('sells ten bills without internet after a reload, and sends each one once',
     await page.getByRole('button', { name: /^เพิ่ม/ }).click();
     await page.getByRole('button', { name: /^เงินสด/ }).click();
     await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
     await page.getByRole('button', { name: 'บิลใหม่' }).click();
   }
   await expect(page.getByText('รอส่ง 10 บิล')).toBeVisible();
@@ -52,6 +53,7 @@ test('keeps selling when the login expires, then sends after signing in', async 
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await expect(page.getByText('รอส่ง 1 บิล')).toBeVisible();
   await context.unroute('**/api/**');
@@ -69,6 +71,7 @@ test('shows a refused bill and can send it again', async ({ page, url, context }
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'พอดี' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await page.getByRole('button', { name: 'ส่งไม่ผ่าน 1 รายการ' }).click();
   await expect(page.getByRole('dialog')).toContainText('ยอดรวมไม่ตรงกับรายการ');

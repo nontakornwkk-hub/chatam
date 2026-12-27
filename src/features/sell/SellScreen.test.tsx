@@ -75,7 +75,7 @@ describe('selling', () => {
     await addThai();
     await user.click(button(/^เงินสด/));
     await user.click(button('เงินสด + พร้อมเพย์'));
-    const next = () => button(/^แสดง QR ให้โอน/);
+    const next = () => button(/^แสดง QR/);
     expect(next()).toHaveProperty('disabled', true);
     await user.click(button('+50'));
     expect(next()).toHaveProperty('disabled', true); // เงินสดพอแล้ว ไม่ใช่จ่ายผสม

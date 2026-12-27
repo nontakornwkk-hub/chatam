@@ -48,10 +48,10 @@ export function PayPanel({ total, promptpayId, start = 'cash', busy, blocks, cre
       <div role="group" aria-label="วิธีจ่าย" className="grid grid-cols-3 gap-2">
         {METHODS.map(([m, icons]) => (
           <button key={m} type="button" aria-label={PAY_NAMES[m]} aria-pressed={method === m} disabled={busy || blockOf(m) !== null} onClick={() => choose(m)}
-            className="btn min-h-16 flex-col gap-0.5 rounded-[2rem] border border-stone-300 bg-white px-1 text-sm leading-tight active:bg-stone-100 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white md:text-base">
-            <span className="flex gap-1.5">{icons.map((i) => <Icon key={i} name={i} />)}</span>
+            className="btn min-h-16 flex-col gap-0.5 rounded-[2rem] max-md:min-h-20 max-md:rounded-3xl max-md:py-2 border border-stone-300 bg-white px-1 text-sm leading-tight active:bg-stone-100 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white md:text-base">
+            <span className="flex gap-1.5">{icons.map((i) => <Icon key={i} name={i} className="size-5 md:size-6" />)}</span>
             {/* จอแคบขึ้นบรรทัดใหม่ได้เฉพาะระหว่างคำ */}
-            <span>{PAY_NAMES[m].split(' + ').map((word, i) => <span key={word}>{i > 0 && ' + '}<span className="inline-block">{word}</span></span>)}</span>
+            <span>{PAY_NAMES[m].split(' + ').map((word, i) => <span key={word}>{i > 0 && <> <Plus /> </>}<span className="inline-block">{word}</span></span>)}</span>
           </button>
         ))}
       </div>
@@ -79,6 +79,8 @@ export function PayPanel({ total, promptpayId, start = 'cash', busy, blocks, cre
   );
 }
 
+/** เครื่องหมายบวกของฟอนต์ Prompt เล็กกว่าตัวเลขมาก จึงขยายให้อ่านออก */
+const Plus = () => <span className="text-[1.45em] leading-none">+</span>;
 const NOTES = [10, 20, 50, 100, 500, 1000];
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'];
 /** ข้อความที่พิมพ์ค้างได้ เช่น 12. รวมถึงว่าง */
@@ -129,7 +131,7 @@ function CashPad({ total, text, onText, split, busy, onNext }: PadProps) {
             onClick={(e) => e.currentTarget.setSelectionRange(text.length, text.length)} className="absolute inset-0 size-full cursor-default opacity-0" />
         </label>
         <div className="grid grid-cols-3 gap-2 min-[360px]:grid-cols-[repeat(4,1fr)_1.1fr_1.4fr] md:grid-cols-3">
-          {NOTES.map((n) => <button key={n} type="button" className={`${key} px-0 max-md:text-sm md:text-lg`} disabled={busy} onClick={() => type(asText(cash + n * 100))}>+{n.toLocaleString('en-US')}</button>)}
+          {NOTES.map((n) => <button key={n} type="button" className={`${key} px-0 max-md:text-sm md:text-lg`} disabled={busy} onClick={() => type(asText(cash + n * 100))}><span className="whitespace-nowrap"><Plus />{n.toLocaleString('en-US')}</span></button>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
           {!split && <button type="button" className={key} disabled={busy} onClick={() => onText(asText(total))}>พอดี</button>}
@@ -138,7 +140,7 @@ function CashPad({ total, text, onText, split, busy, onNext }: PadProps) {
         <p className="text-sm text-stone-600 max-md:hidden">{split ? 'ใส่เงินสดที่ลูกค้าให้ ส่วนที่เหลือจะเป็น QR ให้โอน' : 'กดธนบัตรที่ลูกค้าให้ กดซ้ำเพื่อบวกเพิ่ม หรือพิมพ์ตัวเลขเอง'}</p>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        {KEYS.map((k) => <button key={k} type="button" aria-label={k === '.' ? 'จุด' : undefined} className={`${key} text-xl md:min-h-14 md:text-2xl md:[@media(min-height:840px)]:min-h-16`} disabled={busy} onClick={() => type(text + k)}>{k}</button>)}
+        {KEYS.map((k) => <button key={k} type="button" aria-label={k === '.' ? 'จุด' : undefined} className={`${key} text-xl md:min-h-14 md:text-2xl md:[@media(min-height:840px)]:min-h-16`} disabled={busy} onClick={() => type(text + k)}>{k === '.' ? <span className="text-[1.7em] leading-none font-bold">.</span> : k}</button>)}
         <button type="button" aria-label="ลบตัวท้าย" className={`${key} md:min-h-14`} disabled={busy} onClick={() => onText(text.slice(0, -1))}><Icon name="erase" /></button>
       </div>
       {/* มือถือจอเตี้ย ยอดกับปุ่มยืนยันติดขอบล่างให้เห็นตลอด */}
@@ -147,7 +149,7 @@ function CashPad({ total, text, onText, split, busy, onNext }: PadProps) {
           <p className="text-sm">{label}</p>
           {amount !== null && <p className="text-xl font-bold tabular-nums md:text-4xl">{bahtExact(amount)}</p>}
         </div>
-        <button className={`${GREEN} px-2 max-md:w-1/2 max-md:text-base`} disabled={!ready}><span>{split ? 'แสดง QR ให้โอน' : 'ยืนยันรับเงิน'}<span className="max-md:hidden"> (Enter)</span></span></button>
+        <button className={`${GREEN} px-2 max-md:w-1/2 max-md:text-base`} disabled={!ready}><span>{split ? <>แสดง QR<span className="max-[359px]:hidden"> ให้โอน</span></> : 'ยืนยันรับเงิน'}<span className="max-md:hidden"> (Enter)</span></span></button>
       </div>
     </form>
   );

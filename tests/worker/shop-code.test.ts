@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import app from '../../worker/index';
 import { asOwner, count, rpc, send } from './helpers';
 
-const CODE = 'made-up shop code';
+const CODE = '48302917';
 const SHOP = 'https://chatam.example';
 const live = { DB: env.DB, OWNER_EMAIL: 'owner@example.test' };
 const headers = { 'content-type': 'application/json' };
@@ -29,7 +29,7 @@ it('lets a device in with the shop code, and keeps it in', async () => {
   expect((await as(cookieOf(res))).status).toBe(200);
 });
 it('refuses a wrong code, no code and a made-up session', async () => {
-  const res = await enter('another shop code');
+  const res = await enter('59413028');
   expect(res.headers.get('set-cookie')).toBeNull();
   expect(await codeOf(res)).toEqual([409, 'WRONG_CODE']);
   expect((await enter(undefined)).status).toBe(400);
@@ -57,6 +57,16 @@ it('stops guessing after five wrong codes, even with the right one, for 15 minut
   vi.useFakeTimers({ now: Date.now() + 15 * 60_000 + 1000, toFake: ['Date'] });
   expect((await enter(CODE)).status).toBe(200);
 });
+it('stops one network after twenty wrong codes in a day, long before it can lock everyone out', async () => {
+  const start = Date.now();
+  for (let round = 0; round < 4; round += 1) {
+    vi.useFakeTimers({ now: start + round * 16 * 60_000, toFake: ['Date'] });
+    for (let i = 0; i < 5; i += 1) expect(await codeOf(await enter('59413028'))).toEqual([409, 'WRONG_CODE']);
+  }
+  vi.setSystemTime(start + 5 * 16 * 60_000);
+  expect(await codeOf(await enter(CODE))).toEqual([409, 'LOCKED_DAY']);
+  expect((await enter(CODE, '203.0.113.2')).status).toBe(200);
+});
 it('counts guesses sent at the same moment', async () => {
   const codes = await Promise.all(Array.from({ length: 12 }, async (_, i) => (await codeOf(await enter(`wrong code ${i}`)))[1]));
   expect(codes.filter((c) => c === 'WRONG_CODE')).toHaveLength(5);
@@ -68,8 +78,10 @@ it('counts one home network as one guesser', async () => {
 });
 it('stops guessing that is spread over many networks, while signed-in devices keep working', async () => {
   const cookie = cookieOf(await enter(CODE, '198.51.100.1'));
-  await env.DB.prepare("UPDATE code_tries SET tries = 50 WHERE who = 'all'").run();
-  expect(await codeOf(await enter(CODE, '198.51.100.2'))).toEqual([409, 'LOCKED']);
+  await env.DB.prepare("UPDATE code_tries SET tries = 100 WHERE who = 'all'").run();
+  expect(await codeOf(await enter(CODE, '198.51.100.2'))).toEqual([409, 'LOCKED_DAY']);
+  vi.useFakeTimers({ now: Date.now() + 86400_000 + 1000, toFake: ['Date'] });
+  expect((await enter(CODE, '198.51.100.2')).status).toBe(200);
   expect((await as(cookie)).status).toBe(200);
 });
 it('forgets earlier mistakes after the right code', async () => {
@@ -80,7 +92,7 @@ it('forgets earlier mistakes after the right code', async () => {
 });
 it('signs out every other device when the code changes', async () => {
   const [ipad, phone] = [cookieOf(await enter(CODE)), cookieOf(await enter(CODE))];
-  const res = await as(ipad, 'save_shop_code', { code: 'a newer shop code' });
+  const res = await as(ipad, 'save_shop_code', { code: '70524139' });
   expect(res.status).toBe(200);
   expect([(await as(phone)).status, (await as(cookieOf(res))).status]).toEqual([401, 200]);
   expect(await codeOf(await enter(CODE))).toEqual([409, 'WRONG_CODE']);
@@ -112,7 +124,7 @@ it('stays signed in while it is used, and ends after 400 idle days', async () =>
 });
 it('refuses weak codes and the shop phone', async () => {
   await rpc('save_settings', { ...(await rpc<{ settings: object }>('get_bootstrap')).settings, promptpayId: '0812345678' });
-  for (const code of ['1234567', '12345678', '0812345678']) expect(await codeOf(await send('/api/rpc/save_shop_code', { method: 'POST', headers, body: JSON.stringify({ code }) }))).toEqual([409, 'WEAK_CODE']);
+  for (const code of ['48302', '123456', '0812345678', 'fries and tea']) expect(await codeOf(await send('/api/rpc/save_shop_code', { method: 'POST', headers, body: JSON.stringify({ code }) }))).toEqual([409, 'WEAK_CODE']);
 });
 it('refuses strangers and other sites', async () => {
   for (const fn of ['shop_code', 'save_shop_code', 'leave_others']) expect((await as('', fn, { code: CODE })).status).toBe(401);
@@ -129,4 +141,12 @@ it('clears old sessions and guesses every night', async () => {
   await env.DB.batch([env.DB.prepare("UPDATE owner_sessions SET expires_at = '2020-01-01'"), env.DB.prepare("UPDATE code_tries SET until = '2020-01-01'")]);
   await app.scheduled({} as ScheduledController, live);
   expect(await count('SELECT (SELECT COUNT(*) FROM owner_sessions) + (SELECT COUNT(*) FROM code_tries) n')).toBe(0);
+});
+it('still takes a code with letters that was set before the number pad', async () => {
+  // ค่าแฮชของ 'fries and tea' ด้วยเกลือ 'salt' ที่รุ่นก่อนบันทึกไว้
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('fries and tea'), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('salt'), iterations: 25_000 }, key, 256);
+  const hash = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+  await env.DB.prepare("UPDATE shop_code SET hash = ?, salt = 'salt'").bind(hash).run();
+  expect((await enter('fries and tea')).status).toBe(200);
 });

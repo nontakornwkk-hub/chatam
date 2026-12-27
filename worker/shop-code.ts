@@ -12,8 +12,9 @@ const DAY_MS = 86400_000;
 /** เบราว์เซอร์จำคุกกี้ได้นานสุด 400 วัน เครื่องที่ใช้อยู่ต่ออายุเองทุกสัปดาห์ */
 const KEEP_DAYS = 400;
 const RENEW_DAYS = 7;
-/** รวมทุกเครือข่ายใน 15 นาที กันคนกระจายกันเดา */
-const TRIES_ALL = 50;
+/** รหัส 6 ตัวมีล้านแบบ จำกัดต่อวันแล้วเดาทั้งหมดต้องใช้เวลาหลายสิบปี ที่เดียวเต็มก่อนรวมทุกที่ คนเดียวจึงล็อกทั้งร้านไม่ได้ */
+const TRIES_DAY = 20;
+const TRIES_ALL = 100;
 /** แผนฟรีของ Workers ให้เวลาคำนวณต่อครั้งน้อย ตัวที่กันการเดาจริงคือการจำกัดจำนวนครั้ง */
 const ROUNDS = 25_000;
 
@@ -54,10 +55,10 @@ function networkOf(ip: string) {
   return [...a, ...Array<string>(tail === undefined ? 0 : Math.max(0, 8 - a.length - b.length)).fill('0'), ...b].slice(0, 4).join(':');
 }
 /** นับก่อนตรวจรหัส ยิงมาพร้อมกันหลายครั้งจึงนับครบ */
-async function mayTry(db: D1Database, who: string, max: number) {
+async function mayTry(db: D1Database, who: string, max: number, forMs: number) {
   const tries = await db.prepare(`INSERT INTO code_tries (who, tries, until) VALUES (?1, 1, ?2)
       ON CONFLICT (who) DO UPDATE SET tries = CASE WHEN until <= ?3 THEN 1 ELSE tries + 1 END, until = CASE WHEN until <= ?3 THEN ?2 ELSE until END RETURNING tries`)
-    .bind(who, until(CODE_WAIT_MIN * 60_000), until(0)).first<number>('tries');
+    .bind(who, until(forMs), until(0)).first<number>('tries');
   return tries! <= max;
 }
 
@@ -66,10 +67,11 @@ export async function enterShop(c: C, args: unknown) {
   const db = c.env.DB;
   const who = networkOf(c.req.header('cf-connecting-ip') ?? '');
   // ที่เดียวที่ลองรัวต้องไม่ทำให้ยอดรวมเต็มจนเจ้าของเข้าไม่ได้
-  if (!(await mayTry(db, who, CODE_TRIES)) || !(await mayTry(db, 'all', TRIES_ALL))) throw new Refused('LOCKED');
+  if (!(await mayTry(db, who, CODE_TRIES, CODE_WAIT_MIN * 60_000))) throw new Refused('LOCKED');
+  if (!(await mayTry(db, `day:${who}`, TRIES_DAY, DAY_MS)) || !(await mayTry(db, 'all', TRIES_ALL, DAY_MS))) throw new Refused('LOCKED_DAY');
   const saved = await db.prepare('SELECT hash, salt FROM shop_code WHERE id = 1').first<{ hash: string; salt: string }>();
   if (!saved || (await hashCode(code, saved.salt)) !== saved.hash) throw new Refused('WRONG_CODE');
-  await openSession(c, [db.prepare('DELETE FROM code_tries WHERE who = ?').bind(who)]);
+  await openSession(c, [db.prepare('DELETE FROM code_tries WHERE who IN (?, ?)').bind(who, `day:${who}`)]);
   return { ok: true };
 }
 export async function leaveShop(c: C) {

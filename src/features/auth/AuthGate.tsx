@@ -2,8 +2,9 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { AuthError, getBackend } from '../../backend';
 import { refreshCatalog } from '../../local/catalog';
 import { db } from '../../local/db';
-import { CodeForm } from './CodeForm';
+import { CodePage } from './CodePage';
 import { SignInPage } from './SignInPage';
+import { useFreshApp } from './use-fresh-app';
 
 type State = 'loading' | 'ready' | 'access' | 'code' | 'unreachable';
 const main = 'btn-main min-h-16 w-full text-lg';
@@ -17,6 +18,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [denied, setDenied] = useState(() => asked('denied'));
   /** กดเข้าสู่ระบบอีกครั้งจากในร้าน เซิร์ฟเวอร์ส่งกลับมาที่ /?login=1 */
   const [again, setAgain] = useState(() => asked('login'));
+
+  useFreshApp(state === 'access' || state === 'code');
 
   const check = useCallback(async () => {
     const known = await db.getMeta('signedIn');
@@ -45,10 +48,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
   if (state === 'code' || (state === 'ready' && again)) {
     return (
-      <SignInPage title="เข้าร้าน" detail="ใส่รหัสร้านครั้งเดียว เครื่องนี้จะจำไว้">
-        <CodeForm onIn={() => { setAgain(false); setState('loading'); void check(); }} />
-        {state === 'ready' && <button className="btn-soft min-h-14 w-full" onClick={() => setAgain(false)}>กลับไปที่ร้าน</button>}
-      </SignInPage>
+      <CodePage onIn={() => { setAgain(false); setState('loading'); void check(); }} onBack={state === 'ready' ? () => setAgain(false) : undefined} />
     );
   }
   if (state === 'ready') return children;

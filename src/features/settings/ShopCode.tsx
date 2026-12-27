@@ -50,6 +50,7 @@ export function ShopCode({ settings }: { settings: Settings }) {
   );
 }
 
+const typed = (set: (v: string) => void) => (v: string) => set(v.replace(/\D/g, ''));
 function CodeDialog({ settings, changing, onClose, onSaved }: { settings: Settings; changing: boolean; onClose: () => void; onSaved: () => void }) {
   const [code, setCode] = useState('');
   const [again, setAgain] = useState('');
@@ -71,9 +72,9 @@ function CodeDialog({ settings, changing, onClose, onSaved }: { settings: Settin
   return (
     <Dialog title={changing ? 'เปลี่ยนรหัสร้าน' : 'ตั้งรหัสร้าน'} onClose={onClose}>
       <form noValidate onSubmit={(e) => void save(e)} className="space-y-4">
-        <p>อย่างน้อย {CODE_MIN} ตัว ใช้ตัวอักษรหรือตัวเลขก็ได้ ใครรู้รหัสนี้จะเห็นยอดขายและข้อมูลสมาชิก</p>
-        <Field label="รหัสใหม่" secret autoFocus value={code} onChange={setCode} problem={tried && weak ? weak : undefined} />
-        <Field label="ใส่รหัสใหม่อีกครั้ง" secret value={again} onChange={setAgain} problem={tried && !weak && differs ? 'สองช่องไม่ตรงกัน' : undefined} />
+        <p>ตัวเลขอย่างน้อย {CODE_MIN} ตัว ใช้กดเข้าร้านที่แป้นตัวเลข ใครรู้รหัสนี้จะเห็นยอดขายและข้อมูลสมาชิก</p>
+        <Field label="รหัสใหม่" secret numeric autoFocus value={code} onChange={typed(setCode)} problem={tried && weak ? weak : undefined} />
+        <Field label="ใส่รหัสใหม่อีกครั้ง" secret numeric value={again} onChange={typed(setAgain)} problem={tried && !weak && differs ? 'สองช่องไม่ตรงกัน' : undefined} />
         {changing && <p className="rounded-2xl bg-panel p-3">เครื่องอื่นทั้งหมดจะต้องใส่รหัสใหม่</p>}
         {error && <p role="alert" className="rounded-2xl bg-red-100 p-3 font-semibold text-red-900">{error}</p>}
         <button className="btn-main min-h-14 w-full" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกรหัส'}</button>

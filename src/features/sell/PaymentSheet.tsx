@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { Settings } from '../../domain/api';
-import { type BillMember, memberName } from '../../domain/member';
-import { formatBaht, type Satang } from '../../domain/money';
+import { type BillMember, earnText, memberName, type OrderMember, type PointRules } from '../../domain/member';
+import { bahtExact, formatBaht, type Satang } from '../../domain/money';
 import { type Order, paidParts, type PaidBy, type PayMethod } from '../../domain/order';
 import { Dialog } from '../../ui/Dialog';
-import { type PayBlocks, PayPanel } from './PayPanel';
+import { type PayBlocks, PayPanel, Plus } from './PayPanel';
 import { Receipt } from './Receipt';
 import { type SaleInput, submitSale } from './submit-sale';
 
@@ -54,7 +54,28 @@ export function PaymentSheet({ cart, price: current, method, blocks: now, settin
       {busy && <p role="status" className="mb-3 rounded-2xl bg-brand-soft p-3 font-semibold">{saved ? 'บันทึกบิลแล้ว กำลังรอเลขคิว ปิดหน้านี้ได้' : 'กำลังบันทึกบิล…'}</p>}
       {error && <p role="alert" className="mb-3 rounded-xl bg-red-100 p-3 font-semibold text-red-900">บันทึกบิลไม่สำเร็จ รายการยังอยู่ กดยืนยันอีกครั้งได้ บิลจะไม่ซ้ำ</p>}
       <PayPanel total={total} promptpayId={settings.promptpayId} start={method} busy={busy} blocks={blocks} onPay={(m, received) => void pay(m, received)}
+        member={price.member && snapshot.member && settings.points && <MemberPoints member={snapshot.member} bill={price.member} rules={settings.points} />}
         credit={settings.points?.on && total > 0 && snapshot.service !== 'delivery' ? { member: price.member && snapshot.member } : undefined} />
     </Dialog>
+  );
+}
+
+/** แต้มตอนนี้ แต้มจากบิลนี้ และแต้มหลังซื้อ เช็กแต้มเดิมไม่ได้ก็ไม่เดา */
+function MemberPoints({ member, bill, rules }: { member: BillMember; bill: OrderMember; rules: PointRules }) {
+  const now = member.balance === null ? null : member.balance - bill.used;
+  const box = 'rounded-2xl px-2 py-1.5 md:py-1';
+  const amount = (n: number | null) => <p className="text-xl font-bold">{n?.toLocaleString('en-US') ?? '–'}</p>;
+  return (
+    <div className="mx-auto mt-1 w-full max-w-md md:mt-0">
+      <p className="text-sm text-stone-600">สมาชิก {memberName(member)}{(member.debt ?? 0) > 0 && ` · หนี้เดิม ${bahtExact(member.debt!)}`}{now === null && ' · ไม่มีเน็ต เช็กแต้มเดิมไม่ได้'}</p>
+      <div role="group" aria-label="แต้มสมาชิก" className="mt-1.5 grid md:mt-1 grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 tabular-nums">
+        <div className={`${box} bg-white`}><p className="text-sm text-stone-600">{bill.used > 0 ? 'แต้มหลังแลก' : 'แต้มปัจจุบัน'}</p>{amount(now)}</div>
+        <Plus />
+        <div className={`${box} ${bill.earned > 0 ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-white'}`}><p className="text-sm">ได้จากบิลนี้</p><p className="text-xl font-bold"><Plus />{bill.earned.toLocaleString('en-US')}</p></div>
+        <span>=</span>
+        <div className={`${box} bg-white`}><p className="text-sm text-stone-600">รวมหลังซื้อ</p>{amount(now === null ? null : now + bill.earned)}</div>
+      </div>
+      <p className="mt-1 text-sm text-stone-600 md:[@media(max-height:839px)]:hidden">{earnText(rules)}</p>
+    </div>
   );
 }

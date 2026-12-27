@@ -8,7 +8,7 @@ async function sell(page: Page, drink: RegExp, method: 'เงินสด' | '�
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: method }).click();
   if (method === 'เงินสด') await page.getByRole('button', { name: 'พอดี' }).click();
-  await page.getByRole('button', { name: method === 'เงินสด' ? /^ยืนยันรับเงิน/ : 'ได้รับเงินแล้ว' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 }
 

@@ -32,10 +32,9 @@ test('splits a bill between cash and PromptPay, and says how to refund it', asyn
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: '+20', exact: true }).click();
   await page.getByRole('button', { name: 'เงินสด + พร้อมเพย์' }).click();
-  await expect(status(page)).toHaveText('ให้ลูกค้าโอนอีก฿25.00');
-  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('ส่วนที่จ่ายพร้อมเพย์฿25.00');
   await expect(page.getByRole('img', { name: 'QR พร้อมเพย์ 25 บาท' })).toBeVisible();
-  await page.getByRole('button', { name: 'ได้รับเงินแล้ว' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
   await page.getByRole('tab', { name: 'ยอดขาย' }).click();
   await expect(page.getByRole('group', { name: 'เงินสด' })).toContainText('20');
@@ -55,7 +54,7 @@ test('sells on credit to a member, then takes part of it back', async ({ page, u
   await page.getByRole('button', { name: /^เงินสด/ }).click();
   await page.getByRole('button', { name: 'ติดหนี้ เมย์' }).click();
   await expect(page.getByText(/รวมบิลนี้ค้าง ฿45.00/)).toBeVisible();
-  await page.getByRole('button', { name: 'บันทึกติดหนี้' }).click();
+  await page.getByRole('button', { name: /^บันทึกติดหนี้/ }).click();
   await expect(page.getByText(/บันทึกหนี้ 45 บาทของ เมย์/)).toBeVisible();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 
@@ -97,9 +96,8 @@ test('collects a table bill with part cash and part PromptPay', async ({ page, u
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settle.png` });
   await pay.getByRole('button', { name: 'เงินสด + พร้อมเพย์' }).click();
   await page.keyboard.type('40');
-  await page.keyboard.press('Enter');
   await expect(pay.getByRole('img', { name: 'QR พร้อมเพย์ 50 บาท' })).toBeVisible();
-  await pay.getByRole('button', { name: 'ได้รับเงินแล้ว' }).click();
+  await pay.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(pay).toHaveCount(0);
   await page.getByRole('tab', { name: 'ยอดขาย' }).click();
   await expect(page.getByRole('group', { name: 'เงินสด' })).toContainText('40');
@@ -120,6 +118,11 @@ for (const [width, height] of [[1366, 850], [1180, 820], [820, 1180], [390, 844]
     if (width >= 768) expect(await pay.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     await pay.getByRole('button', { name: '+20', exact: true }).click();
     await pay.getByRole('button', { name: 'เงินสด + พร้อมเพย์' }).click();
-    await pay.getByRole('button', { name: /^แสดง QR/ }).click();
-    await expect(pay.getByRole('button', { name: 'ได้รับเงินแล้ว' })).toBeInViewport({ ratio: 1 });
+    const qr = pay.getByRole('img', { name: 'QR พร้อมเพย์ 25 บาท' });
+    await expect(qr).toBeVisible();
+    if (width >= 768) {
+      await expect(qr).toBeInViewport({ ratio: 1 });
+      expect(await pay.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    }
+    await expect(pay.getByRole('button', { name: /^ยืนยันรับเงิน/ })).toBeInViewport({ ratio: 1 });
   });

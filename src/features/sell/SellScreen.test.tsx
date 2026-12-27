@@ -75,18 +75,37 @@ describe('selling', () => {
     await addThai();
     await user.click(button(/^เงินสด/));
     await user.click(button('เงินสด + พร้อมเพย์'));
-    const next = () => button(/^แสดง QR/);
-    expect(next()).toHaveProperty('disabled', true);
-    await user.click(button('+50'));
-    expect(next()).toHaveProperty('disabled', true); // เงินสดพอแล้ว ไม่ใช่จ่ายผสม
-    await user.click(button('ล้าง'));
+    expect(button('ใส่ยอดเงินสดที่รับมาก่อน')).toHaveProperty('disabled', true);
     await user.click(button('+20'));
-    await user.click(next());
+    expect(screen.getByRole('status').textContent).toBe('ส่วนที่จ่ายพร้อมเพย์฿25.00');
+    expect(button(/^ยืนยันรับเงิน/)).toHaveProperty('disabled', true); // QR ยังไม่ขึ้น
     await screen.findByRole('img', { name: 'QR พร้อมเพย์ 25 บาท' });
     expect(await db.orders.count()).toBe(0);
-    await user.click(button('ได้รับเงินแล้ว'));
+    await user.click(button(/^ยืนยันรับเงิน/));
     await screen.findByText('ใบเสร็จรับเงิน');
     expect((await db.orders.toArray())[0]).toMatchObject({ payMethod: 'mixed', received: 2000, total: 4500 });
+  });
+  it('counts a split payment whose cash covers the bill as cash, with change', async () => {
+    await open();
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(button('เงินสด + พร้อมเพย์'));
+    await user.click(button('+50'));
+    expect(screen.getByRole('status').textContent).toBe('เงินทอน฿5.00');
+    expect(screen.queryByRole('img', { name: /^QR/ })).toBeNull();
+    await user.click(button(/^ยืนยันรับเงิน/));
+    await screen.findByText('เงินทอน 5 บาท');
+    expect((await db.orders.toArray())[0]).toMatchObject({ payMethod: 'cash', received: 5000 });
+  });
+  it('confirms PromptPay with Enter once the code shows', async () => {
+    await open();
+    await addThai();
+    await user.click(button(/^เงินสด/));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'พร้อมเพย์' }));
+    await screen.findByRole('img', { name: 'QR พร้อมเพย์ 45 บาท' });
+    await user.keyboard('{Enter}');
+    await screen.findByText('ใบเสร็จรับเงิน');
+    expect((await db.orders.toArray())[0]).toMatchObject({ payMethod: 'promptpay' });
   });
   it('cannot sell on credit before a member is picked', async () => {
     await open();

@@ -26,6 +26,9 @@
   --color-butter: #f6ebb5;
 }
 
+/* iPad แนวนอนใน Safari ที่มีแถบเบราว์เซอร์กินความสูง */
+@custom-variant short (@media (width >= 48rem) and (height < 48.75rem));
+
 @layer base {
   html, body, #root { height: 100%; }
   body { @apply bg-canvas text-ink font-sans text-base antialiased; -webkit-tap-highlight-color: transparent; }

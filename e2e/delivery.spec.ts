@@ -46,7 +46,7 @@ async function sell(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'เงินสด' })).toBeDisabled();
   await page.getByRole('button', { name: 'พร้อมเพย์' }).click();
   await expect(page.getByRole('img', { name: 'QR พร้อมเพย์ 65 บาท' })).toBeVisible();
-  await page.getByRole('button', { name: 'ได้รับเงินแล้ว' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 }
 
@@ -158,7 +158,7 @@ test('charges by the road from the shop and warns when the home moves away', asy
   await page.getByRole('button', { name: /^ลด / }).click();
   await expect(total).toHaveText('70');
   await page.getByRole('button', { name: 'พร้อมเพย์' }).click();
-  await page.getByRole('button', { name: 'ได้รับเงินแล้ว' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await page.getByRole('button', { name: 'บิลใหม่' }).click();
 
   // ลูกค้าย้ายหมุดหลังจ่าย ยอดเดิมไม่เปลี่ยน แต่เจ้าของเห็นว่าขาด

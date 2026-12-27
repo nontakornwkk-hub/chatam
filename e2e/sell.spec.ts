@@ -34,7 +34,7 @@ test('shows a PromptPay code and waits for the owner to confirm', async ({ page,
   await page.getByRole('button', { name: /^เพิ่ม/ }).click();
   await page.getByRole('button', { name: /^พร้อมเพย์/ }).click();
   await expect(page.getByRole('img', { name: 'QR พร้อมเพย์ 50 บาท' })).toBeVisible();
-  await page.getByRole('button', { name: 'ได้รับเงินแล้ว' }).click();
+  await page.getByRole('button', { name: /^ยืนยันรับเงิน/ }).click();
   await expect(page.getByText('ใบเสร็จรับเงิน')).toBeVisible();
 });
 

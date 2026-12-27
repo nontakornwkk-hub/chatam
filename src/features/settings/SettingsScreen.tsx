@@ -15,6 +15,7 @@ import { OnlineSection } from './OnlineSection';
 import { Pick as Choice, Picks } from '../menu/form-parts';
 import { LineFields, LineStatus } from './LineSection';
 import { Card, ToggleRow } from './parts';
+import { ShopCode } from './ShopCode';
 import { SoundSection } from './SoundSection';
 
 const PlaceEditor = lazy(() => import('../places/PlaceEditor').then((m) => ({ default: m.PlaceEditor })));
@@ -32,7 +33,7 @@ const SECTIONS: [SectionId, string, string][] = [
   ['tables', 'โต๊ะ', 'การสั่งจาก QR ประจำโต๊ะ'],
   ['line', 'LINE', 'เชื่อมต่อ LINE OA และข้อความถึงลูกค้า'],
   ['sound', 'เสียง', 'เสียงเตือนของเครื่องนี้'],
-  ['device', 'อุปกรณ์', 'ชื่อเครื่อง เครื่องหลัก และออกจากระบบ'],
+  ['device', 'อุปกรณ์', 'ชื่อเครื่อง เครื่องหลัก และรหัสร้าน'],
 ];
 
 type Props = { /** อยู่นอกหน้านี้ สลับแท็บแล้วสิ่งที่พิมพ์จึงไม่หาย */ draft: Draft; onDraft: (draft: Draft) => void; update: ServiceWorker | null; onTables: () => void };
@@ -152,7 +153,7 @@ function Settings({ draft, onDraft, update, onTables, catalog, deviceId }: Props
           <div key={picked} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
             {picked === 'line' && catalog.settings.line && <LineStatus key={message?.ok ? 'saved' : 'open'} line={catalog.settings.line} settings={catalog.settings} onGone={() => set({ lineSecret: '', lineToken: '', lineLoginId: '', lineLoginSecret: '' })} />}
             <form id={formId} noValidate onSubmit={(e) => void save(e)} className="space-y-3">{content[picked]}</form>
-            {picked === 'device' && <><MainDevice catalog={catalog} deviceId={deviceId} /><SignOut /></>}
+            {picked === 'device' && <><MainDevice catalog={catalog} deviceId={deviceId} /><ShopCode settings={catalog.settings} /><SignOut /></>}
           </div>
         </div>
       </div>

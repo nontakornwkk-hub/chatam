@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { decode, verifyWithJwks } from 'hono/jwt';
 import type { Env } from './env';
+import { hasSession } from './shop-code';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 const KEEP_MS = 3600_000;
@@ -39,11 +40,13 @@ async function accessEmail(token: string | undefined, env: Env): Promise<string 
   }
 }
 
-/** อีเมลเจ้าของที่ยืนยันแล้ว หรือ null ถ้ายืนยันไม่ได้ */
-export async function ownerEmail(c: Context<{ Bindings: Env }>): Promise<string | null> {
+/** เจ้าของที่ผ่านหน้าล็อกอินของ Cloudflare หรือเครื่องที่ใส่รหัสร้านแล้ว */
+export const isOwner = async (c: Context<{ Bindings: Env }>) => (await viaAccess(c)) || hasSession(c);
+
+async function viaAccess(c: Context<{ Bindings: Env }>): Promise<boolean> {
   const owner = c.env.OWNER_EMAIL?.trim().toLowerCase();
-  if (!owner) return null;
+  if (!owner) return false;
   const local = LOCAL_HOSTS.has(new URL(c.req.url).hostname) ? c.env.DEV_OWNER_EMAIL : undefined;
   const email = (await accessEmail(c.req.header('cf-access-jwt-assertion'), c.env)) ?? local;
-  return email?.trim().toLowerCase() === owner ? owner : null;
+  return email?.trim().toLowerCase() === owner;
 }

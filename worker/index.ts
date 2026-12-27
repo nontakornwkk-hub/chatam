@@ -1,6 +1,6 @@
 import { type Context, Hono } from 'hono';
 import { ZodError } from 'zod';
-import { ownerEmail } from './auth';
+import { isOwner } from './auth';
 import { getBootstrap, getImage, saveCatalog, saveImage } from './catalog';
 import { cancelDebtPayment, listDebtPayments, payDebt } from './debts';
 import { clearOldContacts, customerPin, removeRound, saveDeliveryRules, setPin, setRound, trackDelivery } from './delivery';
@@ -16,6 +16,7 @@ import { forgetRider, riderStatus, setRiderSpot } from './rider';
 import { forgetRoutes, roundWay } from './route';
 import { registerDevice, saveBanners, saveMap, savePickup, savePointRules, savePromos, saveSettings, setMainDevice, setQrOpen } from './settings';
 import { forgetRoads, pastBills, quoteOrder, shopSlots } from './shop';
+import { codeState, enterShop, forgetSessions, leaveOthers, leaveShop, saveCode } from './shop-code';
 import { forgetSlips, getSlip } from './slips';
 import { acceptTableOrder, askTable, clearTableOrders, closeTableAsk, customerOrders, declineTableOrder, listTableAsks, listTableOrders, renewTableLink, sendTableOrder, shopImage, shopMenu, tableLinks, tableView, withdrawTableOrder } from './table-orders';
 
@@ -73,6 +74,7 @@ const functions = new Map<string, Fn>([
   ['save_pickup', savePickup],
   ['save_promos', savePromos],
   ['save_banners', saveBanners],
+  ['shop_code', codeState],
 ]);
 
 /** ใครก็เรียกได้โดยไม่ล็อกอิน มีเฉพาะสิ่งที่ลูกค้าที่สแกน QR หรือเปิดลิงก์ติดตามต้องใช้ */
@@ -129,12 +131,15 @@ app.get('/api/shop/login/back', finishLogin);
 app.get('/api/shop/images/:id', async (c) => (await shopImage(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 
 app.use('/api/*', async (c, next) => {
-  if (!(await ownerEmail(c))) return c.json({ code: 'NOT_OWNER' }, 401);
+  if (!(await isOwner(c))) return c.json({ code: 'NOT_OWNER' }, 401);
   if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
   await next();
   if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
 });
 
+// สองคำสั่งนี้เปลี่ยนคุกกี้ของเครื่องที่เรียกด้วย
+app.post('/api/rpc/save_shop_code', (c) => call(c, (_db, args) => saveCode(c, args)));
+app.post('/api/rpc/leave_others', (c) => call(c, () => leaveOthers(c)));
 app.post('/api/rpc/:fn', (c) => call(c, functions.get(c.req.param('fn'))));
 
 app.put('/api/images/:id', async (c) => {
@@ -145,8 +150,15 @@ app.get('/api/images/:id', async (c) => (await getImage(c.env.DB, c.req.param('i
 
 app.get('/api/slips/:id', async (c) => (await getSlip(c.env.DB, c.req.param('id'))) ?? c.json({ code: 'NOT_FOUND' }, 404));
 
-// Cloudflare Access ให้ล็อกอินก่อนถึงบรรทัดนี้
-app.get('/auth/start', (c) => c.redirect('/'));
+// ถ้าเปิด Cloudflare Access ไว้ จะล็อกอินก่อนถึงบรรทัดนี้ ถ้าปิดไว้ เครื่องที่ยังไม่เข้าร้านต้องใส่รหัสร้าน
+app.get('/auth/start', async (c) => c.redirect((await isOwner(c)) ? '/' : '/?login=1'));
+app.use('/auth/*', async (c, next) => {
+  if (foreign(c)) return c.json({ code: 'BAD_ORIGIN' }, 403);
+  await next();
+  c.header('cache-control', 'no-store');
+});
+app.post('/auth/code', (c) => call(c, (_db, args) => enterShop(c, args)));
+app.post('/auth/leave', (c) => call(c, () => leaveShop(c)));
 
 app.onError((e, c) => {
   if (e instanceof Refused) return c.json({ code: e.code }, e.status);
@@ -159,7 +171,7 @@ export default {
   fetch: app.fetch,
   async scheduled(_event, env) {
     await clearOldContacts(env.DB);
-    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB), forgetSlips(env.DB), forgetRoads(env.DB), ...forgetLineCustomers(env.DB)]);
+    await env.DB.batch([forgetRider(env.DB), forgetRoutes(env.DB), forgetLineLinks(env.DB), forgetSlips(env.DB), forgetRoads(env.DB), ...forgetLineCustomers(env.DB), ...forgetSessions(env.DB)]);
     await clearTableOrders(env.DB);
   },
 } satisfies ExportedHandler<Env>;

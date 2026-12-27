@@ -10,6 +10,7 @@ import { getBootstrap } from './catalog';
 import { type Call, type Env, Refused } from './env';
 import { POINTS, saveMember } from './members';
 import { phone } from './orders';
+import { hex, random, sha256 } from './secrets';
 import { settingsQuery, type SettingsRow, spotSchema } from './settings';
 
 const TIMEOUT_MS = 8000;
@@ -18,9 +19,6 @@ const [SESSION, ATTEMPT] = ['chatam_customer', 'chatam_login'];
 /** รหัสในลิงก์ QR ของโต๊ะ ใช้พาลูกค้ากลับโต๊ะเดิมเท่านั้น */
 const isCode = (v: string | undefined): v is string => /^[0-9a-z]{1,64}$/.test(v ?? '');
 
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const sha256 = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 const read = async (db: D1Database) => (await settingsQuery(db).first<SettingsRow>())!;
 export const loginOn = (s: Pick<SettingsRow, 'line_login_id' | 'line_login_secret'>) => s.line_login_id !== '' && s.line_login_secret !== '';
 

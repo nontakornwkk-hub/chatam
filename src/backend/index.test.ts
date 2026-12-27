@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthError, createBackend, OfflineError, RejectedError } from './index';
 
 const backend = createBackend();
-const reply = (res: Response | Error) => vi.stubGlobal('fetch', vi.fn(async () => { if (res instanceof Error) throw res; return res; }));
+const reply = (res: Response | Error) => vi.stubGlobal('fetch', vi.fn(async () => { if (res instanceof Error) throw res; return res.type === 'opaqueredirect' ? res : res.clone(); }));
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const failure = () => backend.call('get_queue').then(() => 'ok', (e: Error) => e);
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -19,9 +19,11 @@ describe('errors', () => {
   it('recognises an expired login', async () => {
     reply(json(401, { code: 'NOT_OWNER' }));
     expect(await failure()).toBeInstanceOf(AuthError);
+    expect(await failure()).toMatchObject({ by: 'code' });
     const redirect = new Response(null); Object.defineProperty(redirect, 'type', { value: 'opaqueredirect' });
     reply(redirect);
     expect(await failure()).toBeInstanceOf(AuthError);
+    expect(await failure()).toMatchObject({ by: 'access' });
   });
   it('passes on why data was refused', async () => {
     for (const status of [400, 409]) {

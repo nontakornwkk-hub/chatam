@@ -18,7 +18,8 @@ export async function request(path: string, init: RequestInit): Promise<unknown>
   } catch (e) {
     throw new OfflineError(String(e));
   }
-  if (res.type === 'opaqueredirect' || res.status === 401) throw new AuthError('AUTH');
+  if (res.type === 'opaqueredirect') throw new AuthError('AUTH', 'access');
+  if (res.status === 401) throw new AuthError('AUTH', 'code');
   if (body === undefined) throw new OfflineError(`HTTP ${res.status}`);
   if (res.ok) return body;
   const code = (body as { code?: unknown }).code;
@@ -27,8 +28,8 @@ export async function request(path: string, init: RequestInit): Promise<unknown>
 }
 
 export function createBackend(): Backend {
-  const call = <T>(fn: string, args: Record<string, unknown> = {}) =>
-    request(`/api/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }) as Promise<T>;
+  const post = (path: string, args: Record<string, unknown>) => request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) });
+  const call = <T>(fn: string, args: Record<string, unknown> = {}) => post(`/api/rpc/${fn}`, args) as Promise<T>;
 
   return {
     call,
@@ -80,7 +81,15 @@ export function createBackend(): Backend {
     },
     signIn: () => window.location.assign('/auth/start'),
     switchAccount: () => leaveTo('/auth/start'),
-    signOut: () => leaveTo('/'),
+    async enter(code) {
+      await post('/auth/code', { code });
+    },
+    async signOut() {
+      // ติดหน้าล็อกอินของ Cloudflare หรือถามไม่ได้ ก็ยังต้องออกจากที่นั่น
+      const { access } = (await post('/auth/leave', {}).catch(() => ({ access: true }))) as { access: boolean };
+      if (access) leaveTo('/');
+      else window.location.assign('/');
+    },
   };
 }
 

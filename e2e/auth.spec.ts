@@ -12,6 +12,13 @@ async function nextPage(page: Page, click: () => Promise<void>) {
   const [request] = await Promise.all([page.waitForRequest(/\/(auth|cdn-cgi)\//), click()]);
   return new URL(request.url());
 }
+async function cloudflarePage(page: Page, click: () => Promise<void>) {
+  await page.route(/\/cdn-cgi\//, (r) => r.fulfill({ status: 204 }));
+  const [request] = await Promise.all([page.waitForRequest(/\/cdn-cgi\//), click()]);
+  return new URL(request.url());
+}
+/** Cloudflare Access พาไปหน้าล็อกอินของตัวเองก่อนถึงเซิร์ฟเวอร์ */
+const behindAccess = (page: Page) => page.route('**/api/**', (r) => r.fulfill({ status: 302, headers: { location: 'https://login.example.test/' } }));
 const shots = process.env.SHOTS;
 async function look(page: Page, name: string) {
   for (const [size, width, height] of [['wide', 1440, 900], ['phone', 390, 844], ['small', 320, 568]] as const) {
@@ -26,7 +33,9 @@ test('signing out comes back to the shop, and the device forgets the shop', asyn
   await page.getByRole('tab', { name: 'ตั้งค่า' }).click();
   await page.getByRole('button', { name: 'อุปกรณ์' }).click();
   await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
-  const to = await nextPage(page, () => page.getByRole('button', { name: 'ยืนยันออก' }).click());
+  // ล็อกอินของ Cloudflare อยู่ข้างหน้า จึงต้องออกจากที่นั่นด้วย
+  await page.route('**/auth/leave', (r) => r.fulfill({ json: { access: true } }));
+  const to = await cloudflarePage(page, () => page.getByRole('button', { name: 'ยืนยันออก' }).click());
   expect(to.pathname).toBe('/cdn-cgi/access/logout');
   expect(to.searchParams.get('returnTo')).toBe(`${url}/`);
 });
@@ -42,6 +51,7 @@ test('a device that knows the shop can go back after the wrong account', async (
 test.describe('without a login', () => {
   test.use({ signedIn: false });
   test('a new device sees only the sign-in button', async ({ page, url }) => {
+    await behindAccess(page);
     await page.goto(url);
     const button = page.getByRole('button', { name: 'เข้าด้วย Google' });
     await expect(button).toBeInViewport();
@@ -63,7 +73,7 @@ test.describe('without a login', () => {
     expect(to.pathname).toBe('/cdn-cgi/access/logout');
     expect(to.searchParams.get('returnTo')).toBe(`${url}/auth/start`);
     await page.reload();
-    await expect(page.getByRole('button', { name: 'เข้าด้วย Google' })).toBeVisible();
+    await expect(page.getByLabel('รหัสร้าน')).toBeVisible();
   });
 
   test('a first visit without the shop reachable says why', async ({ page, url }) => {
@@ -72,6 +82,6 @@ test.describe('without a login', () => {
     await expect(page.getByRole('heading', { name: 'ต่อเน็ตไม่ได้' })).toBeVisible();
     await page.unroute('**/api/**');
     await page.getByRole('button', { name: 'ลองใหม่' }).click();
-    await expect(page.getByRole('button', { name: 'เข้าด้วย Google' })).toBeVisible();
+    await expect(page.getByLabel('รหัสร้าน')).toBeVisible();
   });
 });

@@ -49,7 +49,7 @@ export function SignOut() {
   const unsent = pending + failed;
   const leave = async () => {
     await signOutLocally();
-    getBackend().signOut();
+    await getBackend().signOut();
   };
   return (
     <section className="card p-4 md:p-5">
